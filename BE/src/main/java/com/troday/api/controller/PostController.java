@@ -20,6 +20,7 @@ public class PostController {
     @PostMapping("/posts/{postId}/hide") public ApiResponseDto<?> hide(HttpServletRequest r,@PathVariable Long postId,@RequestBody JsonNode b){return service.hide(r,postId,b);}
     @PostMapping("/admin/posts/{postId}/restore") public ApiResponseDto<?> restore(HttpServletRequest r,@PathVariable Long postId){return service.restore(r,postId);}
     @GetMapping("/posts") public ApiResponseDto<?> explore(HttpServletRequest r){return service.explore(r);}
+    @GetMapping("/recommendations/rooms") public ApiResponseDto<?> recommendations(HttpServletRequest r){return service.recommendations(r);}
     @GetMapping("/posts/{postId}") public ApiResponseDto<?> detail(@PathVariable Long postId){return service.publicDetail(postId);}
     @GetMapping("/me/favorites") public ApiResponseDto<?> favorites(HttpServletRequest r){return service.favoriteList(r);}
     @PutMapping("/me/favorites/{postId}") public ApiResponseDto<?> favoriteAdd(HttpServletRequest r,@PathVariable Long postId){return service.favoriteAdd(r,postId);}

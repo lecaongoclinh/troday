@@ -22,6 +22,17 @@ import java.util.stream.Collectors;
 @Service
 public class PostService {
  @org.springframework.beans.factory.annotation.Autowired private DomainSupport domain;
+    @org.springframework.beans.factory.annotation.Autowired private RoomVectors roomVectors;
+    private static final String AVAILABLE_ROOMS = """
+        FROM posts p JOIN rooms r ON r.id=p.room_id JOIN rental_houses h ON h.id=r.house_id
+        WHERE p.status='APPROVED' AND p.availability_status='OPEN'
+          AND (p.availability_expires_at IS NULL OR p.availability_expires_at>UTC_TIMESTAMP(6))
+          AND r.status='AVAILABLE' AND EXISTS(SELECT id FROM v_effective_house_verifications v WHERE v.house_id=h.id)
+        """;
+    private static final String NEWEST = "COALESCE(p.published_at,p.created_at) DESC,p.id DESC";
+    private static final String KEYWORDS = "CONCAT_WS(' ',p.title,p.content,h.address,r.room_number)";
+    private record RoomSearch(String from, List<Object> args, BigDecimal lat, BigDecimal lng) {}
+    private long indexCursor;
     private final AccountService accounts;
     private final PostRepository posts;
     private final RoomRepository rooms;
@@ -109,17 +120,149 @@ public class PostService {
 
     /** Public search for available rooms. */
     public ApiResponseDto<?> explore(HttpServletRequest r) {
-String sort=Optional.ofNullable(r.getParameter("sort")).orElse("newest");
+        RoomSearch search = roomSearch(r);
+        String sort = Optional.ofNullable(r.getParameter("sort")).orElse("newest");
+        String distance = search.lat() == null ? null : distanceExpression(search.lat(), search.lng());
+        String order = switch (sort) {
+            case "newest" -> NEWEST;
+            case "rentAsc" -> "r.rent_price ASC,p.id DESC";
+            case "rentDesc" -> "r.rent_price DESC,p.id DESC";
+            case "areaAsc" -> "r.area ASC,p.id DESC";
+            case "areaDesc" -> "r.area DESC,p.id DESC";
+            case "distance" -> {
+                if (distance == null) throw bad("Sắp xếp khoảng cách cần vị trí");
+                yield distance + " ASC,p.id DESC";
+            }
+            default -> throw bad("sort không hợp lệ");
+        };
+        return ok("GET", searchPage(r, search, order));
+    }
+
+    private Map<String,Object> searchPage(HttpServletRequest r, RoomSearch search, String order) {
+        return domain.page(r, search.from(), "p.id", KEYWORDS, order, search.args(), Map.of(),
+            id -> searchPost(posts.findById(id).orElseThrow(), search));
+    }
+
+    private Map<String,Object> searchPost(Post p, RoomSearch search) {
+        var dto = postData(p);
+        if (search.lat() != null) {
+            var h = houses.findById(p.getHouseId()).orElseThrow();
+            dto.put("distanceKm", h.getLatitude() == null || h.getLongitude() == null ? null
+                : distanceKm(search.lat(), search.lng(), h.getLatitude(), h.getLongitude()));
+        }
+        return dto;
+    }
+
+    private RoomSearch roomSearch(HttpServletRequest r) {
         BigDecimal minArea=decimalParam(r,"minArea"),maxArea=decimalParam(r,"maxArea"),minRent=decimalParam(r,"minRent"),maxRent=decimalParam(r,"maxRent"),lat=decimalParam(r,"lat"),lng=decimalParam(r,"lng"),radius=decimalParam(r,"radiusKm");
         for(BigDecimal value:Arrays.asList(minArea,maxArea,minRent,maxRent,radius))if(value!=null&&value.signum()<0)throw bad("Giá, diện tích và bán kính không được âm");
         if((lat==null)!=(lng==null)||radius!=null&&(lat==null||radius.signum()<=0)||lat!=null&&(lat.abs().compareTo(BigDecimal.valueOf(90))>0||lng.abs().compareTo(BigDecimal.valueOf(180))>0))throw bad("Tọa độ hoặc bán kính không hợp lệ");
-        StringBuilder from=new StringBuilder("FROM posts p JOIN rooms r ON r.id=p.room_id JOIN rental_houses h ON h.id=r.house_id WHERE p.status='APPROVED' AND p.availability_status='OPEN' AND (p.availability_expires_at IS NULL OR p.availability_expires_at>UTC_TIMESTAMP(6)) AND r.status='AVAILABLE' AND EXISTS(SELECT id FROM v_effective_house_verifications v WHERE v.house_id=h.id)");List<Object> args=new ArrayList<>();
+        if (minArea != null && maxArea != null && minArea.compareTo(maxArea) > 0
+                || minRent != null && maxRent != null && minRent.compareTo(maxRent) > 0) throw bad("Khoảng giá hoặc diện tích không hợp lệ");
+        StringBuilder from=new StringBuilder(AVAILABLE_ROOMS);List<Object> args=new ArrayList<>();
         if(minArea!=null){from.append(" AND r.area>=?");args.add(minArea);}if(maxArea!=null){from.append(" AND r.area<=?");args.add(maxArea);}if(minRent!=null){from.append(" AND r.rent_price>=?");args.add(minRent);}if(maxRent!=null){from.append(" AND r.rent_price<=?");args.add(maxRent);}
         for(String amenity:csv(r.getParameter("amenities"))){from.append(" AND EXISTS(SELECT id FROM post_amenities a WHERE a.post_id=p.id AND a.amenity=?)");args.add(amenity);}
-        String distance=lat==null?null:"(6371*2*ASIN(SQRT(LEAST(1,POWER(SIN(RADIANS(h.latitude-"+lat.toPlainString()+")/2),2)+COS(RADIANS("+lat.toPlainString()+"))*COS(RADIANS(h.latitude))*POWER(SIN(RADIANS(h.longitude-"+lng.toPlainString()+")/2),2)))))";
-        if(radius!=null){from.append(" AND ").append(distance).append("<=?");args.add(radius);}
-        String order=switch(sort){case "newest"->"COALESCE(p.published_at,p.created_at) DESC,p.id DESC";case "rentAsc"->"r.rent_price ASC,p.id DESC";case "rentDesc"->"r.rent_price DESC,p.id DESC";case "areaAsc"->"r.area ASC,p.id DESC";case "areaDesc"->"r.area DESC,p.id DESC";case "distance"->{if(distance==null)throw bad("Sắp xếp khoảng cách cần vị trí");yield distance+" ASC,p.id DESC";}default->throw bad("sort không hợp lệ");};
-        return ok("GET",domain.page(r,from.toString(),"p.id","CONCAT_WS(' ',p.title,p.content,h.address,r.room_number)",order,args,Map.of("provinceCode","h.province_code","houseId","h.id","roomId","r.id"),id->{Post p=posts.findById(id).orElseThrow();Map<String,Object> dto=postData(p);if(lat!=null){RentalHouse h=houses.findById(p.getHouseId()).orElseThrow();dto.put("distanceKm",h.getLatitude()==null||h.getLongitude()==null?null:distanceKm(lat,lng,h.getLatitude(),h.getLongitude()));}return dto;}));
+        if(radius!=null){from.append(" AND ").append(distanceExpression(lat, lng)).append("<=?");args.add(radius);}
+        Map.of("provinceCode","h.province_code","houseId","h.id","roomId","r.id", "localityCode","h.locality_code").forEach((key, field) -> {
+            String value = r.getParameter(key);
+            if (value != null && !value.isBlank()) { from.append(" AND ").append(field).append("=?"); args.add(value); }
+        });
+        BigDecimal capacity = decimalParam(r, "minCapacity");
+        if (capacity != null) {
+            if (capacity.signum() <= 0 || capacity.stripTrailingZeros().scale() > 0) throw bad("Sức chứa tối thiểu phải là số nguyên dương");
+            from.append(" AND r.max_occupants>=?");
+            args.add(capacity);
+        }
+        return new RoomSearch(from.toString(), args, lat, lng);
+    }
+
+    private String distanceExpression(BigDecimal lat, BigDecimal lng) {
+        double latitude = lat.doubleValue(), longitude = lng.doubleValue();
+        return "(6371*2*ASIN(SQRT(LEAST(1,POWER(SIN(RADIANS(h.latitude-(" + latitude
+            + "))/2),2)+COS(RADIANS(" + latitude + "))*COS(RADIANS(h.latitude))*POWER(SIN(RADIANS(h.longitude-("
+            + longitude + "))/2),2)))))";
+    }
+
+    public ApiResponseDto<?> recommendations(HttpServletRequest r) {
+        RoomSearch search = roomSearch(r);
+        String query = RoomVectors.clean(r.getParameter("q"));
+        if (query.isBlank() || query.length() > 1000) throw bad("Nhập nhu cầu tìm phòng từ 1 đến 1.000 ký tự");
+        int page = com.troday.api.web.ApiAdvice.positive(r, "page", 1, Integer.MAX_VALUE);
+        int size = com.troday.api.web.ApiAdvice.positive(r, "pageSize", 10, 10);
+        List<RoomVectors.Candidate> candidates = roomVectors.enabled() ? vectorCandidates(search, " ORDER BY " + NEWEST) : List.of();
+        var ranking = candidates.isEmpty() ? Optional.<List<RoomVectors.Ranked>>empty() : roomVectors.rank(query, candidates);
+        if (ranking.isEmpty()) {
+            long total = domain.jdbc.queryForObject("SELECT COUNT(*) " + search.from(), Long.class, search.args().toArray());
+            var fallback = total == 0 ? Map.<String,Object>of("items", List.of(), "page", page, "pageSize", size,
+                "totalItems", 0, "totalPages", 0, "hasNext", false) : searchPage(
+                    new jakarta.servlet.http.HttpServletRequestWrapper(r) {
+                        @Override public String getParameter(String name) {
+                            return "pageSize".equals(name) ? String.valueOf(size) : super.getParameter(name);
+                        }
+                    }, search, NEWEST);
+            Map<String,Object> result = new LinkedHashMap<>(fallback);
+            result.put("method", total == 0 ? "filters-only" : "keyword-fallback");
+            result.put("modelVersion", null);
+            return ok("GET", result);
+        }
+        Map<Long,String> live = vectorCandidates(search, "").stream()
+            .collect(Collectors.toMap(RoomVectors.Candidate::id, RoomVectors.Candidate::sourceHash));
+        var valid = ranking.get().stream().filter(row -> Objects.equals(row.candidate().sourceHash(), live.get(row.candidate().id()))).toList();
+        var items = valid.stream().skip((long)(page-1)*size).limit(size).flatMap(row ->
+            posts.findById(row.candidate().id()).filter(this::isPublic).stream().map(post -> {
+                var dto = searchPost(post, search);
+                var reasons = new ArrayList<String>();
+                if (decimalParam(r, "maxRent") != null || decimalParam(r, "minRent") != null) reasons.add("Trong khoảng giá đã chọn");
+                if (!csv(r.getParameter("amenities")).isEmpty()) reasons.add("Có đủ tiện ích đã chọn");
+                if (decimalParam(r, "radiusKm") != null) reasons.add("Trong bán kính đã chọn");
+                dto.put("recommendation", Map.of("score", row.score(), "method", "embedding-cosine",
+                    "modelVersion", InferenceClient.EMBEDDING_VERSION, "explanations", reasons));
+                return dto;
+            })).toList();
+        return ok("GET", Map.of("items", items, "page", page, "pageSize", size, "totalItems", valid.size(),
+            "totalPages", (valid.size()+size-1)/size, "hasNext", (long)page*size<valid.size(),
+            "method", "embedding-cosine", "modelVersion", InferenceClient.EMBEDDING_VERSION));
+    }
+
+    private List<RoomVectors.Candidate> vectorCandidates(RoomSearch search, String suffix) {
+        var args = new ArrayList<Object>();
+        args.add(InferenceClient.EMBEDDING_VERSION);
+        args.addAll(search.args());
+        return domain.jdbc.query("""
+            SELECT p.id, COALESCE(p.published_at,p.created_at) AS published, p.title,p.content,
+                h.address,h.area_label,h.province_code,h.locality_code,r.area,r.rent_price,r.max_occupants,
+                COALESCE((SELECT JSON_ARRAYAGG(a.amenity) FROM post_amenities a WHERE a.post_id=p.id),JSON_ARRAY()) AS amenities,
+                e.source_hash,e.dimension,e.embedding
+            """ + search.from().replace("WHERE p.status", "LEFT JOIN post_embeddings e ON e.post_id=p.id AND e.model_version=? WHERE p.status") + suffix,
+            (rs, n) -> {
+                List<String> amenities = parseAmenities(rs.getString("amenities"));
+                var text = RoomVectors.passage(rs.getString("title"), rs.getString("address"), rs.getString("area_label"),
+                    rs.getString("province_code"), rs.getString("locality_code"), rs.getString("area"), rs.getString("rent_price"),
+                    rs.getString("max_occupants"), amenities, rs.getString("content"));
+                return RoomVectors.candidate(rs.getLong("id"), rs.getObject("published", LocalDateTime.class),
+                    text, rs.getString("source_hash"), rs.getInt("dimension"), rs.getBytes("embedding"));
+            }, args.toArray());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired private com.fasterxml.jackson.databind.ObjectMapper mapper;
+
+    private List<String> parseAmenities(String value) throws java.sql.SQLException {
+        try {
+            var list = new ArrayList<String>();
+            mapper.readTree(value).forEach(item -> list.add(item.asText()));
+            return list;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new java.sql.SQLException("Invalid room amenities", e);
+        }
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${troday.ai.index-interval-ms:15000}", initialDelay = 2000)
+    public void indexRoomVectors() {
+        if (!roomVectors.enabled()) return;
+        var batch = vectorCandidates(new RoomSearch(AVAILABLE_ROOMS + " AND p.id>?", List.of(indexCursor), null, null),
+            " ORDER BY p.id LIMIT " + RoomVectors.BATCH_SIZE);
+        roomVectors.warm(batch);
+        indexCursor = batch.size() < RoomVectors.BATCH_SIZE ? 0 : batch.get(batch.size()-1).id();
  }
 
     public ApiResponseDto<?> publicDetail(Long id) { Post p = findPost(id); if (!isPublic(p)) throw notFound("Không tìm thấy tin công khai"); return ok("GET", postData(p)); }

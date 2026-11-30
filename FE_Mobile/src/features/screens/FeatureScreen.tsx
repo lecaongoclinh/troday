@@ -50,12 +50,13 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
         [filterOpen, setFilterOpen] = useState(false);
     const [draftFilters, setDraftFilters] = useState<RecordValue>({});
     let read = tab ?? config.read;
+    if (feature === "discover" && filters.q) read = 180;
     if (feature === "dashboard" && app.role === "admin") read = 176;
     if (feature === "reports" && app.role === "admin") read = 158;
     const e = endpoint(read);
     const query: RecordValue = {
         ...filters,
-        ...(e.pagination === "page" ? { page, pageSize: 20 } : {}),
+        ...(e.pagination === "page" ? { page, pageSize: read === 180 ? 10 : 20 } : {}),
     };
     const state = useApi(feature === "files" ? null : read, { query });
     const create =
@@ -391,7 +392,8 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                                 setFilters((f) => ({ ...f, q: search.trim() }));
                                 setPage(1);
                             }}
-                            placeholder="Bạn muốn sống ở đâu?"
+                            placeholder="Mô tả phòng bạn muốn"
+                            maxLength={1000}
                             style={
                                 {
                                     flex: 1,
@@ -777,6 +779,14 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                                                 : undefined
                                         }
                                     />
+                                    {read === 68 && Array.isArray(record.explanations) &&
+                                        record.explanations.filter((reason): reason is string => typeof reason === "string")
+                                            .map(reason => <Text key={reason} style={ui.muted}>{reason}</Text>)}
+                                    {read === 68 && isRecord(record.profile) && typeof record.feedbackRevision === "string" && (
+                                        <Button secondary title="Đánh giá gợi ý" onPress={() => operation(181, {
+                                            profileId: String((record.profile as RecordValue).id),
+                                        }, { feedbackRevision: record.feedbackRevision })} />
+                                    )}
                                     {id && read === 91 && (
                                         <View style={ui.row}>
                                             {app.role === "landlord" ? (

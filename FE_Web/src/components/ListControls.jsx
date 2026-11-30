@@ -17,7 +17,7 @@ export default function ListControls({ busy = false }) {
     </form>}
     <div className="list-paging">
       <span>{page.totalItems} kết quả · Trang {page.page} / {Math.max(1, page.totalPages)}</span>
-      <label>Số dòng <select aria-label="Số dòng mỗi trang" disabled={loading} value={page.pageSize} onChange={e => setListQuery({ pageSize: Number(e.target.value), page: 1 })}>{[10, 20, 50, 100].map(size => <option key={size}>{size}</option>)}</select></label>
+      {!(route.view === 'discover' && route.semanticExplore) && <label>Số dòng <select aria-label="Số dòng mỗi trang" disabled={loading} value={page.pageSize} onChange={e => setListQuery({ pageSize: Number(e.target.value), page: 1 })}>{[10, 20, 50, 100].map(size => <option key={size}>{size}</option>)}</select></label>}
       <Button disabled={loading || page.page <= 1} onClick={() => setListQuery({ page: page.page - 1 })}>Trước</Button>
       <Button disabled={loading || page.page >= page.totalPages} onClick={() => setListQuery({ page: page.page + 1 })}>Sau</Button>
     </div>

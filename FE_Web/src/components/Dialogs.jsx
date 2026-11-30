@@ -134,7 +134,19 @@ function DialogContent() {
     case 'roommate-person': {
       const p = data.roommateProfiles[d.id], receiver = p?.tenantId;
       if (!receiver) return <Unavailable title={`Hồ sơ #${d.id}`}>Chưa có thông tin tài khoản để gửi lời mời kết nối. {p?.location} · {money(p?.budgetMin)} — {money(p?.budgetMax)}.</Unavailable>;
-      return <Editor title={person(receiver).name} fields={[text('message', 'Lời chào', { type: 'textarea', full: true })]} onSubmit={async v => { await execute(() => send('/roommate-requests', { ...v, receiverId: receiver, ...(p.housingStatus === 'IN_SYSTEM' ? { targetContractId: p.targetContractId } : {}), scenario: p.housingStatus === 'IN_SYSTEM' ? 'JOIN_SYSTEM_ROOM' : p.housingStatus === 'EXTERNAL' ? 'JOIN_EXTERNAL_HOME' : 'SEARCH_TOGETHER' })); navigate('roommates', 'outgoing'); }} submitLabel="Gửi lời mời" />;
+      return <Editor title={person(receiver).name} fields={[text('message', 'Lời chào', { type: 'textarea', full: true })]} onSubmit={async v => { await execute(() => send('/roommate-requests', { ...v, receiverId: receiver, ...(p.housingStatus === 'IN_SYSTEM' ? { targetContractId: p.targetContractId } : {}), scenario: p.housingStatus === 'IN_SYSTEM' ? 'JOIN_SYSTEM_ROOM' : p.housingStatus === 'EXTERNAL' ? 'JOIN_EXTERNAL_HOME' : 'SEARCH_TOGETHER' })); navigate('roommates', 'outgoing'); }} submitLabel="Gửi lời mời" beforeFields={<>
+        {p.explanations?.map(reason => <p className="muted" key={reason}>{reason}</p>)}
+        {p.feedbackRevision && <Button onClick={() => openDialog('roommate-feedback', { id: p.id })}>Đánh giá gợi ý</Button>}
+      </>} />;
+    }
+    case 'roommate-feedback': {
+      const p = data.roommateProfiles[d.id];
+      if (!p?.feedbackRevision) return <Unavailable title="Đánh giá gợi ý">Hãy tải lại danh sách gợi ý.</Unavailable>;
+      return <Editor title="Đánh giá gợi ý ở ghép" fields={[select('suitable', 'Hồ sơ này có phù hợp với bạn không?', [
+        ['', 'Chọn đánh giá'], ['yes', 'Phù hợp'], ['no', 'Không phù hợp'],
+      ])]} submitLabel="Gửi đánh giá" onSubmit={v => execute(() => send(`/roommate-matches/${p.id}/feedback`, {
+        suitable: v.suitable === 'yes', feedbackRevision: p.feedbackRevision,
+      }, 'PUT'))} />;
     }
     case 'share-post': {
       const invites = data.roommateInvites.filter(i => i.status === 'ACCEPTED');

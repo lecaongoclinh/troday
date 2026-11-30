@@ -69,7 +69,7 @@ export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.te
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
 
-export const primaryEndpoint = route => ({ discover: '/posts', favorites: '/me/favorites', properties: '/houses', listings: '/landlord/posts', viewings: '/viewings', contracts: '/contracts', residents: '/residents', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
+export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', properties: '/houses', listings: '/landlord/posts', viewings: '/viewings', contracts: '/contracts', residents: '/residents', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
 export function defaultListQuery(view) {
   return { page: 1, pageSize: 20, q: '', status: ({ residents: 'ACTIVE', moderation: 'PENDING_REVIEW' })[view] || '' };
 }
@@ -113,7 +113,8 @@ export async function loadData(user, route, signal) {
     try {
       const url = new URL(path, 'http://local');
       if (url.pathname === primaryEndpoint(route)) {
-        const query = { ...defaultListQuery(route.view), ...route.listQuery };
+        const query = { ...defaultListQuery(route.view), ...route.listQuery,
+          ...(route.view === 'discover' && route.semanticExplore ? { pageSize: 10 } : {}) };
         const value = await requestListPage(path, query, { signal });
         data.pagination = value?.items ? { ...value, endpoint: url.pathname } : null;
         return value;
@@ -127,7 +128,12 @@ export async function loadData(user, route, signal) {
     if (p.house) merge(data.houses, houseData(p.house, p.landlordId));
     if (p.room) merge(data.rooms, { ...roomData(p.room), amenities: p.amenities || [] });
   };
-  if (!['profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) { const rows = list(await get(`/posts${route.view === 'discover' && route.exploreQuery ? `?${route.exploreQuery}` : ''}`)); data.searchPostIds = rows.map(p => id(p.id)); rows.forEach(addPost); }
+  if (!['profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) {
+    const path = route.view === 'discover' ? primaryEndpoint(route) : '/posts';
+    const rows = list(await get(`${path}${route.view === 'discover' && route.exploreQuery ? `?${route.exploreQuery}` : ''}`));
+    data.searchPostIds = rows.map(p => id(p.id));
+    rows.forEach(addPost);
+  }
   if (user) {
     data.profiles[me] = personData(user);
     const common = [
@@ -198,7 +204,10 @@ export async function loadData(user, route, signal) {
       data.services.push(...list(await get(`/houses/${h.id}/services`)).map(s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod })));
     }));
     if (role === 'tenant' && data.roommateProfile && route.view === 'roommates') {
-      list(await get('/roommate-matches')).forEach(m => { const p = roommateData(m.profile); data.roommateProfiles[p.id] = { ...p, score: m.score }; });
+      list(await get('/roommate-matches')).forEach((m, rank) => {
+        const p = roommateData(m.profile);
+        data.roommateProfiles[p.id] = { ...p, rank, explanations: m.explanations, feedbackRevision: m.feedbackRevision };
+      });
       data.criteria = list(await get('/lifestyle-criteria'));
       data.lifestyles = list(await get('/me/roommate-profile/lifestyles'));
     }

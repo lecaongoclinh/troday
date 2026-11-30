@@ -110,7 +110,7 @@ async function mockBackend() {
     if (route === '/auth/password-resets') return reply({ selector: 'otp-selector', retryAfterSeconds: 60 });
     if (route === '/auth/password-resets/verify') return reply({ resetGrant: 'verified-reset-grant' });
     if (route === '/auth/password-resets/complete') return reply({ passwordChanged: true });
-    if (method === 'GET' && route === '/posts') { const hold = heldPosts;heldPosts = null;if (hold) await hold;return reply(url.searchParams.get('q') === 'missing' ? [] : posts.filter(p => p.status === 'APPROVED').map(post)); }
+    if (method === 'GET' && ['/posts', '/recommendations/rooms'].includes(route)) { const hold = heldPosts;heldPosts = null;if (hold) await hold;return reply(url.searchParams.get('q') === 'missing' ? [] : posts.filter(p => p.status === 'APPROVED').map(post)); }
     if (method === 'GET' && /^\/posts\/\d+$/.test(route)) { const p = posts.find(p => p.id === Number(route.split('/')[2]) && p.status === 'APPROVED'); return p ? reply(post(p)) : reply('Không tìm thấy tin', 404); }
     if (method === 'GET' && /^\/rooms\/\d+$/.test(route)) return reply(rooms.find(r => r.id === Number(route.split('/')[2])));
     if (!user || expired) return reply('Phiên đã hết hạn', 401);
@@ -330,7 +330,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading && __troday.getState().role === "tenant"');
   assert.equal(fixture.calls.filter(c => c.route.startsWith('/admin/')).length, adminReads, 'A URL parameter cannot grant a role');
   await navigate('discover'); await setInput('input[name=query]', 'missing'); await evaluate('document.querySelector(".discovery-search").requestSubmit()');
-  await waitFor('document.querySelectorAll(".property-card").length === 0'); assert.ok(fixture.calls.some(c => c.route === '/posts' && c.query.q === 'missing'));
+  await waitFor('document.querySelectorAll(".property-card").length === 0'); assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.q === 'missing'));
   await navigate('discover');assert.equal(await evaluate('document.querySelectorAll(".property-card").length'), 0, 'FE-01: reload keeps search separate from saved posts');
   await click('Xóa bộ lọc'); await waitFor('document.querySelectorAll(".property-card").length === 1');
   const discoveryPosts = Array.from({ length: 12 }, (_, index) => ({ ...fixture.posts[0], id: 3000 + index, title: `Discovery page ${index}` }));
@@ -338,11 +338,10 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await setInput('input[name=query]', 'Discovery page');
   await evaluate('document.querySelector(".discovery-search").requestSubmit()');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 12');
-  await selectValue('.list-paging select', '10');
   await waitFor('!__troday.getState().loading && document.querySelectorAll(".property-card").length === 10');
   await click('Sau');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2 && document.querySelectorAll(".property-card").length === 2');
-  assert.equal(fixture.calls.filter(c => c.route === '/posts').at(-1).query.q, 'Discovery page');
+  assert.equal(fixture.calls.filter(c => c.route === '/recommendations/rooms').at(-1).query.q, 'Discovery page');
   await setInput('input[name=query]', 'Discovery page 4');
   await evaluate('document.querySelector(".discovery-search").requestSubmit()');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && document.querySelectorAll(".property-card").length === 1');

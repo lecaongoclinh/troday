@@ -26,3 +26,31 @@ CREATE TABLE IF NOT EXISTS api_conversation_read_cursors (
   last_message_id BIGINT NOT NULL,
   PRIMARY KEY (conversation_id,user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS post_embeddings (
+  post_id BIGINT NOT NULL,
+  model_version VARCHAR(100) NOT NULL,
+  source_hash CHAR(64) NOT NULL,
+  dimension SMALLINT UNSIGNED NOT NULL,
+  embedding BLOB NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (post_id, model_version),
+  CONSTRAINT fk_embedding_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS roommate_pair_feedback (
+  low_profile_id BIGINT NOT NULL,
+  high_profile_id BIGINT NOT NULL,
+  low_profile_version BIGINT NOT NULL,
+  high_profile_version BIGINT NOT NULL,
+  feature_version VARCHAR(60) NOT NULL,
+  feature_hash CHAR(64) NOT NULL,
+  features JSON NOT NULL,
+  preview_score SMALLINT UNSIGNED NOT NULL,
+  low_suitable BOOLEAN,
+  high_suitable BOOLEAN,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (low_profile_id, high_profile_id, low_profile_version, high_profile_version, feature_version, feature_hash),
+  CONSTRAINT fk_feedback_low FOREIGN KEY (low_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_feedback_high FOREIGN KEY (high_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

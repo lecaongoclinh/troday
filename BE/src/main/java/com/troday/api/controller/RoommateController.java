@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode; import com.troday.api.dto.ApiRes
  @GetMapping("/me/roommate-profile/lifestyles") public ApiResponseDto<?> lifestyles(HttpServletRequest r){return service.myLifestyles(r);}
  @PutMapping("/me/roommate-profile/lifestyles") public ApiResponseDto<?> saveLifestyles(HttpServletRequest r,@RequestBody JsonNode b){return service.saveLifestyles(r,b);}
  @GetMapping("/roommate-matches") public ApiResponseDto<?> matches(HttpServletRequest r){return service.matches(r);}
+ @PutMapping("/roommate-matches/{profileId}/feedback") public ApiResponseDto<?> feedback(HttpServletRequest r,@PathVariable Long profileId,@RequestBody JsonNode b){return service.feedback(r,profileId,b);}
  @PostMapping("/admin/lifestyle-criteria") public ApiResponseDto<?> createCriterion(HttpServletRequest r,@RequestBody JsonNode b){return service.adminCreateCriterion(r,b);}
  @PatchMapping("/admin/lifestyle-criteria/{criterionId}") public ApiResponseDto<?> updateCriterion(HttpServletRequest r,@PathVariable Long criterionId,@RequestBody JsonNode b){return service.adminUpdateCriterion(r,criterionId,b);}
  @GetMapping("/roommate-requests") public ApiResponseDto<?> requests(HttpServletRequest r){return service.requestList(r);}

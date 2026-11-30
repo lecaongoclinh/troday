@@ -535,4 +535,45 @@ class Regressions(unittest.TestCase):
         self.assertEqual(issued['status'], after_issue[first['id']]['invoiceStatus'])
         self.assertEqual('DRAFT', after_issue[second['id']]['invoiceStatus'])
 
+    def test_26_room_recommendation_reuses_required_filters_and_limits_the_page(self):
+        from urllib.parse import urlencode
+
+        example = data('/posts?pageSize=1')['items'][0]
+        params = urlencode({'q': example['title'], 'maxRent': example['rentAmount'],
+                            'provinceCode': example['house']['provinceCode'], 'pageSize': 1})
+        result = data(f'/recommendations/rooms?{params}')
+        self.assertIn(result['method'], {'embedding-cosine', 'keyword-fallback'})
+        self.assertEqual(1, len(result['items']))
+        self.assertLessEqual(Decimal(str(result['items'][0]['rentAmount'])), Decimal(str(example['rentAmount'])))
+        self.assertEqual(example['house']['provinceCode'], result['items'][0]['house']['provinceCode'])
+        no_room = data('/recommendations/rooms?q=phong&maxRent=0')
+        self.assertEqual([], no_room['items'])
+        self.assertEqual(422, call('/recommendations/rooms?q=phong&pageSize=11')[0])
+        if result['method'] == 'embedding-cosine':
+            match = result['items'][0]['recommendation']
+            self.assertLessEqual(abs(match['score']), 1)
+            self.assertEqual('384', sql(f"SELECT dimension FROM post_embeddings WHERE post_id={result['items'][0]['id']}"))
+
+    def test_27_pair_feedback_is_explicit_private_and_bound_to_profile_versions(self):
+        first, second = self.new_user(), self.new_user()
+        body = {'housingStatus': 'NO_ACCOMMODATION', 'availableFrom': str(TODAY), 'active': True,
+                'preferredLocation': 'Cầu Giấy', 'budgetMin': 2000000, 'budgetMax': 3500000}
+        left = data('/me/roommate-profile', first['accessToken'], body, 'PUT')
+        right = data('/me/roommate-profile', second['accessToken'], body, 'PUT')
+        matches = [next(match for match in rows(data('/roommate-matches', user['accessToken']))
+                        if match['profile']['id'] == target['id'])
+                   for user, target in [(first, right), (second, left)]]
+        revision = matches[0]['feedbackRevision']
+        self.assertEqual(revision, matches[1]['feedbackRevision'])
+        path = f"/roommate-matches/{right['id']}/feedback"
+        self.assertEqual(401, call(path, body={'feedbackRevision': revision, 'suitable': True}, method='PUT')[0])
+        self.assertEqual(409, call(path, first['accessToken'], {'feedbackRevision': 'old', 'suitable': True}, 'PUT')[0])
+        self.assertTrue(data(path, first['accessToken'], {'feedbackRevision': revision, 'suitable': True}, 'PUT')['recorded'])
+        query = f"SELECT low_suitable,high_suitable FROM roommate_pair_feedback WHERE low_profile_id={left['id']} AND high_profile_id={right['id']}"
+        self.assertEqual('1\tNULL', sql(query))
+        data(f"/roommate-matches/{left['id']}/feedback", second['accessToken'], {
+            'feedbackRevision': revision, 'suitable': False,
+        }, 'PUT')
+        self.assertEqual('1\t0', sql(query))
+
 if __name__=='__main__':unittest.main(verbosity=2)

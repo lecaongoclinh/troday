@@ -43,3 +43,6 @@ troday:
     local-inbox: ${VERIFICATION_LOCAL_INBOX:}
   jobs:
     enabled: ${BACKGROUND_JOBS_ENABLED:true}
+  ai:
+    url: ${AI_SERVICE_URL:}
+    index-interval-ms: ${AI_INDEX_INTERVAL_MS:15000}

@@ -4395,13 +4395,13 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
       "input": null,
       "inputFields": [],
-      "output": "Match[] {profile,score|null,algorithmVersion,explanations}",
+      "output": "Match[] {profile,score,method,algorithmVersion,explanations,feedbackRevision}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
       "query": "",
       "pagination": "page",
-      "logic": "Loại bản thân, hồ sơ inactive; lọc khu vực/ngân sách/tiêu chí bắt buộc. Thuật toán điểm/trọng số chưa tồn tại: chốt D02 trước khi trả score.",
+      "logic": "Kiểm tra tiêu chí bắt buộc hai chiều. Xếp hạng bằng Logistic Regression nếu có mô hình tương thích; dùng preview-v1 khi chưa có mô hình hoặc dịch vụ lỗi.",
       "flowIds": [
         "matching-criteria"
       ],
@@ -9461,6 +9461,47 @@
       "errorCodes": ["401 UNAUTHENTICATED", "403 FORBIDDEN", "404 RESOURCE_NOT_FOUND", "409 IDEMPOTENCY_KEY_REUSED", "422 VALIDATION_ERROR"],
       "status": 200,
       "dependencies": ["Middleware auth/session/role + object scope", "D09: idempotency store"]
+    },
+    {
+      "id": "API-180",
+      "method": "GET",
+      "path": "/recommendations/rooms",
+      "title": "Gợi ý phòng theo nhu cầu",
+      "access": "PUBLIC",
+      "input": null,
+      "inputFields": [],
+      "output": "Page<Post> + {method,modelVersion}; tin được chấm có recommendation {score,method,modelVersion,explanations}",
+      "headers": [],
+      "query": "q, provinceCode, localityCode, minRent, maxRent, minArea, maxArea, minCapacity, amenities, lat, lng, radiusKm, page, pageSize",
+      "pagination": "page",
+      "logic": "Lọc điều kiện bắt buộc rồi xếp hạng E5/cosine; khi chưa thể xếp hạng, tìm theo từ khóa trên cùng bộ lọc. Tối đa 10 kết quả mỗi trang.",
+      "flowIds": [],
+      "group": "posts",
+      "errorCodes": ["422 VALIDATION_ERROR"],
+      "status": 200,
+      "dependencies": []
+    },
+    {
+      "id": "API-181",
+      "method": "PUT",
+      "path": "/roommate-matches/{profileId}/feedback",
+      "title": "Đánh giá gợi ý ở ghép",
+      "access": "TENANT: người thuê có hồ sơ hoạt động",
+      "input": "{feedbackRevision,suitable}",
+      "inputFields": [
+        {"name":"feedbackRevision","type":"string","required":true,"rule":"Mã phiên bản trả từ danh sách gợi ý."},
+        {"name":"suitable","type":"boolean","required":true,"rule":"Đánh giá phù hợp hoặc không phù hợp."}
+      ],
+      "output": "{recorded}",
+      "headers": ["Authorization: Bearer <accessToken>", "Content-Type: application/json"],
+      "query": "",
+      "pagination": null,
+      "logic": "Mỗi bên chỉ ghi phản hồi của mình. Kiểm tra phiên bản hồ sơ và lưu bản chụp đặc trưng của cặp hồ sơ.",
+      "flowIds": ["matching-criteria"],
+      "group": "roommates",
+      "errorCodes": ["401 UNAUTHENTICATED", "403 FORBIDDEN", "404 RESOURCE_NOT_FOUND", "409 CONFLICT", "422 VALIDATION_ERROR"],
+      "status": 200,
+      "dependencies": []
     }
   ],
   "source": "BE controllers/services; ApiResponseDto(success,api,method,data,timestamp)"

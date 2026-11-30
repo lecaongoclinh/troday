@@ -333,6 +333,7 @@ export function OperationScreen({
                                     "clientMessageKey",
                                     "clientRequestKey",
                                 ].includes(f.name) &&
+                                !(e.id === "API-181" && f.name === "feedbackRevision" && route.params.initial?.feedbackRevision) &&
                                 !(newInvoice && ["payerRoomTenantId", "previewVersion", "items"].includes(f.name)) &&
                                 !(
                                     ["API-132", "API-133"].includes(e.id) &&

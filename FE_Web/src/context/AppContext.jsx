@@ -35,7 +35,9 @@ export function AppProvider({ children }) {
     const sameView = previous.view === view && previous.role === role;
     const listQuery = sameView && ['chats', 'discover'].includes(view) ? previous.listQuery : defaultListQuery(view);
     generation.current++;
-    const next = { role, view, id: id(target), listQuery, exploreQuery: sameView && view === 'discover' ? previous.exploreQuery : '' };
+    const keepSearch = sameView && view === 'discover';
+    const next = { role, view, id: id(target), listQuery,
+      exploreQuery: keepSearch ? previous.exploreQuery : '', semanticExplore: keepSearch && previous.semanticExplore };
     writeRoute(next); setDialog(null); setRoute(next); window.scrollTo(0, 0);
     requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
   }, []);
@@ -150,6 +152,7 @@ export function AppProvider({ children }) {
   const toggleFavorite = postId => run(() => execute(() => request(`/me/favorites/${postId}`, { method: data.favorites.includes(postId) ? 'DELETE' : 'PUT' })));
   const searchPosts = async (filters, sort) => {
     const currentGeneration = ++generation.current;
+    const semantic = sort === 'recommended' && Boolean(filters.query.trim());
     const params = new URLSearchParams({ sort: ({ recommended: 'newest', 'price-asc': 'rentAsc', 'price-desc': 'rentDesc', area: 'areaDesc' })[sort] || 'newest' });
     for (const [key, value] of Object.entries({ q: filters.query, provinceCode: filters.area === 'all' ? '' : filters.area, maxRent: filters.maxPrice, minArea: filters.minArea, amenities: filters.amenity })) if (value) params.set(key, value);
     if (filters.distance) {
@@ -158,7 +161,8 @@ export function AppProvider({ children }) {
     }
     if (currentGeneration !== generation.current || routeRef.current.view !== 'discover') return;
     setLoading(true);
-    setRoute(previous => ({ ...previous, exploreQuery: params.toString(), listQuery: { ...previous.listQuery, page: 1 } }));
+    setRoute(previous => ({ ...previous, exploreQuery: params.toString(), semanticExplore: semantic,
+      listQuery: { ...previous.listQuery, page: 1 } }));
   };
   const startChat = postId => run(async () => { const c = await execute(() => send('/conversations/room-inquiries', { postId })); if (c.participants?.length !== 2) throw new Error('Cuộc trò chuyện chưa tách riêng cho hai bên. Vui lòng chờ xử lý quyền truy cập.'); navigate('chats', c.id); }, '');
   const openRoommateChat = inviteId => run(async () => { const c = await execute(() => send(`/roommate-requests/${inviteId}/conversation`)); navigate('chats', c.id); }, '');

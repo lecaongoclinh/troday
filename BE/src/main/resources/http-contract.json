@@ -893,5 +893,15 @@
     "method": "GET",
     "path": "/api/v1/admin/dashboard",
     "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/recommendations/rooms",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/roommate-matches/{profileId}/feedback",
+    "status": 200
   }
 ]
