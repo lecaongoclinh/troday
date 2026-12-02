@@ -1,4 +1,4 @@
-// Browser verification of the real exported React Native Web app, without an API stub.
+// Browser verification of the exported app, using isolated API fixtures with --api.
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
@@ -15,6 +15,7 @@ async function main() {
     fs.mkdirSync(profile, { recursive: true });
     const fixtureCalls = [],
         saved = new Set();
+    let loginAttempts = 0;
     const fixtureUser = {
         id: 7,
         fullName: "Mobile API User",
@@ -22,18 +23,159 @@ async function main() {
         status: "ACTIVE",
         profile: {},
     };
+    let currentUser = fixtureUser;
+    const fixtureInvoices = ["DRAFT", "PAID", "OVERDUE", "UNPAID"].map(
+        (status, index) => ({
+            id: 18 - index,
+            contractId: 601,
+            roomId: 201,
+            billingPeriod: `2026-${String(11 - index).padStart(2, "0")}`,
+            dueDate: "2026-11-30",
+            total: "2644500",
+            status,
+            items: [
+                {
+                    name: "Tiền phòng",
+                    type: "RENT",
+                    quantity: "1",
+                    unitPrice: "2250000",
+                    amount: "2250000",
+                },
+                {
+                    name: "Điện",
+                    type: "SERVICE",
+                    quantity: "100",
+                    unitPrice: "3945",
+                    amount: "394500",
+                    previousReading: "1200",
+                    currentReading: "1300",
+                    calculationMethod: "METERED",
+                },
+            ],
+        }),
+    );
+    const fixtureJoins = [
+        "EXPIRED",
+        "CANCELLED",
+        "REJECTED",
+        "COMPLETED",
+        "PENDING_CONSENT",
+    ].map((status, index) => ({
+        id: 1001 + index,
+        contractId: 601,
+        applicantId: 7,
+        requestedById: 10,
+        landlordId: 8,
+        applicantName: `Người được mời ${index + 1}`,
+        roomCode: "A203",
+        houseName: "Nhà Hoa",
+        status,
+        applicantConsented: false,
+        representativeConsented: true,
+        plannedMoveInDate: "2026-12-05",
+    }));
+    const fixtureAdminPosts = [
+        "PENDING_REVIEW",
+        "APPROVED",
+        "HIDDEN",
+        "REJECTED",
+    ].map((status, index) => ({
+        ...fixtureSafePost(),
+        id: 1101 + index,
+        title: `Tin cho thuê ${index + 1}`,
+        status,
+    }));
+    function fixtureSafePost() {
+        return {
+            roomId: 201,
+            rentAmount: "2250000",
+            content: "Phòng sáng, có cửa sổ và chỗ để xe.",
+        };
+    }
     const fixturePost = {
         id: 101,
         title: "Mobile Backend Room",
         roomId: 201,
+        images: ["/api/v1/files/301/content"],
+        house: { address: "Địa chỉ phòng thử nghiệm" },
+        amenities: ["Ban công", "Wi-Fi"],
         status: "APPROVED",
         room: {
             id: 201,
+            code: "A203",
             houseId: 501,
             area: "25.00",
             capacity: "2",
             rentAmount: "3800000.00",
         },
+    };
+    const fixtureContract = {
+        id: 601,
+        contractNumber: "HD-DEMO-01",
+        status: "PENDING_CONFIRMATION",
+        currentRevisionId: 901,
+        representativeTenantId: 7,
+        roomId: 201,
+        rentAmount: "3800000",
+        depositAmount: "3800000",
+        startDate: "2026-11-01",
+        endDate: "2027-11-01",
+        source: "NEW_RENTAL",
+        members: [
+            {
+                id: 801,
+                fullName: "Người thuê thử nghiệm",
+                identityNumber: "012345678901",
+                plannedMoveInDate: "2026-12-05",
+                tenantId: 7,
+                status: "PLANNED",
+            },
+        ],
+    };
+    const fixtureViewing = {
+        id: 701,
+        roomId: 201,
+        tenantId: 7,
+        startsAt: "2026-08-12T18:22:00+07:00",
+        endsAt: "2026-08-12T19:22:00+07:00",
+        status: "COMPLETED",
+        rentalDecision: "AGREED",
+        attendanceConfirmedAt: "2026-08-12T19:24:00+07:00",
+    };
+    const fixtureConversation = {
+        id: 401,
+        type: "ROOM_INQUIRY",
+        roomId: 201,
+        postId: 101,
+        lastMessageId: 901,
+        lastMessageAt: "2026-11-30T09:20:00+07:00",
+        participants: [{ userId: 7 }, { userId: 8 }],
+    };
+    const fixtureMessages = [
+        {
+            id: 901,
+            senderId: 8,
+            type: "TEXT",
+            content: "Bạn đến xem phòng lúc 18:30 nhé.",
+            sentAt: "2026-11-30T09:20:00+07:00",
+        },
+    ];
+    const fixtureMatch = {
+        profile: {
+            id: 26,
+            tenantId: 8,
+            housingStatus: "NO_ACCOMMODATION",
+            active: true,
+            preferredLocation: "Cầu Giấy, Hà Nội",
+            budgetMin: "2000000",
+            budgetMax: "3000000",
+            availableFrom: "2026-12-05",
+        },
+        explanations: [
+            "Khoảng ngân sách có phần giao nhau",
+            "Cùng khu vực mong muốn",
+        ],
+        feedbackRevision: "fixture-revision-26",
     };
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, "http://localhost"),
@@ -47,6 +189,7 @@ async function main() {
                 method: req.method,
                 body,
                 authorization: req.headers.authorization,
+                idempotencyKey: req.headers["idempotency-key"],
             });
             const respond = (data, status = 200) => {
                 res.writeHead(status, { "Content-Type": "application/json" });
@@ -64,19 +207,185 @@ async function main() {
                     ),
                 );
             };
+            if (url.pathname === "/api/v1/files/301/content") {
+                res.writeHead(200, { "Content-Type": "image/svg+xml" });
+                return res.end(
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#DCE8D7"/></svg>',
+                );
+            }
             if (url.pathname === "/api/v1/posts") return respond([fixturePost]);
             if (url.pathname === "/api/v1/posts/101")
                 return respond(fixturePost);
-            if (url.pathname === "/api/v1/auth/login")
+            if (url.pathname === "/api/v1/auth/login") {
+                loginAttempts++;
+                if (loginAttempts === 1) return respond(null, 401);
+                currentUser =
+                    body.identifier === "admin@example.test"
+                        ? {
+                              ...fixtureUser,
+                              id: 9,
+                              fullName: "Quản trị viên",
+                              roles: ["ADMIN"],
+                          }
+                        : body.identifier === "owner@example.test"
+                          ? {
+                                ...fixtureUser,
+                                id: 8,
+                                fullName: "Nguyễn Minh An",
+                                roles: ["LANDLORD"],
+                            }
+                          : fixtureUser;
                 return respond({
                     accessToken: "mobile-test-token",
                     refreshToken: "mobile-refresh",
                     expiresAt: "2099-12-01T10:00:00",
-                    user: fixtureUser,
+                    user: currentUser,
                 });
+            }
             if (req.headers.authorization !== "Bearer mobile-test-token")
                 return respond(null, 401);
-            if (url.pathname === "/api/v1/me") return respond(fixtureUser);
+            if (url.pathname === "/api/v1/me") return respond(currentUser);
+            if (url.pathname === "/api/v1/landlord/dashboard")
+                return respond({
+                    houseCount: 8,
+                    roomCount: 32,
+                    availableRoomCount: 6,
+                    houses: [],
+                });
+            if (url.pathname === "/api/v1/admin/dashboard")
+                return respond({
+                    pendingIdentityCount: 1,
+                    pendingLandlordCount: 2,
+                    pendingHouseCount: 3,
+                    pendingPostCount: 2,
+                    pendingReportCount: 1,
+                    userCount: 64,
+                });
+            if (url.pathname === "/api/v1/invoices")
+                return respond(
+                    fixtureInvoices.filter(
+                        (row) =>
+                            !url.searchParams.get("status") ||
+                            url.searchParams.get("status") === row.status,
+                    ),
+                );
+            if (url.pathname === "/api/v1/invoices/18")
+                return respond(fixtureInvoices[0]);
+            if (url.pathname === "/api/v1/occupant-join-requests")
+                return respond(fixtureJoins);
+            if (url.pathname === "/api/v1/contracts/601/representative-history")
+                return respond([
+                    {
+                        id: 14,
+                        nameSnapshot: "Nguyễn Minh An",
+                        eventType: "APPOINTED",
+                        startedAt: "2026-11-01",
+                        endedAt: "2026-11-30",
+                        reason: "Bàn giao cho đại diện mới",
+                    },
+                ]);
+            if (url.pathname === "/api/v1/houses")
+                return respond([
+                    {
+                        id: 501,
+                        name: "Nhà Hoa",
+                        address: "Cầu Giấy, Hà Nội",
+                        landlordId: 8,
+                    },
+                ]);
+            if (url.pathname === "/api/v1/houses/501")
+                return respond({
+                    id: 501,
+                    name: "Nhà Hoa",
+                    address: "Cầu Giấy, Hà Nội",
+                    landlordId: 8,
+                });
+            if (url.pathname === "/api/v1/houses/501/services")
+                return respond([
+                    {
+                        id: 1201,
+                        houseId: 501,
+                        serviceId: 1,
+                        name: "Điện",
+                        unit: "kWh",
+                        unitPrice: "4000",
+                        calculationMethod: "METERED",
+                        active: true,
+                    },
+                ]);
+            if (url.pathname === "/api/v1/admin/posts")
+                return respond(
+                    fixtureAdminPosts.filter(
+                        (row) =>
+                            !url.searchParams.get("status") ||
+                            url.searchParams.get("status") === row.status,
+                    ),
+                );
+            if (url.pathname === "/api/v1/admin/identity-verifications")
+                return respond([
+                    { id: 1, tenantId: 7, status: "APPROVED" },
+                    {
+                        id: 2,
+                        tenantId: 7,
+                        status: "PENDING",
+                        createdAt: "2026-11-30",
+                    },
+                ]);
+            if (url.pathname === "/api/v1/admin/users")
+                return respond([{ ...fixtureUser, role: "TENANT" }]);
+            if (url.pathname === "/api/v1/admin/reports")
+                return respond([
+                    {
+                        id: 1601,
+                        type: "VIOLATION",
+                        status: "PENDING",
+                        reason: "Thông tin phòng cần kiểm tra",
+                        createdAt: "2026-11-30",
+                    },
+                ]);
+            if (url.pathname === "/api/v1/admin/users/7")
+                return respond({ ...fixtureUser, role: "TENANT" });
+            if (url.pathname === "/api/v1/rooms/201")
+                return respond(fixturePost.room);
+            if (url.pathname === "/api/v1/conversations")
+                return respond([fixtureConversation]);
+            if (url.pathname === "/api/v1/conversations/401/messages")
+                return respond(fixtureMessages);
+            if (url.pathname === "/api/v1/roommate-matches")
+                return respond([fixtureMatch]);
+            if (url.pathname === "/api/v1/roommate-profiles/26")
+                return respond(fixtureMatch.profile);
+            if (url.pathname === "/api/v1/viewings")
+                return respond(
+                    !url.searchParams.get("status") ||
+                        url.searchParams.get("status") === fixtureViewing.status
+                        ? [fixtureViewing]
+                        : [],
+                );
+            if (url.pathname === "/api/v1/viewings/701")
+                return respond(fixtureViewing);
+            if (url.pathname === "/api/v1/contracts")
+                return respond([fixtureContract]);
+            if (url.pathname === "/api/v1/contracts/601")
+                return respond(fixtureContract);
+            if (url.pathname === "/api/v1/contracts/601/revisions")
+                return respond([
+                    {
+                        id: 901,
+                        revisionNumber: 1,
+                        status: "PENDING_CONFIRMATION",
+                    },
+                ]);
+            if (url.pathname === "/api/v1/conversations/room-inquiries")
+                return respond({
+                    id: 401,
+                    type: "ROOM_INQUIRY",
+                    roomId: 201,
+                    postId: 101,
+                    participants: [{ userId: 7 }, { userId: 8 }],
+                });
+            if (url.pathname === "/api/v1/conversations/401")
+                return respond(fixtureConversation);
             if (url.pathname === "/api/v1/me/favorites")
                 return respond(
                     [...saved].map((postId) => ({ postId, post: fixturePost })),
@@ -235,7 +544,7 @@ async function main() {
             );
         };
         const byLabel = (name, role = "button") =>
-            `Array.from(document.querySelectorAll('[role="${role}"]')).find(el=>el.getAttribute('aria-label')===${JSON.stringify(name)})`;
+            `Array.from(document.querySelectorAll('[role="${role}"]')).findLast(el=>el.getAttribute('aria-label')===${JSON.stringify(name)}&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`;
         const click = async (expression) => {
             assert.ok(
                 await evaluate(
@@ -322,16 +631,20 @@ async function main() {
         await waitFor(
             `document.querySelector('input[aria-label="Mật khẩu"]')!==null`,
         );
-        await click(byLabel("Kiểm tra và tiếp tục"));
+        await click(byLabel("Đăng nhập"));
         await waitFor(
             `document.body.innerText.includes('Vui lòng nhập thông tin này.')`,
         );
         checks.push("Login validates required fields");
         await input("Email hoặc số điện thoại", "test-only@example.test");
         await input("Mật khẩu", "test-only-not-an-account");
-        await click(byLabel("Kiểm tra và tiếp tục"));
-        await waitFor(`document.body.innerText.includes('Xác nhận thao tác')`);
-        await click(byLabel("Xác nhận gửi"));
+        await click(byLabel("Đăng nhập"));
+        assert.equal(
+            await evaluate(
+                `document.body.innerText.includes('Xác nhận thao tác')`,
+            ),
+            false,
+        );
         await waitFor(
             `document.body.innerText.includes('Chưa kết nối máy chủ.')`,
         );
@@ -345,9 +658,7 @@ async function main() {
         );
         checks.push("Deep link to landlord data cannot bypass authentication");
         await page("Page.navigate", { url: base + "/space/__proto__" });
-        await waitFor(
-            `document.body.innerText.includes('Bắt đầu một hành trình.')`,
-        );
+        await waitFor(`document.body.innerText.includes('An tâm bắt đầu.')`);
         checks.push("Unknown deep links fall back safely");
         await page("Emulation.setDeviceMetricsOverride", {
             width: 1280,
@@ -364,6 +675,12 @@ async function main() {
         checks.push("1280px: no horizontal overflow");
         assert.deepEqual(apiRequests, []);
         if (process.argv.includes("--api")) {
+            await page("Emulation.setDeviceMetricsOverride", {
+                width: 390,
+                height: 844,
+                deviceScaleFactor: 1,
+                mobile: true,
+            });
             await page("Page.navigate", { url: base });
             await waitFor(`${byLabel("Tài khoản", "tab")}!==undefined`);
             await click(byLabel("Tài khoản", "tab"));
@@ -379,17 +696,52 @@ async function main() {
             await click(byLabel("Đăng nhập bằng tài khoản"));
             await input("Email hoặc số điện thoại", "mobile@example.test");
             await input("Mật khẩu", "test-password");
-            await click(byLabel("Kiểm tra và tiếp tục"));
-            await click(byLabel("Xác nhận gửi"));
+            await click(byLabel("Đăng nhập"));
+            await waitFor(
+                `document.body.innerText.includes('Email/số điện thoại hoặc mật khẩu không đúng')`,
+            );
+            await click(byLabel("Đăng nhập"));
             await waitFor(
                 `document.body.innerText.includes('Mobile Backend Room')`,
             );
+            await waitFor(
+                `document.body.innerText.includes('Đăng nhập thành công.')`,
+            );
+            const toastStarted = Date.now();
+            await waitFor(
+                `!document.body.innerText.includes('Đăng nhập thành công.')`,
+            );
+            assert.ok(
+                Date.now() - toastStarted >= 1800 &&
+                    Date.now() - toastStarted <= 3000,
+                "Login notice must close in 2–3 seconds",
+            );
+            checks.push(
+                "Login success notice automatically closes after 2.5 seconds",
+            );
             await click(byLabel("Xem Mobile Backend Room"));
             await waitFor(`document.body.innerText.includes('Lưu tin phòng')`);
+            await waitFor(
+                `Array.from(document.images).some(img=>img.src.endsWith('/api/v1/files/301/content')&&img.naturalWidth>0)`,
+            );
+            assert.equal(
+                await evaluate(
+                    `document.body.innerText.includes('Bỏ lưu tin')`,
+                ),
+                false,
+            );
             await click(byLabel("Lưu tin phòng"));
-            await click(byLabel("Kiểm tra và tiếp tục"));
-            await click(byLabel("Xác nhận gửi"));
-            await waitFor(`document.body.innerText.includes('Lưu tin phòng')`);
+            await waitFor(`document.body.innerText.includes('Bỏ lưu tin')`);
+            assert.equal(
+                await evaluate(`!!(${byLabel("Lưu tin phòng")})`),
+                false,
+            );
+            assert.equal(
+                await evaluate(
+                    `document.body.innerText.includes('Xác nhận thao tác')`,
+                ),
+                false,
+            );
             assert.ok(saved.has(101));
             assert.ok(
                 fixtureCalls.some(
@@ -406,7 +758,372 @@ async function main() {
                 ),
             );
             checks.push(
-                "Real exported app: connection, BE numeric-ID envelope, login, post detail and favorite write verified through local HTTP fixture",
+                "One-step login and favorite save; relative room photo loads and favorite buttons reflect server state",
+            );
+            const logins = fixtureCalls.filter(
+                (c) => c.path === "/api/v1/auth/login",
+            );
+            assert.equal(logins.length, 2);
+            assert.notEqual(logins[0].idempotencyKey, logins[1].idempotencyKey);
+            checks.push(
+                "A retry after rejected login uses a new key instead of replaying cached 401",
+            );
+            await click(byLabel("Bỏ lưu tin"));
+            await waitFor(`!!(${byLabel("Lưu tin phòng")})`);
+            assert.equal(saved.has(101), false);
+            await screenshot("post-detail-improved");
+            await click(byLabel("Nhắn tin chủ trọ"));
+            await waitFor(
+                `!!document.querySelector('textarea[aria-label="Nội dung tin nhắn"]')`,
+            );
+            assert.equal(
+                fixtureCalls.filter(
+                    (c) => c.path === "/api/v1/conversations/room-inquiries",
+                ).length,
+                1,
+            );
+            checks.push(
+                "Chat opens directly from a room without a generic resource form",
+            );
+            await screenshot("chat-improved");
+            await click(
+                `Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`,
+            );
+            await click(byLabel("Tiện ích", "tab"));
+            await click(byLabel("Mở Lịch xem phòng"));
+            const viewingLabel = "Xem lịch xem phòng 12/08/2026 18:22";
+            await waitFor(
+                `!!(${byLabel(viewingLabel)})&&document.body.innerText.includes('Phòng A203')`,
+            );
+            assert.equal(
+                await evaluate(`!!(${byLabel("Trang trước")})`),
+                false,
+            );
+            assert.equal(await evaluate(`!!(${byLabel("Trang sau")})`), false);
+            await screenshot("viewing-list-redesign");
+            await click(byLabel("Sắp tới", "tab"));
+            await waitFor(
+                `document.body.innerText.includes('Chưa có dữ liệu')`,
+            );
+            assert.ok(
+                fixtureCalls.some((call) => call.path === "/api/v1/viewings"),
+            );
+            await click(byLabel("Đã xem", "tab"));
+            await waitFor(`!!(${byLabel(viewingLabel)})`);
+            await click(byLabel(viewingLabel));
+            await waitFor(
+                `document.body.innerText.includes('Thời gian xác nhận đã xem phòng')`,
+            );
+            const viewingText = await evaluate("document.body.innerText");
+            for (const text of [
+                "Bắt đầu",
+                "Kết thúc",
+                "Hoàn thành",
+                "Quyết định thuê",
+                "Đồng ý thuê",
+                "12/08/2026",
+            ])
+                assert.ok(viewingText.includes(text), text);
+            assert.doesNotMatch(
+                viewingText,
+                /ends At|attendance Confirmed At|AGREED|Th8/,
+            );
+            await screenshot("viewing-vietnamese");
+            checks.push(
+                "Viewing detail uses Vietnamese labels, translated decisions and numeric Vietnamese dates",
+            );
+            await click(
+                `Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`,
+            );
+            await click(byLabel("Tin nhắn", "tab"));
+            await waitFor(
+                `document.body.innerText.includes('Bạn đến xem phòng lúc 18:30 nhé.')&&document.body.innerText.includes('Phòng A203')`,
+            );
+            await screenshot("conversation-list-redesign");
+            fixtureMessages.push({
+                id: 902,
+                senderId: 8,
+                type: "TEXT",
+                content: "Hẹn gặp bạn tại phòng A203.",
+                sentAt: "2026-11-30T09:25:00+07:00",
+            });
+            fixtureConversation.lastMessageId = 902;
+            await click(byLabel("Tải lại"));
+            await waitFor(
+                `document.body.innerText.includes('Hẹn gặp bạn tại phòng A203.')`,
+            );
+            await input("Tìm cuộc trò chuyện", "không có cuộc trò chuyện này");
+            await waitFor(
+                `document.body.innerText.includes('Chưa có dữ liệu')`,
+            );
+            await input("Tìm cuộc trò chuyện", "");
+            await waitFor(
+                `document.body.innerText.includes('Hẹn gặp bạn tại phòng A203.')`,
+            );
+            await click(byLabel("Tiện ích", "tab"));
+            await click(byLabel("Mở Tìm bạn ở ghép"));
+            await waitFor(
+                `document.body.innerText.includes('Tìm bạn tại Cầu Giấy, Hà Nội')`,
+            );
+            for (const phrase of [
+                "2.000.000",
+                "3.000.000",
+                "05/12/2026",
+                "Cùng khu vực mong muốn",
+            ])
+                assert.ok(
+                    (await evaluate("document.body.innerText")).includes(
+                        phrase,
+                    ),
+                    phrase,
+                );
+            await screenshot("roommate-list-redesign");
+            for (const width of [320, 390]) {
+                await page("Emulation.setDeviceMetricsOverride", {
+                    width,
+                    height: 844,
+                    deviceScaleFactor: 1,
+                    mobile: true,
+                });
+                await new Promise((resolve) => setTimeout(resolve, 150));
+                assert.equal(
+                    await evaluate(
+                        "document.documentElement.scrollWidth<=innerWidth",
+                    ),
+                    true,
+                    `Roommate layout at ${width}px`,
+                );
+            }
+            checks.push(
+                "Compact viewing cards, real room context, conversation previews and search, grouped roommate preferences, and no redundant single-page controls",
+            );
+            await click(byLabel("Tiện ích", "tab"));
+            await click(byLabel("Mở Hợp đồng"));
+            await waitFor(`document.body.innerText.includes('HD-DEMO-01')`);
+            await screenshot("contract-list-redesign");
+            await click(byLabel("Xem HD-DEMO-01"));
+            await waitFor(`!!(${byLabel("Xác nhận phiên bản hợp đồng")})`);
+            assert.ok(
+                (await evaluate("document.body.innerText")).includes(
+                    "01/11/2027",
+                ),
+            );
+            assert.ok(
+                (await evaluate("document.body.innerText")).includes(
+                    "Người thuê thử nghiệm",
+                ),
+            );
+            assert.doesNotMatch(
+                await evaluate("document.body.innerText"),
+                /NEW_RENTAL/,
+            );
+            await screenshot("contract-detail-redesign");
+            await click(byLabel("Xem thông tin Người thuê thử nghiệm"));
+            await waitFor(`document.body.innerText.includes('012345678901')`);
+            await click(byLabel("Thu gọn thông tin Người thuê thử nghiệm"));
+            checks.push(
+                "Reload refreshes conversation previews; contract member details remain accessible on demand",
+            );
+            await click(byLabel("Xác nhận phiên bản hợp đồng"));
+            await click(byLabel("Đổi phiên bản xác nhận"));
+            await waitFor(`!!(${byLabel("Chọn Phiên bản 1")})`);
+            await input("Tìm phiên bản xác nhận", "phien ban 1");
+            await waitFor(`!!(${byLabel("Chọn Phiên bản 1")})`);
+            await screenshot("resource-picker-improved");
+            await click(byLabel("Chọn Phiên bản 1"));
+            checks.push(
+                "Contextual reference picker lists readable names and supports Vietnamese search without numeric input",
+            );
+            await click(byLabel("Xem lại và xác nhận"));
+            await waitFor(
+                `document.body.innerText.includes('Xác nhận thao tác')`,
+            );
+            assert.equal(
+                fixtureCalls.filter(
+                    (c) => c.path === "/api/v1/contracts/601/confirm",
+                ).length,
+                0,
+            );
+            await screenshot("contract-confirmation-kept");
+            await click(byLabel("Quay lại kiểm tra"));
+            checks.push(
+                "Contract confirmation still requires an explicit review before any write",
+            );
+            const backButton = `Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`;
+            const mainScreen = async () => {
+                for (
+                    let i = 0;
+                    i < 10 &&
+                    !(await evaluate(`!!(${byLabel("Tiện ích", "tab")})`));
+                    i++
+                )
+                    await click(backButton);
+                await waitFor(`!!(${byLabel("Tiện ích", "tab")})`);
+            };
+            const openUtility = async (title) => {
+                await mainScreen();
+                await click(byLabel("Tiện ích", "tab"));
+                await click(byLabel(`Mở ${title}`));
+            };
+            await mainScreen();
+            await openUtility("Hóa đơn");
+            await waitFor(`!!(${byLabel("Xem Hóa đơn tháng 11/2026")})`);
+            await waitFor(`document.body.innerText.includes('Phòng A203')`);
+            assert.ok(
+                (await evaluate("document.body.innerText")).includes(
+                    "30/11/2026",
+                ),
+            );
+            await screenshot("invoice-list-redesign");
+            await click(byLabel("Quá hạn", "tab"));
+            await waitFor(`!!(${byLabel("Xem Hóa đơn tháng 09/2026")})`);
+            assert.equal(
+                await evaluate(`!!(${byLabel("Xem Hóa đơn tháng 11/2026")})`),
+                false,
+            );
+            await click(byLabel("Tất cả", "tab"));
+            await waitFor(`!!(${byLabel("Xem Hóa đơn tháng 11/2026")})`);
+            await click(byLabel("Xem Hóa đơn tháng 11/2026"));
+            await waitFor(
+                `document.body.innerText.includes('Chỉ số') || document.body.innerText.includes('1200')`,
+            );
+            await screenshot("invoice-detail-redesign");
+            checks.push(
+                "Invoices show billing period, room, amount, due date and meter details; status filter changes the list",
+            );
+            await openUtility("Hợp đồng");
+            await waitFor(`!!(${byLabel("Xem HD-DEMO-01")})`);
+            await click(byLabel("Xem HD-DEMO-01"));
+            await click(byLabel("Yêu cầu vào ở", "tab"));
+            await waitFor(
+                `document.body.innerText.includes('Người được mời 5')`,
+            );
+            assert.equal(
+                await evaluate(
+                    `Array.from(document.querySelectorAll('[role="button"]')).filter(el=>el.getAttribute('aria-label')==='Đồng ý vào ở'&&el.getClientRects().length).length`,
+                ),
+                1,
+            );
+            assert.equal(
+                await evaluate(
+                    `Array.from(document.querySelectorAll('[role="button"]')).filter(el=>el.getAttribute('aria-label')==='Rút yêu cầu'&&el.getClientRects().length).length`,
+                ),
+                1,
+            );
+            await screenshot("join-requests-redesign");
+            await click(byLabel("Lịch sử đại diện", "tab"));
+            await waitFor(
+                `document.body.innerText.includes('Nguyễn Minh An')&&document.body.innerText.includes('30/11/2026')`,
+            );
+            await screenshot("representative-history-redesign");
+            checks.push(
+                "Only pending join requests show tenant actions; representative history shows names and dates",
+            );
+            const loginAs = async (identifier) => {
+                await mainScreen();
+                await click(byLabel("Tài khoản"));
+                await click(byLabel("Đăng xuất"));
+                await waitFor(`!!(${byLabel("Tài khoản", "tab")})`);
+                await click(byLabel("Tài khoản", "tab"));
+                await click(byLabel("Đăng nhập"));
+                await click(byLabel("Đăng nhập bằng tài khoản"));
+                await input("Email hoặc số điện thoại", identifier);
+                await input("Mật khẩu", "test-password");
+                await click(byLabel("Đăng nhập"));
+            };
+            await loginAs("owner@example.test");
+            await waitFor(
+                `document.body.innerText.includes('6 phòng có thể cho thuê')`,
+            );
+            await waitFor(
+                `!document.body.innerText.includes('Đăng nhập thành công.')`,
+            );
+            assert.doesNotMatch(
+                await evaluate("document.body.innerText"),
+                /Chưa có thống kê|Số tiền chưa thu/,
+            );
+            await screenshot("landlord-dashboard-redesign");
+            await click(byLabel("Theo dõi thanh toán"));
+            await waitFor(`!!(${byLabel("Xem Hóa đơn tháng 08/2026")})`);
+            assert.equal(
+                await evaluate(`!!(${byLabel("Xem Hóa đơn tháng 11/2026")})`),
+                false,
+            );
+            await mainScreen();
+            await click(byLabel("Nhà & phòng", "tab"));
+            await waitFor(`!!(${byLabel("Xem Nhà Hoa")})`);
+            await click(byLabel("Xem Nhà Hoa"));
+            await click(byLabel("Dịch vụ", "tab"));
+            await waitFor(
+                `document.body.innerText.includes('4.000')&&document.body.innerText.includes('kWh')&&document.body.innerText.includes('Theo đồng hồ')`,
+            );
+            await waitFor(`!!(${byLabel("Cập nhật dịch vụ")})`);
+            await screenshot("house-services-redesign");
+            checks.push(
+                "Landlord home uses actual available-room counts and scoped payment shortcuts; services show rates, units and inline editing",
+            );
+            await loginAs("admin@example.test");
+            await waitFor(
+                `document.body.innerText.includes('9 việc đang chờ xử lý')`,
+            );
+            await waitFor(
+                `!document.body.innerText.includes('Đăng nhập thành công.')`,
+            );
+            await screenshot("admin-dashboard-redesign");
+            await page("Emulation.setDeviceMetricsOverride", {
+                width: 320,
+                height: 740,
+                deviceScaleFactor: 1,
+                mobile: true,
+            });
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            assert.equal(
+                await evaluate(
+                    "document.documentElement.scrollWidth<=innerWidth",
+                ),
+                true,
+            );
+            await screenshot("admin-dashboard-320");
+            await click(byLabel("Báo cáo và tranh chấp"));
+            await waitFor(
+                `document.body.innerText.includes('Thông tin phòng cần kiểm tra')`,
+            );
+            assert.ok(
+                fixtureCalls.some(
+                    (call) => call.path === "/api/v1/admin/reports",
+                ),
+            );
+            await mainScreen();
+            await click(byLabel("Tổng quan", "tab"));
+            await click(byLabel("Danh tính người thuê"));
+            await waitFor(
+                `!!(${byLabel("Danh tính", "tab")})&&document.body.innerText.includes('Mobile API User')`,
+            );
+            assert.equal(
+                await evaluate(
+                    `document.body.innerText.includes('Đã duyệt')&&document.body.innerText.includes('Mã hồ sơ: 1')`,
+                ),
+                false,
+            );
+            await screenshot("verification-queue-redesign");
+            await mainScreen();
+            await click(byLabel("Duyệt tin", "tab"));
+            await waitFor(`!!(${byLabel("Duyệt hoặc từ chối")})`);
+            await click(byLabel("Đã duyệt", "tab"));
+            await waitFor(`!!(${byLabel("Ẩn tin đăng")})`);
+            assert.equal(
+                await evaluate(`!!(${byLabel("Duyệt hoặc từ chối")})`),
+                false,
+            );
+            await screenshot("moderation-redesign");
+            await openUtility("Người dùng");
+            await waitFor(`document.body.innerText.includes('Đang hoạt động')`);
+            assert.doesNotMatch(
+                await evaluate("document.body.innerText"),
+                /Đang hiệu lực|Thông tin #/,
+            );
+            checks.push(
+                "Admin home totals actual queues, opens pending identity tab, and moderation actions follow status; 320px fits and account states are readable",
             );
         }
         assert.deepEqual(errors, []);

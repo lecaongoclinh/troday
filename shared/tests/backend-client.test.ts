@@ -9,6 +9,7 @@ import {
     buildPath,
     parseBackendJson,
     vietnamDateTime,
+    safeHttpUrl,
 } from "../api/client.ts";
 import { residentsCsv } from "../api/csv.ts";
 import type { Endpoint } from "../api/types.ts";
@@ -280,6 +281,26 @@ test("refresh uses BE header contract once and drops the consumed refresh token"
         (err: ApiError) => err.code === "LOGIN_REQUIRED",
     );
 });
+test("login 401 reports invalid credentials without leaking backend details or clearing a private session", async () => {
+    const api = client(() => Response.json({ success: false, error: { message: "Tài khoản không tồn tại" } },
+        { status: 401, headers: { "X-Request-Id": "login-failure" } }));
+    let cleared = 0;
+    api.onUnauthorized = () => cleared++;
+    await assert.rejects(api.request(e(2), { body: { identifier: "demo@example.test", password: "wrong" } }),
+        (err: ApiError) => err.message === "Email/số điện thoại hoặc mật khẩu không đúng. Vui lòng kiểm tra lại."
+            && err.requestId === "login-failure" && err.status === 401 && !err.ambiguous);
+    assert.equal(cleared, 0);
+});
+
+test("relative image and signed download URLs resolve against the configured backend origin", () => {
+    const base = "http://192.168.1.20:8081/api/v1";
+    assert.equal(safeHttpUrl("/api/v1/files/1/content", base), "http://192.168.1.20:8081/api/v1/files/1/content");
+    assert.equal(safeHttpUrl("/api/v1/files/1/content?expires=123&token=signed", base),
+        "http://192.168.1.20:8081/api/v1/files/1/content?expires=123&token=signed");
+    for (const value of ["javascript:bad", "//another-host.test/image", "http://user:pass@example.test/image"])
+        assert.equal(safeHttpUrl(value, base), undefined);
+});
+
 test("401 clears private session and never retries a mutation automatically", async () => {
     let cleared = 0,
         calls = 0;

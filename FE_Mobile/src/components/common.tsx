@@ -29,6 +29,7 @@ export function Button({
   danger = false,
   disabled = false,
   loading = false,
+  compact = false,
 }: {
   title: string;
   onPress: () => void;
@@ -37,6 +38,7 @@ export function Button({
   danger?: boolean;
   disabled?: boolean;
   loading?: boolean;
+  compact?: boolean;
 }) {
   return (
     <Pressable
@@ -47,6 +49,7 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         secondary && s.secondary,
+        compact && { alignSelf: "flex-start", paddingHorizontal: 13 },
         danger && { backgroundColor: colors.redSoft, borderColor: "#F0CCCC" },
         (disabled || loading) && { opacity: 0.5 },
         pressed && { opacity: 0.8 },
@@ -67,6 +70,7 @@ export function Button({
       <Text
         style={[
           s.buttonLabel,
+          { flexShrink: 1, textAlign: "center" },
           secondary && { color: colors.teal },
           danger && { color: colors.red },
         ]}
@@ -81,17 +85,30 @@ export function Tag({
   tone = "normal",
 }: {
   text: string;
-  tone?: "normal" | "warning";
+  tone?: "normal" | "warning" | "muted" | "danger";
 }) {
   return (
     <View
-      style={[ui.tag, tone === "warning" && { backgroundColor: colors.peach }]}
+      style={[
+        ui.tag,
+        tone === "warning" && { backgroundColor: colors.peach },
+        tone === "muted" && { backgroundColor: colors.page },
+        tone === "danger" && { backgroundColor: colors.redSoft },
+      ]}
     >
       <Text
         style={{
           fontFamily: fonts.medium,
-          fontSize: 10,
-          color: tone === "warning" ? colors.coral : colors.teal,
+          fontSize: 11,
+          lineHeight: 16,
+          color:
+            tone === "warning"
+              ? "#8D5B25"
+              : tone === "danger"
+                ? colors.red
+                : tone === "muted"
+                  ? colors.muted
+                  : colors.teal,
         }}
       >
         {text}
@@ -172,20 +189,33 @@ export function Heading({
   title,
   description,
   action,
+  compact = false,
+  accessory,
 }: {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  compact?: boolean;
+  accessory?: React.ReactNode;
 }) {
   return (
-    <View style={[ui.between, { alignItems: "flex-start" }]}>
-      <View style={{ flex: 1, gap: 5 }}>
-        <Text accessibilityRole="header" style={ui.title}>
-          {title}
-        </Text>
-        {description && <Text style={ui.muted}>{description}</Text>}
+    <View style={{ gap: 12 }}>
+      <View style={[ui.between, { alignItems: "flex-start" }]}>
+        <View style={{ flex: 1, gap: 5 }}>
+          {!compact && (
+            <Text accessibilityRole="header" style={ui.title}>
+              {title}
+            </Text>
+          )}
+          {description && <Text style={ui.muted}>{description}</Text>}
+        </View>
+        {accessory}
       </View>
-      {action}
+      {action && (
+        <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}>
+          {action}
+        </View>
+      )}
     </View>
   );
 }

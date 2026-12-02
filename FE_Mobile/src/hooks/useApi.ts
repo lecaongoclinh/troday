@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { ApiError } from "../api/client";
 import { endpoint, allowed } from "../api/catalog";
 import type { ApiResult } from "../api/types";
@@ -14,10 +14,13 @@ export function useApi(
     [loading, setLoading] = useState(false),
     [reload, setReload] = useState(0);
   const key = JSON.stringify(options);
+  const previousScope = useRef("");
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    setResult(undefined);
+    const scope = JSON.stringify([id, key, client.baseUrl, user?.id, role]);
+    if (scope !== previousScope.current) setResult(undefined);
+    previousScope.current = scope;
     setError(undefined);
     if (id === null) {
       setLoading(false);

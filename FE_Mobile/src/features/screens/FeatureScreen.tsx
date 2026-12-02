@@ -8,12 +8,12 @@ import {
     RefreshControl,
     Modal,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import type { FeatureKey, RootStackParamList } from "../../navigation/types";
 import type { RecordValue } from "../../api/types";
-import { isRecord } from "../../api/types";
+import { isRecord, resourceEtag } from "../../api/types";
 import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
 import { endpoint, allowed } from "../../api/catalog";
@@ -35,18 +35,46 @@ import {
     ResourceCard,
 } from "../../components/DataView";
 import { money } from "../../utils/format";
+import { DashboardOverview } from "../../components/DashboardOverview";
+import { InlineActions } from "../../components/ManagementCard";
+import { listActions } from "../resource-actions";
 import { displayValue } from "../forms/labels";
 import { WorkflowActions } from "../../components/WorkflowActions";
+import { QuickActionButton } from "../../components/QuickActionButton";
+import { actionTitle, profileFormValues } from "../interaction";
+import { useListPreviews } from "../../hooks/useListPreviews";
+import {
+    conversationName,
+    messagePreview,
+    record as asRecord,
+} from "../presentation";
 
-export function FeatureScreen({ feature }: { feature: FeatureKey }) {
+export function FeatureScreen({
+    feature,
+    initialTab,
+    initialStatus,
+}: {
+    feature: FeatureKey;
+    initialTab?: number;
+    initialStatus?: string;
+}) {
+    const route = useRoute();
     const navigation =
         useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const app = useApp(),
         config = features[feature];
-    const [tab, setTab] = useState<number>(),
+    const [tab, setTab] = useState<number | undefined>(initialTab),
         [page, setPage] = useState(1),
         [search, setSearch] = useState(""),
-        [filters, setFilters] = useState<RecordValue>({}),
+        [filters, setFilters] = useState<RecordValue>(() => ({
+            status:
+                initialStatus ??
+                (feature === "moderation"
+                    ? "PENDING_REVIEW"
+                    : feature === "verifications"
+                      ? "PENDING"
+                      : ""),
+        })),
         [filterOpen, setFilterOpen] = useState(false);
     const [draftFilters, setDraftFilters] = useState<RecordValue>({});
     let read = tab ?? config.read;
@@ -56,9 +84,14 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
     const e = endpoint(read);
     const query: RecordValue = {
         ...filters,
-        ...(e.pagination === "page" ? { page, pageSize: read === 180 ? 10 : 20 } : {}),
+        ...(e.pagination === "page"
+            ? { page, pageSize: read === 180 ? 10 : 20 }
+            : {}),
     };
-    const state = useApi(feature === "files" ? null : read, { query });
+    const state = useApi(feature === "files" ? null : read, {
+        query,
+        all: feature === "verifications",
+    });
     const create =
         feature === "viewings" && app.role === "landlord" ? 97 : config.create;
     const createAllowed =
@@ -92,6 +125,7 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
             return;
         }
         if (typeof value.id !== "string") return;
+        if (feature === "roommates" && read !== 68) return;
         if (feature === "verifications") {
             const detail = read === 12 ? 13 : read === 15 ? 16 : 38;
             open(
@@ -115,7 +149,7 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
             open(
                 config.detail,
                 { [config.param]: value.id },
-                config.title,
+                config.kind === "post" ? "Chi tiết phòng" : config.title,
                 config.kind,
             );
     }
@@ -125,7 +159,92 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
         : read === 71 && isRecord(data) && Array.isArray(data.items)
           ? data.items
           : undefined;
-    const pagination = state.result?.meta.pagination;
+    const statusList = filters.status
+        ? list?.filter(
+              (value) => isRecord(value) && value.status === filters.status,
+          )
+        : list;
+    const enrich = useListPreviews(
+        feature === "verifications"
+            ? statusList?.slice((page - 1) * 20, page * 20)
+            : list,
+        cardKind(),
+        state.result?.meta.timestamp,
+    );
+    const pagination =
+        feature === "verifications" && statusList
+            ? {
+                  page,
+                  pageSize: 20,
+                  total: statusList.length,
+                  totalPages: Math.ceil(statusList.length / 20),
+              }
+            : state.result?.meta.pagination;
+    const visibleList =
+        feature === "chats" && search.trim()
+            ? statusList?.filter((value) => {
+                  if (!isRecord(value)) return false;
+                  const item = enrich(value);
+                  return `${conversationName(item, app.user?.id)} ${messagePreview(asRecord(item.lastMessage))}`
+                      .toLocaleLowerCase("vi-VN")
+                      .includes(search.trim().toLocaleLowerCase("vi-VN"));
+              })
+            : feature === "verifications"
+              ? statusList?.slice((page - 1) * 20, page * 20)
+              : statusList;
+    const statusOptions: [string, string][] =
+        feature === "invoices"
+            ? [
+                  ["", "Tất cả"],
+                  ["UNPAID", "Chưa thanh toán"],
+                  ["OVERDUE", "Quá hạn"],
+                  ["PAID", "Đã thanh toán"],
+                  ["DRAFT", "Bản nháp"],
+                  ["CANCELLED", "Đã hủy"],
+              ]
+            : feature === "verifications"
+              ? [
+                    ["PENDING", "Chờ duyệt"],
+                    ["APPROVED", "Đã duyệt"],
+                    ["REJECTED", "Từ chối"],
+                    ["", "Tất cả"],
+                ]
+              : feature === "moderation" || feature === "listings"
+                ? [
+                      ["PENDING_REVIEW", "Chờ duyệt"],
+                      ["APPROVED", "Đã duyệt"],
+                      ["HIDDEN", "Đã ẩn"],
+                      ["REJECTED", "Từ chối"],
+                      ["", "Tất cả"],
+                  ]
+                : feature === "users"
+                  ? [
+                        ["", "Tất cả"],
+                        ["ACTIVE", "Hoạt động"],
+                        ["LOCKED", "Đã khóa"],
+                    ]
+                  : [];
+    const refreshAction = (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tải lại"
+            disabled={state.loading}
+            onPress={state.refresh}
+            style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: colors.white,
+                borderWidth: 1,
+                borderColor: colors.line,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: state.loading ? 0.5 : 1,
+            }}
+        >
+            <Icon name="refresh-cw" size={17} />
+        </Pressable>
+    );
     const loginAction = (
         <Button
             title="Đăng nhập"
@@ -146,6 +265,53 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
             etag,
             createOnly,
         });
+    }
+    function footerFor(item: RecordValue) {
+        const actions = listActions(feature, read, item, app.user?.id, app.role)
+            .filter((action) =>
+                allowed(endpoint(action.id), app.user?.roles ?? [], app.role),
+            )
+            .map((action) => ({
+                id: action.id,
+                title: action.title,
+                onPress: () =>
+                    operation(
+                        action.id,
+                        action.params,
+                        action.initial,
+                        resourceEtag(item),
+                    ),
+            }));
+        if (
+            read === 68 &&
+            isRecord(item.profile) &&
+            typeof item.profile.id === "string" &&
+            typeof item.feedbackRevision === "string"
+        )
+            actions.push({
+                id: 181,
+                title: "Đánh giá gợi ý",
+                onPress: () =>
+                    operation(
+                        181,
+                        { profileId: String(asRecord(item.profile).id) },
+                        { feedbackRevision: item.feedbackRevision },
+                    ),
+            });
+        return actions.length ? <InlineActions actions={actions} /> : undefined;
+    }
+    function cardKind() {
+        if (feature === "verifications")
+            return read === 12
+                ? "identity-verification"
+                : read === 15
+                  ? "landlord-verification"
+                  : "house-verification";
+        if (read === 91) return "viewing-proposal";
+        if (read === 65) return "criterion";
+        if (read === 71) return "connection";
+        if (read === 117) return "join";
+        return config.kind;
     }
     if (feature === "profile")
         return (
@@ -184,7 +350,7 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                 </View>
                 {app.user && (
                     <>
-                        <Text style={ui.eyebrow}>KHÔNG GIAN CỦA BẠN</Text>
+                        <Text style={ui.eyebrow}>Không gian của bạn</Text>
                         {app.roles.map((role) => (
                             <Pressable
                                 accessibilityRole="radio"
@@ -215,7 +381,9 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                                 operation(
                                     4,
                                     {},
-                                    app.user as unknown as RecordValue,
+                                    profileFormValues(
+                                        app.user as unknown as RecordValue,
+                                    ),
                                 )
                             }
                         />
@@ -223,7 +391,15 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                             secondary
                             title="Cài đặt thông báo"
                             icon="bell"
-                            onPress={() => operation(5)}
+                            onPress={() =>
+                                operation(
+                                    5,
+                                    {},
+                                    isRecord(app.user?.settings)
+                                        ? app.user.settings
+                                        : {},
+                                )
+                            }
                         />
                         <Button
                             secondary
@@ -280,7 +456,7 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                     </>
                 )}
                 <WorkflowActions feature="profile" />
-                <Text style={ui.eyebrow}>THIẾT LẬP</Text>
+                <Text style={ui.eyebrow}>Thiết lập</Text>
                 <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Kết nối máy chủ"
@@ -351,25 +527,21 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                 <>
                     <View style={{ gap: 8 }}>
                         <Text style={ui.muted}>
-                            CHÀO{" "}
-                            {app.user?.fullName
-                                .split(" ")
-                                .at(-1)
-                                ?.toUpperCase() ?? "BẠN"}{" "}
+                            Chào {app.user?.fullName ?? "bạn"}{" "}
                             <Text style={{ color: colors.coral }}>☀</Text>
                         </Text>
                         <Text
                             style={{
                                 fontFamily: fonts.bold,
-                                fontSize: 35,
-                                lineHeight: 46,
+                                fontSize: 28,
+                                lineHeight: 38,
                                 color: colors.ink,
-                                letterSpacing: -1.5,
+                                letterSpacing: -0.8,
                             }}
                         >
-                            Tìm một nơi ở.{"\n"}
+                            Tìm phòng phù hợp.{"\n"}
                             <Text style={{ color: colors.teal }}>
-                                Bắt đầu một hành trình.
+                                An tâm bắt đầu.
                             </Text>
                         </Text>
                         <Text style={ui.muted}>
@@ -457,26 +629,25 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={{
-                            padding: 22,
-                            borderRadius: 23,
-                            minHeight: 166,
+                            padding: 16,
+                            borderRadius: 16,
+                            minHeight: 110,
                             overflow: "hidden",
                             flexDirection: "row",
                             alignItems: "center",
                         }}
                     >
                         <View style={{ flex: 1, gap: 10, zIndex: 1 }}>
-                            <Tag text="CÙNG NHAU THẬT HỢP" />
                             <Text
                                 style={{
                                     fontFamily: fonts.bold,
-                                    fontSize: 22,
-                                    lineHeight: 31,
+                                    fontSize: 17,
+                                    lineHeight: 25,
                                     color: colors.teal,
                                     letterSpacing: -0.6,
                                 }}
                             >
-                                Tìm bạn ở ghép,{"\n"}thêm một người bạn.
+                                Tìm bạn ở ghép
                             </Text>
                             <Pressable
                                 accessibilityRole="button"
@@ -502,7 +673,7 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                         </View>
                         <View
                             style={{
-                                width: 88,
+                                width: 64,
                                 alignItems: "center",
                                 gap: 10,
                                 transform: [{ rotate: "-8deg" }],
@@ -511,13 +682,13 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                             <View
                                 style={{
                                     backgroundColor: colors.teal,
-                                    padding: 22,
-                                    borderRadius: 26,
+                                    padding: 14,
+                                    borderRadius: 18,
                                 }}
                             >
                                 <Icon
                                     name="users"
-                                    size={37}
+                                    size={28}
                                     color={colors.lime}
                                 />
                             </View>
@@ -611,68 +782,149 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                         <Icon name="home" size={19} />
                     </View>
                 </>
-            ) : (
+            ) : feature === "dashboard" ? null : (
                 <Heading
                     title={config.title}
                     description={config.subtitle}
+                    compact={route.name === "Feature"}
+                    accessory={refreshAction}
                     action={
                         createAllowed ? (
                             <Button
-                                title="Thêm mới"
+                                compact
+                                title={
+                                    feature === "viewings"
+                                        ? app.role === "landlord"
+                                            ? "Hẹn xem phòng"
+                                            : "Đề nghị xem"
+                                        : feature === "roommates"
+                                          ? "Hồ sơ của tôi"
+                                          : actionTitle(endpoint(create))
+                                }
                                 icon="plus"
-                                onPress={() =>
+                                onPress={() => {
+                                    if (feature === "roommates") {
+                                        setTab(62);
+                                        setPage(1);
+                                        setFilters({});
+                                        return;
+                                    }
                                     operation(
                                         create as number,
                                         {},
                                         {},
                                         undefined,
                                         create === 63,
-                                    )
-                                }
+                                    );
+                                }}
                             />
                         ) : undefined
                     }
                 />
             )}
             {feature === "invoices" && app.role === "landlord" && app.user && (
-                <Button secondary title="Nhập chỉ số theo nhà"
-                    onPress={() => navigation.navigate("InvoiceBatch")} />
+                <Button
+                    secondary
+                    title="Nhập chỉ số theo nhà"
+                    onPress={() => navigation.navigate("InvoiceBatch")}
+                />
             )}
             {config.alternate && (
-                <View
-                    style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+                <ScrollView
+                    horizontal
+                    style={{ flexGrow: 0 }}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{
+                        gap: 4,
+                        padding: 4,
+                        backgroundColor: "#E9EFEB",
+                        borderRadius: 12,
+                    }}
                 >
-                    {[
-                        { id: config.read, title: "Tất cả" },
-                        ...config.alternate,
-                    ].map((item) => (
+                    {(feature === "viewings"
+                        ? [
+                              { id: 95, title: "Tất cả", status: "" },
+                              { id: 95, title: "Sắp tới", status: "SCHEDULED" },
+                              { id: 91, title: "Đề nghị", status: "" },
+                              { id: 95, title: "Đã xem", status: "COMPLETED" },
+                          ]
+                        : [
+                              {
+                                  id: config.read,
+                                  title:
+                                      feature === "roommates"
+                                          ? "Gợi ý"
+                                          : feature === "verifications"
+                                            ? "Quyền cho thuê"
+                                            : "Tất cả",
+                                  status: "",
+                              },
+                              ...config.alternate.map((item) => ({
+                                  ...item,
+                                  status: "",
+                                  title:
+                                      feature === "roommates"
+                                          ? ((
+                                                {
+                                                    71: "Lời mời",
+                                                    62: "Hồ sơ",
+                                                    65: "Tiêu chí",
+                                                } as Record<number, string>
+                                            )[item.id] ?? item.title)
+                                          : feature === "verifications"
+                                            ? item.id === 12
+                                                ? "Danh tính"
+                                                : "Chủ trọ"
+                                            : item.title,
+                              })),
+                          ]
+                    ).map((item) => (
                         <Pressable
                             accessibilityRole="tab"
-                            accessibilityState={{ selected: read === item.id }}
-                            key={item.id}
+                            accessibilityLabel={item.title}
+                            accessibilityState={{
+                                selected:
+                                    read === item.id &&
+                                    (feature !== "viewings" ||
+                                        String(filters.status ?? "") ===
+                                            item.status),
+                            }}
+                            key={`${item.id}:${item.status}`}
                             onPress={() => {
                                 setTab(item.id);
                                 setPage(1);
-                                setFilters({});
+                                setFilters(
+                                    feature === "verifications"
+                                        ? filters
+                                        : item.status
+                                          ? { status: item.status }
+                                          : {},
+                                );
                             }}
                             style={{
-                                borderRadius: 12,
-                                padding: 11,
+                                borderRadius: 9,
+                                minHeight: 40,
+                                paddingVertical: 10,
+                                paddingHorizontal: 12,
                                 backgroundColor:
-                                    read === item.id
-                                        ? colors.teal
-                                        : colors.white,
-                                borderWidth: 1,
-                                borderColor: colors.line,
+                                    read === item.id &&
+                                    (feature !== "viewings" ||
+                                        String(filters.status ?? "") ===
+                                            item.status)
+                                        ? colors.white
+                                        : "transparent",
                             }}
                         >
                             <Text
                                 style={{
                                     fontFamily: fonts.medium,
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     color:
-                                        read === item.id
-                                            ? colors.white
+                                        read === item.id &&
+                                        (feature !== "viewings" ||
+                                            String(filters.status ?? "") ===
+                                                item.status)
+                                            ? colors.teal
                                             : colors.muted,
                                 }}
                             >
@@ -680,9 +932,87 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                             </Text>
                         </Pressable>
                     ))}
+                </ScrollView>
+            )}
+            {!!statusOptions.length && (
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ flexGrow: 0 }}
+                    contentContainerStyle={{ gap: 8 }}
+                >
+                    {statusOptions.map(([value, title]) => (
+                        <Pressable
+                            key={value}
+                            accessibilityRole="tab"
+                            accessibilityLabel={title}
+                            accessibilityState={{
+                                selected:
+                                    String(filters.status ?? "") === value,
+                            }}
+                            onPress={() => {
+                                setFilters((f) => ({ ...f, status: value }));
+                                setPage(1);
+                            }}
+                            style={{
+                                minHeight: 40,
+                                justifyContent: "center",
+                                paddingHorizontal: 13,
+                                borderRadius: 20,
+                                backgroundColor:
+                                    String(filters.status ?? "") === value
+                                        ? colors.teal
+                                        : colors.white,
+                                borderWidth: 1,
+                                borderColor:
+                                    String(filters.status ?? "") === value
+                                        ? colors.teal
+                                        : colors.line,
+                            }}
+                        >
+                            <Text
+                                style={{
+                                    fontFamily: fonts.medium,
+                                    fontSize: 12,
+                                    color:
+                                        String(filters.status ?? "") === value
+                                            ? colors.white
+                                            : colors.muted,
+                                }}
+                            >
+                                {title}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </ScrollView>
+            )}
+            {feature === "chats" && app.user && (
+                <View
+                    style={[
+                        ui.input,
+                        ui.row,
+                        { minHeight: 44, paddingVertical: 9 },
+                    ]}
+                >
+                    <Icon name="search" size={17} color={colors.muted} />
+                    <TextInput
+                        accessibilityLabel="Tìm cuộc trò chuyện"
+                        placeholder="Tìm cuộc trò chuyện hoặc phòng"
+                        placeholderTextColor={colors.muted}
+                        value={search}
+                        onChangeText={setSearch}
+                        style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontFamily: fonts.regular,
+                            fontSize: 13,
+                            color: colors.ink,
+                            padding: 0,
+                        }}
+                    />
                 </View>
             )}
-            {state.loading ? (
+            {state.loading && !state.result ? (
                 <Loading />
             ) : state.error ? (
                 <>
@@ -698,11 +1028,30 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                     )}
                 </>
             ) : feature === "dashboard" && isRecord(data) ? (
-                <Dashboard data={data} admin={app.role === "admin"} />
-            ) : list ? (
-                list.length ? (
-                    <View style={{ gap: 15 }}>
-                        {list.map((item, index) => {
+                <DashboardOverview
+                    key={state.result?.meta.timestamp}
+                    data={data}
+                    admin={app.role === "admin"}
+                    onRefresh={state.refresh}
+                    refreshing={state.loading}
+                />
+            ) : visibleList ? (
+                visibleList.length ? (
+                    <View
+                        style={
+                            feature === "chats"
+                                ? [
+                                      ui.card,
+                                      {
+                                          padding: 0,
+                                          gap: 0,
+                                          overflow: "hidden",
+                                      },
+                                  ]
+                                : { gap: 12 }
+                        }
+                    >
+                        {visibleList.map((item, index) => {
                             const record = isRecord(item) ? item : {};
                             const id =
                                 typeof record.id === "string"
@@ -747,16 +1096,12 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                                             </View>
                                         )}
                                         {typeof record.postId === "string" && (
-                                            <Button
-                                                secondary
+                                            <QuickActionButton
+                                                id={61}
                                                 title="Bỏ lưu"
-                                                onPress={() =>
-                                                    operation(61, {
-                                                        postId: String(
-                                                            record.postId,
-                                                        ),
-                                                    })
-                                                }
+                                                params={{
+                                                    postId: record.postId,
+                                                }}
                                             />
                                         )}
                                     </View>
@@ -768,140 +1113,34 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                                             read === 68 &&
                                             isRecord(record.profile)
                                                 ? record.profile
-                                                : item
+                                                : enrich(record)
                                         }
-                                        kind={config.kind}
+                                        kind={cardKind()}
+                                        explanations={
+                                            read === 68 &&
+                                            Array.isArray(record.explanations)
+                                                ? record.explanations.filter(
+                                                      (
+                                                          reason,
+                                                      ): reason is string =>
+                                                          typeof reason ===
+                                                          "string",
+                                                  )
+                                                : undefined
+                                        }
+                                        footer={footerFor(record)}
                                         onPress={
-                                            config.detail ||
+                                            (config.detail &&
+                                                !(
+                                                    feature === "roommates" &&
+                                                    read !== 68
+                                                )) ||
                                             (feature === "reports" &&
                                                 app.role === "admin")
                                                 ? () => openItem(item)
                                                 : undefined
                                         }
                                     />
-                                    {read === 68 && Array.isArray(record.explanations) &&
-                                        record.explanations.filter((reason): reason is string => typeof reason === "string")
-                                            .map(reason => <Text key={reason} style={ui.muted}>{reason}</Text>)}
-                                    {read === 68 && isRecord(record.profile) && typeof record.feedbackRevision === "string" && (
-                                        <Button secondary title="Đánh giá gợi ý" onPress={() => operation(181, {
-                                            profileId: String((record.profile as RecordValue).id),
-                                        }, { feedbackRevision: record.feedbackRevision })} />
-                                    )}
-                                    {id && read === 91 && (
-                                        <View style={ui.row}>
-                                            {app.role === "landlord" ? (
-                                                <Button
-                                                    secondary
-                                                    title="Xử lý đề nghị"
-                                                    onPress={() =>
-                                                        operation(93, {
-                                                            proposalId: id,
-                                                        })
-                                                    }
-                                                />
-                                            ) : (
-                                                <Button
-                                                    secondary
-                                                    title="Rút đề nghị"
-                                                    onPress={() =>
-                                                        operation(94, {
-                                                            proposalId: id,
-                                                        })
-                                                    }
-                                                />
-                                            )}
-                                        </View>
-                                    )}
-                                    {id && feature === "notifications" && (
-                                        <Button
-                                            secondary
-                                            title={
-                                                record.isRead
-                                                    ? "Đánh dấu chưa đọc"
-                                                    : "Đánh dấu đã đọc"
-                                            }
-                                            onPress={() =>
-                                                operation(
-                                                    88,
-                                                    { notificationId: id },
-                                                    { isRead: !record.isRead },
-                                                )
-                                            }
-                                        />
-                                    )}
-                                    {id && feature === "listings" && (
-                                        <View style={{ gap: 8 }}>
-                                            <Button
-                                                secondary
-                                                title="Sửa tin"
-                                                onPress={() =>
-                                                    operation(
-                                                        52,
-                                                        { postId: id },
-                                                        record,
-                                                    )
-                                                }
-                                            />
-                                            <Button
-                                                secondary
-                                                title="Ẩn tin"
-                                                onPress={() =>
-                                                    operation(55, {
-                                                        postId: id,
-                                                    })
-                                                }
-                                            />
-                                        </View>
-                                    )}
-                                    {id && feature === "moderation" && (
-                                        <Button
-                                            secondary
-                                            title="Duyệt / từ chối"
-                                            onPress={() =>
-                                                operation(54, { postId: id })
-                                            }
-                                        />
-                                    )}
-                                    {id && feature === "connections" && (
-                                        <>
-                                            <Button
-                                                secondary
-                                                title="Phản hồi lời mời"
-                                                onPress={() =>
-                                                    operation(73, {
-                                                        requestId: id,
-                                                    })
-                                                }
-                                            />
-                                            <Button
-                                                secondary
-                                                title="Mở cuộc trò chuyện"
-                                                onPress={() =>
-                                                    operation(84, {
-                                                        requestId: id,
-                                                    })
-                                                }
-                                            />
-                                            <Button
-                                                secondary
-                                                title="Hủy lời mời"
-                                                onPress={() =>
-                                                    operation(74, {
-                                                        requestId: id,
-                                                    })
-                                                }
-                                            />
-                                            <Button
-                                                secondary
-                                                title="Kết thúc kết nối"
-                                                onPress={() =>
-                                                    operation(75, {
-                                                        requestId: id,
-                                                    })
-                                                }
-                                            />
-                                        </>
-                                    )}
                                 </View>
                             );
                         })}
@@ -932,7 +1171,7 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                     )}
                 </View>
             ) : null}
-            {pagination && (
+            {pagination && pagination.totalPages > 1 && (
                 <View style={ui.between}>
                     <Button
                         secondary
@@ -955,14 +1194,6 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                         onPress={() => setPage((p) => p + 1)}
                     />
                 </View>
-            )}
-            {!state.loading && !state.error && (
-                <Button
-                    secondary
-                    title="Tải lại"
-                    icon="refresh-cw"
-                    onPress={state.refresh}
-                />
             )}
             <WorkflowActions feature={feature} />
             <Modal
@@ -1048,172 +1279,5 @@ export function FeatureScreen({ feature }: { feature: FeatureKey }) {
                 </View>
             </Modal>
         </ScrollView>
-    );
-}
-function Dashboard({ data, admin }: { data: RecordValue; admin: boolean }) {
-    const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-    const cards: {
-        key: string;
-        title: string;
-        icon: IconName;
-        feature: FeatureKey;
-    }[] = admin
-        ? [
-              {
-                  key: "pendingIdentityCount",
-                  title: "Danh tính chờ duyệt",
-                  icon: "user-check",
-                  feature: "verifications",
-              },
-              {
-                  key: "pendingHouseProofCount",
-                  title: "Quyền cho thuê",
-                  icon: "shield",
-                  feature: "verifications",
-              },
-              {
-                  key: "pendingPostCount",
-                  title: "Tin chờ duyệt",
-                  icon: "layout",
-                  feature: "moderation",
-              },
-              {
-                  key: "userCount",
-                  title: "Người dùng",
-                  icon: "users",
-                  feature: "users",
-              },
-          ]
-        : [
-              {
-                  key: "houseCount",
-                  title: "Nhà trọ",
-                  icon: "home",
-                  feature: "properties",
-              },
-              {
-                  key: "roomCount",
-                  title: "Phòng",
-                  icon: "grid",
-                  feature: "properties",
-              },
-              {
-                  key: "occupiedRoomCount",
-                  title: "Phòng đang ở",
-                  icon: "users",
-                  feature: "residents",
-              },
-              {
-                  key: "upcomingViewingCount",
-                  title: "Lịch xem sắp tới",
-                  icon: "calendar",
-                  feature: "viewings",
-              },
-          ];
-    return (
-        <View style={{ gap: 20 }}>
-            {!admin && (
-                <LinearGradient
-                    colors={["#165B4B", "#123E33"]}
-                    style={{ padding: 24, borderRadius: 23, gap: 15 }}
-                >
-                    <Text style={[ui.eyebrow, { color: "#ACC7B8" }]}>
-                        SỐ TIỀN CHƯA THU
-                    </Text>
-                    <Text
-                        style={{
-                            fontFamily: fonts.bold,
-                            fontSize: 30,
-                            color: colors.white,
-                        }}
-                    >
-                        {typeof data.unpaidAmount === "string"
-                            ? money(data.unpaidAmount)
-                            : "Chưa có thống kê"}
-                    </Text>
-                    <Text
-                        style={{
-                            fontFamily: fonts.regular,
-                            fontSize: 11,
-                            color: "#B6CCBC",
-                        }}
-                    >
-                        Theo các hóa đơn chưa thanh toán
-                    </Text>
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() =>
-                            nav.navigate("Feature", { feature: "invoices" })
-                        }
-                        style={[
-                            ui.between,
-                            {
-                                borderTopWidth: 1,
-                                borderColor: "#FFFFFF22",
-                                paddingTop: 15,
-                            },
-                        ]}
-                    >
-                        <Text
-                            style={{
-                                fontFamily: fonts.medium,
-                                fontSize: 12,
-                                color: colors.lime,
-                            }}
-                        >
-                            Xem hóa đơn
-                        </Text>
-                        <Icon name="arrow-right" color={colors.lime} />
-                    </Pressable>
-                </LinearGradient>
-            )}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                {cards.map((card) => (
-                    <Pressable
-                        key={card.key}
-                        accessibilityRole="button"
-                        onPress={() =>
-                            nav.navigate("Feature", { feature: card.feature })
-                        }
-                        style={[ui.card, { width: "47%", flexGrow: 1 }]}
-                    >
-                        <Icon name={card.icon} />
-                        <Text
-                            style={{
-                                fontFamily: fonts.bold,
-                                fontSize: 29,
-                                color: colors.ink,
-                            }}
-                        >
-                            {typeof data[card.key] === "number"
-                                ? String(data[card.key])
-                                : "—"}
-                        </Text>
-                        <Text style={ui.muted}>{card.title}</Text>
-                    </Pressable>
-                ))}
-            </View>
-            {!admin && (
-                <>
-                    <Text style={ui.section}>Lịch xem sắp tới</Text>
-                    {Array.isArray(data.upcomingViewings) &&
-                    data.upcomingViewings.length ? (
-                        data.upcomingViewings.map((v, i) => (
-                            <ResourceCard key={i} data={v} kind="viewing" />
-                        ))
-                    ) : (
-                        <EmptyState
-                            icon="calendar"
-                            title={
-                                Array.isArray(data.upcomingViewings)
-                                    ? "Chưa có lịch xem"
-                                    : "Chưa có thông tin lịch xem"
-                            }
-                            description="Vào mục Lịch xem để kiểm tra các cuộc hẹn của bạn."
-                        />
-                    )}
-                </>
-            )}
-        </View>
     );
 }

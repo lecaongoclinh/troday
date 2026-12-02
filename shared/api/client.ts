@@ -57,16 +57,20 @@ export function normalizeBaseUrl(raw: string): string {
         );
     return url.toString().replace(/\/+$/, "");
 }
-export function safeHttpUrl(value: unknown): string | undefined {
+export function safeHttpUrl(value: unknown, baseUrl?: string): string | undefined {
     if (typeof value !== "string") return;
     try {
-        const u = new URL(value);
+        const relative = !!baseUrl && /^\/(?!\/)/.test(value);
+        const u = relative
+            ? new URL(value, new URL(baseUrl).origin)
+            : new URL(value);
+        if (relative && u.origin !== new URL(baseUrl!).origin) return;
         if (
             ["http:", "https:"].includes(u.protocol) &&
             !u.username &&
             !u.password
         )
-            return value;
+            return u.toString();
     } catch {
         /* Invalid URL. */
     }
@@ -285,7 +289,9 @@ export class ApiClient {
                 // Spring Boot errors use status/error/message/path. Never expose SQL,
                 // Java exception details, or tokens from a raw server error to the UI.
                 throw new ApiError(
-                    messages[response.status] ?? "Không thể hoàn tất yêu cầu.",
+                    response.status === 401 && endpoint.id === "API-002"
+                        ? "Email/số điện thoại hoặc mật khẩu không đúng. Vui lòng kiểm tra lại."
+                        : messages[response.status] ?? "Không thể hoàn tất yêu cầu.",
                     {
                         status: response.status,
                         code: `HTTP_${response.status}`,

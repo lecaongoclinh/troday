@@ -4,6 +4,8 @@ import React, {
     useMemo,
     useState,
     useCallback,
+    useEffect,
+    useRef,
 } from "react";
 import { ApiClient, ApiError } from "../api/client";
 import { endpoint } from "../api/catalog";
@@ -39,10 +41,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [token, setToken] = useState<string>(),
         [refreshToken, setRefreshToken] = useState<string>(),
         [revision, setRevision] = useState(0),
-        [notice, notify] = useState("");
+        [notice, setNotice] = useState("");
+    const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+        undefined,
+    );
+    const notify = useCallback((text: string) => {
+        clearTimeout(noticeTimer.current);
+        setNotice(text);
+        if (text) noticeTimer.current = setTimeout(() => setNotice(""), 2500);
+    }, []);
     const [uploadedFiles, setUploadedFiles] = useState<
         { id: string; name: string; purpose: string }[]
     >([]);
+    useEffect(() => () => clearTimeout(noticeTimer.current), []);
     const clear = useCallback(() => {
         setToken(undefined);
         setRefreshToken(undefined);

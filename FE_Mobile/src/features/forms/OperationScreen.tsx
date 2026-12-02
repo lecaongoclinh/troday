@@ -19,15 +19,27 @@ import { downloadResidents } from "../files/transfers";
 import { useApi } from "../../hooks/useApi";
 import { dateVN, money } from "../../utils/format";
 import { InvoiceServiceFields } from "./InvoiceServiceFields";
-import { invoiceServiceTotal, parseInvoicePreview, roomRentLine, serviceInvoiceLine } from "../../../../shared/api/invoice-preview.ts";
-import type { InvoiceLine, MeterInput } from "../../../../shared/api/invoice-preview.ts";
+import {
+    invoiceServiceTotal,
+    parseInvoicePreview,
+    roomRentLine,
+    serviceInvoiceLine,
+} from "../../../../shared/api/invoice-preview.ts";
+import type {
+    InvoiceLine,
+    MeterInput,
+} from "../../../../shared/api/invoice-preview.ts";
+import { actionTitle, needsConfirmation, submitTitle } from "../interaction";
 
 const contractBlocks: Record<string, string> = {
     "API-170":
         "Vui lòng dùng chức năng tải tệp để gửi nội dung tệp và kiểm tra dung lượng.",
 };
 const invoiceExtraField: FieldSpec = {
-    name: "extraItems", type: "InvoiceExtra[]", required: false, rule: "Các khoản thu nhập riêng.",
+    name: "extraItems",
+    type: "InvoiceExtra[]",
+    required: false,
+    rule: "Các khoản thu nhập riêng.",
 };
 
 export function OperationScreen({
@@ -66,29 +78,72 @@ export function OperationScreen({
     const [readings, setReadings] = useState<Record<string, MeterInput>>({});
     const contractId = String(values.contractId ?? "");
     const billingPeriod = String(values.billingPeriod ?? "");
-    const previewQuery = useApi(newInvoice && /^[1-9]\d*$/.test(contractId)
-        && billingPeriod.endsWith("-01") && validDate(billingPeriod) ? 177 : null, {
-        params: { contractId }, query: { billingPeriod },
-    });
+    const previewQuery = useApi(
+        newInvoice &&
+            /^[1-9]\d*$/.test(contractId) &&
+            billingPeriod.endsWith("-01") &&
+            validDate(billingPeriod)
+            ? 177
+            : null,
+        {
+            params: { contractId },
+            query: { billingPeriod },
+        },
+    );
     const quote = parseInvoicePreview(previewQuery.result?.data);
-    const preview = quote?.contractId === contractId && quote.billingPeriod === billingPeriod ? quote : undefined;
-    const payer = preview?.payers.find(p => p.id === String(values.payerRoomTenantId ?? ""))
-        ?? preview?.payers.find(p => p.id === preview.defaultPayerId) ?? preview?.payers[0];
-    const services = preview?.services.map(service =>
-        serviceInvoiceLine(service, preview.occupantCountAtBilling, readings[service.roomServiceId])) ?? [];
-    const completedLines = services.filter((item): item is InvoiceLine => item !== undefined);
-    const invoiceReady = !!preview && !!payer && completedLines.length === services.length;
-    const automaticLines = preview ? [roomRentLine(preview), ...completedLines] : [];
-    const extras = Array.isArray(values.extraItems) ? values.extraItems.filter(isRecord) : [];
-    const validExtras = extras.map(item => ({
-        quantity: String(item.quantity ?? "").replace(",", "."),
-        unitPrice: String(item.unitPrice ?? "").replace(",", "."),
-    })).filter(item => /^\d+(\.\d{1,3})?$/.test(item.quantity) && /^\d+(\.\d{1,2})?$/.test(item.unitPrice));
+    const preview =
+        quote?.contractId === contractId &&
+        quote.billingPeriod === billingPeriod
+            ? quote
+            : undefined;
+    const payer =
+        preview?.payers.find(
+            (p) => p.id === String(values.payerRoomTenantId ?? ""),
+        ) ??
+        preview?.payers.find((p) => p.id === preview.defaultPayerId) ??
+        preview?.payers[0];
+    const services =
+        preview?.services.map((service) =>
+            serviceInvoiceLine(
+                service,
+                preview.occupantCountAtBilling,
+                readings[service.roomServiceId],
+            ),
+        ) ?? [];
+    const completedLines = services.filter(
+        (item): item is InvoiceLine => item !== undefined,
+    );
+    const invoiceReady =
+        !!preview && !!payer && completedLines.length === services.length;
+    const automaticLines = preview
+        ? [roomRentLine(preview), ...completedLines]
+        : [];
+    const extras = Array.isArray(values.extraItems)
+        ? values.extraItems.filter(isRecord)
+        : [];
+    const validExtras = extras
+        .map((item) => ({
+            quantity: String(item.quantity ?? "").replace(",", "."),
+            unitPrice: String(item.unitPrice ?? "").replace(",", "."),
+        }))
+        .filter(
+            (item) =>
+                /^\d+(\.\d{1,3})?$/.test(item.quantity) &&
+                /^\d+(\.\d{1,2})?$/.test(item.unitPrice),
+        );
     const setForm = (next: RecordValue) => {
-        if (newInvoice && (next.contractId !== values.contractId || next.billingPeriod !== values.billingPeriod)) {
+        if (
+            newInvoice &&
+            (next.contractId !== values.contractId ||
+                next.billingPeriod !== values.billingPeriod)
+        ) {
             setReadings({});
             if (next.contractId !== values.contractId) {
-                next = { ...next, payerRoomTenantId: undefined, extraItems: [] };
+                next = {
+                    ...next,
+                    payerRoomTenantId: undefined,
+                    extraItems: [],
+                };
             }
         }
         setValues(next);
@@ -126,14 +181,28 @@ export function OperationScreen({
         if (newInvoice) {
             const extra = validate("", [invoiceExtraField], values, schemas);
             if (Object.keys(extra.errors).length || !invoiceReady) {
-                setErrors({ ...extra.errors, ...(!invoiceReady ? { _form: "Chọn hợp đồng, kỳ thu và nhập đủ các chỉ số hợp lệ." } : {}) });
+                setErrors({
+                    ...extra.errors,
+                    ...(!invoiceReady
+                        ? {
+                              _form: "Chọn hợp đồng, kỳ thu và nhập đủ các chỉ số hợp lệ.",
+                          }
+                        : {}),
+                });
                 return;
             }
             form = {
                 ...values,
                 payerRoomTenantId: payer.id,
                 previewVersion: preview.previewVersion,
-                items: [...automaticLines, ...extras.map(item => ({ ...item, type: "OTHER", unit: "lần" }))],
+                items: [
+                    ...automaticLines,
+                    ...extras.map((item) => ({
+                        ...item,
+                        type: "OTHER",
+                        unit: "lần",
+                    })),
+                ],
             };
         }
         const checked = validate(
@@ -148,7 +217,8 @@ export function OperationScreen({
         setErrors(next);
         setError(undefined);
         if (Object.keys(next).length) return;
-        setConfirm(checked.body);
+        if (needsConfirmation(e)) setConfirm(checked.body);
+        else void submit(checked.body);
     }
     async function submit(body: RecordValue) {
         if (attempt.current.busy) return;
@@ -193,7 +263,7 @@ export function OperationScreen({
             });
             if (e.id === "API-173") {
                 const url = isRecord(result.data)
-                    ? safeHttpUrl(result.data.downloadUrl)
+                    ? safeHttpUrl(result.data.downloadUrl, client.baseUrl)
                     : undefined;
                 if (!url)
                     throw new ApiError(
@@ -259,6 +329,9 @@ export function OperationScreen({
                               : "Không thể hoàn tất thao tác.",
                       );
             attempt.current.finish(err.ambiguous);
+            // A rejected login is complete. A later attempt must not replay its cached 401.
+            if (e.id === "API-002" && err.status === 401)
+                attempt.current = new MutationAttempt(randomUUID);
             setError(err);
             setErrors(
                 Object.fromEntries(
@@ -305,18 +378,23 @@ export function OperationScreen({
             contentContainerStyle={ui.body}
         >
             <Heading
-                title={route.params.title ?? e.title}
-                description="Kiểm tra thông tin trước khi xác nhận."
+                title={route.params.title ?? actionTitle(e)}
+                description={
+                    needsConfirmation(e)
+                        ? "Kiểm tra nội dung trước khi gửi xác nhận."
+                        : undefined
+                }
             />
             {missingPaths.length > 0 && (
                 <View style={ui.card}>
                     <Text style={ui.muted}>
-                        Chọn đúng tài nguyên liên quan theo mã của máy chủ.
+                        Chọn thông tin để thực hiện thao tác.
                     </Text>
                     <Fields
                         schema=""
                         fields={pathFields}
                         values={params}
+                        context={{ ...params, ...values }}
                         onChange={setParams}
                         errors={errors}
                         disabled={busy || attempt.current.uncertain}
@@ -333,44 +411,106 @@ export function OperationScreen({
                                     "clientMessageKey",
                                     "clientRequestKey",
                                 ].includes(f.name) &&
-                                !(e.id === "API-181" && f.name === "feedbackRevision" && route.params.initial?.feedbackRevision) &&
-                                !(newInvoice && ["payerRoomTenantId", "previewVersion", "items"].includes(f.name)) &&
+                                !(
+                                    e.id === "API-181" &&
+                                    f.name === "feedbackRevision" &&
+                                    route.params.initial?.feedbackRevision
+                                ) &&
+                                !(
+                                    newInvoice &&
+                                    [
+                                        "payerRoomTenantId",
+                                        "previewVersion",
+                                        "items",
+                                    ].includes(f.name)
+                                ) &&
                                 !(
                                     ["API-132", "API-133"].includes(e.id) &&
-                                    ["proposalHash", "proposedRevisionId"].includes(f.name) &&
+                                    [
+                                        "proposalHash",
+                                        "proposedRevisionId",
+                                    ].includes(f.name) &&
                                     route.params.initial?.[f.name] != null
                                 ),
                         )}
                         values={values}
+                        context={{ ...params, ...values }}
                         onChange={setForm}
                         errors={errors}
                         disabled={busy || attempt.current.uncertain}
                     />
                 ) : (
                     <Text style={ui.text}>
-                        Thao tác sẽ được gửi cho tài nguyên đang chọn. Vui lòng
-                        xác nhận để tiếp tục.
+                        {needsConfirmation(e)
+                            ? "Thao tác này sẽ cập nhật trạng thái. Vui lòng xem lại trước khi xác nhận."
+                            : "Nhấn nút bên dưới để thực hiện."}
                     </Text>
                 )}
             </View>
-            {newInvoice && <>
-                {previewQuery.loading && <Text style={ui.muted}>Đang tải các khoản thu…</Text>}
-                {previewQuery.error && <Text accessibilityRole="alert" style={ui.error}>{previewQuery.error.message}</Text>}
-                {(preview || previewQuery.error) && <Button secondary title="Tải lại các khoản thu"
-                    disabled={busy} onPress={previewQuery.refresh} />}
-                {preview && <View style={[ui.card, { gap: 15 }]}>
-                    <InvoiceServiceFields preview={preview} payerId={payer?.id} readings={readings}
-                        disabled={busy || attempt.current.uncertain} lines={services}
-                        onPayer={id => setForm({ ...values, payerRoomTenantId: id })}
-                        onReading={(id, field, value) => setReadings(rows => ({ ...rows, [id]: { ...rows[id], [field]: value } }))} />
-                    <Fields schema="" fields={[invoiceExtraField]} values={values} onChange={setForm}
-                        errors={errors} disabled={busy || attempt.current.uncertain} />
-                    <View style={ui.between}>
-                        <Text style={ui.text}>{invoiceReady ? "Tổng cộng" : "Tạm tính"}</Text>
-                        <Text style={ui.text}>{money(invoiceServiceTotal([...automaticLines, ...validExtras]))}</Text>
-                    </View>
-                </View>}
-            </>}
+            {newInvoice && (
+                <>
+                    {previewQuery.loading && (
+                        <Text style={ui.muted}>Đang tải các khoản thu…</Text>
+                    )}
+                    {previewQuery.error && (
+                        <Text accessibilityRole="alert" style={ui.error}>
+                            {previewQuery.error.message}
+                        </Text>
+                    )}
+                    {(preview || previewQuery.error) && (
+                        <Button
+                            secondary
+                            title="Tải lại các khoản thu"
+                            disabled={busy}
+                            onPress={previewQuery.refresh}
+                        />
+                    )}
+                    {preview && (
+                        <View style={[ui.card, { gap: 15 }]}>
+                            <InvoiceServiceFields
+                                preview={preview}
+                                payerId={payer?.id}
+                                readings={readings}
+                                disabled={busy || attempt.current.uncertain}
+                                lines={services}
+                                onPayer={(id) =>
+                                    setForm({
+                                        ...values,
+                                        payerRoomTenantId: id,
+                                    })
+                                }
+                                onReading={(id, field, value) =>
+                                    setReadings((rows) => ({
+                                        ...rows,
+                                        [id]: { ...rows[id], [field]: value },
+                                    }))
+                                }
+                            />
+                            <Fields
+                                schema=""
+                                fields={[invoiceExtraField]}
+                                values={values}
+                                onChange={setForm}
+                                errors={errors}
+                                disabled={busy || attempt.current.uncertain}
+                            />
+                            <View style={ui.between}>
+                                <Text style={ui.text}>
+                                    {invoiceReady ? "Tổng cộng" : "Tạm tính"}
+                                </Text>
+                                <Text style={ui.text}>
+                                    {money(
+                                        invoiceServiceTotal([
+                                            ...automaticLines,
+                                            ...validExtras,
+                                        ]),
+                                    )}
+                                </Text>
+                            </View>
+                        </View>
+                    )}
+                </>
+            )}
             {e.id === "API-030" && (
                 <Text style={ui.muted}>
                     Nhà được tạo ở trạng thái nháp. Bạn có thể thêm phòng và nộp
@@ -421,11 +561,12 @@ export function OperationScreen({
                 title={
                     attempt.current.uncertain
                         ? "Thử lại cùng nội dung"
-                        : "Kiểm tra và tiếp tục"
+                        : submitTitle(e)
                 }
                 loading={busy}
                 disabled={
-                    (attempt.current.uncertain && !["API-080", "API-092"].includes(e.id)) ||
+                    (attempt.current.uncertain &&
+                        !["API-080", "API-092"].includes(e.id)) ||
                     (newInvoice && !invoiceReady)
                 }
                 onPress={prepare}
@@ -446,10 +587,12 @@ export function OperationScreen({
                 >
                     <View style={ui.card}>
                         <Text style={ui.section}>Xác nhận thao tác</Text>
-                        <Text style={ui.text}>{e.title}</Text>
+                        <Text style={ui.text}>
+                            {route.params.title ?? actionTitle(e)}
+                        </Text>
                         <Text style={ui.muted}>
-                            Thông tin sẽ được gửi đến máy chủ. Trạng thái chỉ
-                            thay đổi sau khi máy chủ xác nhận.
+                            Bạn có chắc muốn thực hiện thao tác này? Hãy kiểm
+                            tra thông tin đã nhập trước khi tiếp tục.
                         </Text>
                         <Button
                             title="Xác nhận gửi"

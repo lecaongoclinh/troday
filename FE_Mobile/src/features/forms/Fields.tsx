@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { View, Text, TextInput, Pressable, Switch } from "react-native";
 import type { FieldSpec, RecordValue } from "../../api/types";
 import { isRecord } from "../../api/types";
@@ -17,6 +17,7 @@ export function Fields({
   errors = {},
   disabled = false,
   prefix = "",
+  context = {},
 }: {
   schema: string;
   fields: FieldSpec[];
@@ -25,14 +26,29 @@ export function Fields({
   errors?: Record<string, string>;
   disabled?: boolean;
   prefix?: string;
+  context?: RecordValue;
 }) {
+  const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>(
+    {},
+  );
   const update = (name: string, value: unknown) =>
     onChange({ ...values, [name]: value });
   const visibleFields = fields.filter((field) => {
-    if (schema === 'InvoiceInputItem' && values.type !== 'SERVICE' && ['roomServiceId', 'calculationMethod', 'previousReading', 'currentReading'].includes(field.name)) return false;
+    if (
+      schema === "InvoiceInputItem" &&
+      values.type !== "SERVICE" &&
+      [
+        "roomServiceId",
+        "calculationMethod",
+        "previousReading",
+        "currentReading",
+      ].includes(field.name)
+    )
+      return false;
     if (schema === "ContractChangeDecision") {
       if (field.name === "reason" && values.decision !== "REJECT") return false;
-      if (field.name === "amendment" && values.decision !== "APPROVE") return false;
+      if (field.name === "amendment" && values.decision !== "APPROVE")
+        return false;
     }
     if (
       ["ContractChange", "ContractChangeAmendment"].includes(schema) &&
@@ -70,7 +86,13 @@ export function Fields({
           <View key={name} style={{ gap: 8 }}>
             <View style={ui.between}>
               <Text
-                style={[ui.text, { fontSize: 12, fontFamily: fonts.semibold }]}
+                style={[
+                  ui.text,
+                  {
+                    fontSize: 12,
+                    fontFamily: fonts.semibold,
+                  },
+                ]}
               >
                 {label(name)}
                 {field.required ? " *" : ""}
@@ -113,7 +135,10 @@ export function Fields({
                       disabled={disabled}
                       value={value === true}
                       onValueChange={(v) => update(name, v)}
-                      trackColor={{ false: "#D5DED0", true: colors.teal }}
+                      trackColor={{
+                        false: "#D5DED0",
+                        true: colors.teal,
+                      }}
                     />
                     <Pressable
                       disabled={disabled}
@@ -127,13 +152,19 @@ export function Fields({
                 </View>
               ) : options.length ? (
                 <View
-                  style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
                 >
                   {options.map((option) => (
                     <Pressable
                       key={option}
                       accessibilityRole="radio"
-                      accessibilityState={{ selected: value === option }}
+                      accessibilityState={{
+                        selected: value === option,
+                      }}
                       disabled={disabled}
                       onPress={() => update(name, option)}
                       style={{
@@ -200,6 +231,10 @@ export function Fields({
                         errors={errors}
                         disabled={disabled}
                         prefix={`${path}.${index}.`}
+                        context={{
+                          ...context,
+                          ...values,
+                        }}
                       />
                     </View>
                   ))}
@@ -223,6 +258,7 @@ export function Fields({
                     errors={errors}
                     disabled={disabled}
                     prefix={`${path}.`}
+                    context={{ ...context, ...values }}
                   />
                 </View>
               ) : field.type === "id" || field.type === "id[]" ? (
@@ -231,6 +267,7 @@ export function Fields({
                   value={value}
                   disabled={disabled}
                   onChange={(v) => update(name, v)}
+                  context={{ ...context, ...values }}
                 />
               ) : (
                 <TextInput
@@ -282,9 +319,10 @@ export function Fields({
                       : "sentences"
                   }
                   secureTextEntry={
-                    name.toLowerCase().includes("password") ||
-                    name === "token" ||
-                    name === "resetGrant"
+                    (name.toLowerCase().includes("password") ||
+                      name === "token" ||
+                      name === "resetGrant") &&
+                    !visibleSecrets[path]
                   }
                   keyboardType={
                     ["money", "decimal", "integer", "id"].includes(field.type)
@@ -304,6 +342,24 @@ export function Fields({
                   autoCorrect={false}
                 />
               ))}
+            {name.toLowerCase().includes("password") && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  visibleSecrets[path] ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+                }
+                onPress={() =>
+                  setVisibleSecrets((current) => ({
+                    ...current,
+                    [path]: !current[path],
+                  }))
+                }
+              >
+                <Text style={[ui.muted, { color: colors.teal }]}>
+                  {visibleSecrets[path] ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                </Text>
+              </Pressable>
+            )}
             {error && (
               <Text accessibilityRole="alert" style={ui.error}>
                 {error}
