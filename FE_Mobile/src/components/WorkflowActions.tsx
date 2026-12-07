@@ -4,9 +4,10 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { FeatureKey, RootStackParamList } from "../navigation/types";
 import { useApp } from "../contexts/AppContext";
-import { endpoints, allowed, groups } from "../api/catalog";
+import { endpoints, allowed, groups, pathKeys } from "../api/catalog";
+import { actionTitle } from "../features/interaction";
 import { featureGroups, blockedOperations } from "../services/workflows";
-import { colors, ui } from "../theme";
+import { colors, fonts, ui } from "../theme";
 import { Icon } from "./common";
 
 export function WorkflowActions({ feature }: { feature: FeatureKey }) {
@@ -17,23 +18,33 @@ export function WorkflowActions({ feature }: { feature: FeatureKey }) {
   const relevant = endpoints.filter(
     (e) =>
       (featureGroups[feature] ?? []).includes(e.group) &&
-      allowed(e, app.user?.roles ?? [], app.role),
+      allowed(e, app.user?.roles ?? [], app.role) &&
+      e.method !== "GET" &&
+      pathKeys(e).length === 0 &&
+      !["API-001", "API-002", "API-018", "API-019", "API-170"].includes(e.id),
   );
+  if (!relevant.length) return null;
   return (
     <View style={{ gap: 12 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Các thao tác liên quan"
+        accessibilityLabel="Thao tác khác"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen((v) => !v)}
-        style={[ui.card, ui.between]}
+        style={[ui.between, { paddingVertical: 12, minHeight: 44 }]}
       >
-        <Text style={ui.text}>Các thao tác liên quan</Text>
-        <Icon name={open ? "chevron-up" : "chevron-down"} size={18} />
+        <Text style={[ui.muted, { fontFamily: fonts.medium }]}>
+          Thao tác khác
+        </Text>
+        <Icon
+          name={open ? "chevron-up" : "chevron-down"}
+          size={16}
+          color={colors.muted}
+        />
       </Pressable>
       {open &&
         groups
-          .filter((g) => (featureGroups[feature] ?? []).includes(g[0]))
+          .filter((g) => relevant.some((e) => e.group === g[0]))
           .map((group) => (
             <View key={group[0]} style={{ gap: 9 }}>
               <Text style={ui.eyebrow}>{group[1]}</Text>
@@ -61,7 +72,7 @@ export function WorkflowActions({ feature }: { feature: FeatureKey }) {
                   >
                     <View style={ui.between}>
                       <Text style={[ui.text, { flex: 1, fontSize: 12 }]}>
-                        {e.title}
+                        {actionTitle(e)}
                       </Text>
                       <Icon
                         name={

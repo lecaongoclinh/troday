@@ -1,48 +1,74 @@
 # Trọday
 
-Repository dự án Trọday. Backend nằm trong [`BE/`](BE/README.md), dùng Java 21, Spring Boot, Maven Wrapper và MySQL theo kế hoạch BE hiện có.
+Spring Boot/MySQL backend, web React/Vite và mobile Expo/React Native. Nhánh chính: `main`.
 
-Frontend web **ReactJS + Vite** nằm trong [`FE/`](FE/README.md), đã có giao diện cho người thuê, chủ trọ và quản trị với dữ liệu mẫu, chưa kết nối API. Chạy `cd FE`, `npm.cmd install`, `npm.cmd run dev` để xem.
+## Chạy local bằng Docker
 
-```text
-troday/
-├── BE/                 # Ứng dụng Spring Boot và kiểm thử
-│   ├── .mvn/wrapper/
-│   ├── docs/contracts/
-│   ├── src/main/
-│   ├── src/test/
-│   ├── pom.xml
-│   └── mvnw / mvnw.cmd
-├── FE/                 # Giao diện ReactJS + Vite, dữ liệu demo
-├── database/           # Nguồn SQL và migration do team tích hợp
-├── .editorconfig
-├── .gitattributes
-└── .gitignore
-```
-
-## Bắt đầu
-
-Cần JDK 21 trở lên; `JAVA_HOME` trỏ tới thư mục JDK chứa `bin/java` và `bin/javac`. Mã được biên dịch với Java release 21. Maven Wrapper tự tải Maven 3.9.9 trong lần chạy đầu, không cần cài Maven riêng.
+Mở Docker Desktop ở chế độ Linux containers. Từ thư mục gốc repository:
 
 ```powershell
-cd BE
-.\mvnw.cmd test
-.\mvnw.cmd verify
+Copy-Item .env.example .env
+docker compose config --quiet
+docker compose up --build -d --wait --wait-timeout 300
+docker compose ps
 ```
 
-Xem [hướng dẫn backend](BE/README.md) để cấu hình MySQL và chạy local. Đã triển khai đăng ký/đăng nhập, phiên, hồ sơ và toàn bộ 43 model JDBC; các API nghiệp vụ khác tiếp tục theo kế hoạch.
-
-Backend tổ chức package theo tầng: `controller`, `service`, `repository`, `model`, `dto`, `config`, `security`, `exception`, `integration`, `util`. Mã của mỗi chức năng đặt trong các tầng tương ứng; xem [cấu trúc chi tiết](BE/README.md#cấu-trúc).
-
-## Git
-
-Nhánh chính: `main`. Remote: `https://github.com/lecaongoclinh/troday.git`.
-
-Tạo nhánh công việc từ `main`, ví dụ `be/a/be-a01-bootstrap`, rồi mở pull request để review. Quy ước nhánh BE: `be/<owner>/<task-id>-<slug>`.
+Chỉ sao chép `.env.example` nếu chưa có `.env`; giữ nguyên cấu hình cá nhân hiện có. Web: `http://localhost:5173`; API: `http://localhost:8081/api/v1`. Stack local dùng `compose.yaml`, project mặc định `troday-dev`, DB `troday`, volume riêng cho DB và upload. SQL/demo account chỉ được tạo ở volume mới. Đây là môi trường demo local.
 
 ```powershell
-git remote -v
-git switch -c be/a/be-a01-bootstrap
+docker compose logs --tail 100 db api web
+docker compose down
 ```
 
-Sau khi repository trên GitHub có nhánh `main`, thành viên khác dùng `git clone https://github.com/lecaongoclinh/troday.git`.
+`down` giữ dữ liệu; không xóa volume khi cập nhật. Xem [môi trường dùng chung](docs/ENVIRONMENT.md) để đổi port, LAN IP và cấu hình IDE.
+
+## Chạy BE/web trực tiếp
+
+Cần JDK 17+, Maven và Node.js 22.13+. Node 24 được gợi ý trong `.nvmrc`. Tạo `BE/.env` từ `BE/.env.example`, nhập schema vào MySQL mới theo [BE/README.md](BE/README.md), rồi chạy trong `BE`:
+
+```powershell
+mvn spring-boot:run
+```
+
+Trong terminal khác tại gốc repository:
+
+```powershell
+npm.cmd --prefix FE_Web ci
+npm.cmd --prefix FE_Web run dev
+```
+
+Web giữ các màn hình nghiệp vụ theo wireframe, đăng nhập/vai trò, tìm kiếm/phân trang, upload và SSE. API proxy mặc định tới `127.0.0.1:8081`. Xem [FE_Web/README.md](FE_Web/README.md).
+
+## Mobile
+
+```powershell
+npm.cmd run setup
+npm.cmd run mobile:web
+```
+
+`npm run mobile` dùng địa chỉ LAN cho điện thoại; `mobile:android` dùng Android Emulator. Launcher hỗ trợ cấu hình URL qua biến môi trường, `FE_Mobile/.env` và `.env` gốc. API URL gồm `/api/v1`. Mobile tái sử dụng adapter trong `shared/api`; adapter hỗ trợ phân trang BE hiện tại và dữ liệu từ server cũ.
+
+## Kiểm tra
+
+```powershell
+npm.cmd run test:env
+npm.cmd --prefix FE_Web run build
+npm.cmd --prefix FE_Web run test:shared
+npm.cmd --prefix FE_Web test
+npm.cmd --prefix FE_Mobile run typecheck
+npm.cmd --prefix FE_Mobile test
+```
+
+Kiểm tra browser cần Chrome. Xem [các thay đổi BE/FE](docs/BE_FE_2026-11-17.md) và [ghi chú gộp hai nhánh](docs/MERGE_2026-11-19.md).
+
+## Deploy BE, web và APK Android
+
+Xem [hướng dẫn deploy chi tiết](deploy/README.md): Oracle Always Free, MySQL 8.4, Caddy HTTPS, tạo admin và build APK Android bằng Expo. Stack HTTPS nằm trong `compose.production.yaml`, đọc `deploy/.env`, được chạy qua `deploy/dc.sh`. File `compose.yaml` dành cho local.
+
+```bash
+python3 deploy/configure.py --domain YOUR-NAME.duckdns.org
+sudo bash deploy/dc.sh build
+sudo bash deploy/dc.sh up -d --wait --wait-timeout 360
+```
+
+Hai stack có cấu hình và volume riêng. Không nạp tài khoản demo lên môi trường công khai. Không commit `.env`, access token, private key, dữ liệu cá nhân hoặc output kiểm tra.

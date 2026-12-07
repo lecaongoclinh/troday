@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Modal,
-  View,
-  ScrollView,
-  Text,
-  TextInput,
-  Pressable,
+    Modal,
+    View,
+    ScrollView,
+    Text,
+    TextInput,
+    Pressable,
 } from "react-native";
 import type { FieldSpec, RecordValue } from "../../api/types";
 import { isRecord } from "../../api/types";
@@ -13,209 +13,402 @@ import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
 import { endpoint } from "../../api/catalog";
 import {
-  Button,
-  EmptyState,
-  ErrorState,
-  Loading,
+    Button,
+    EmptyState,
+    ErrorState,
+    Icon,
+    Loading,
 } from "../../components/common";
 import { colors, ui } from "../../theme";
 import { label } from "./labels";
+import { referenceOption } from "../interaction";
 
 const sources: Record<string, number> = {
-  roomId: 57,
-  targetRoomId: 57,
-  postId: 57,
-  viewingId: 95,
-  conversationId: 77,
-  contractId: 101,
-  targetContractId: 101,
-  templateId: 165,
-  serviceId: 137,
-  receiverId: 68,
+    houseId: 29,
+    roomId: 57,
+    targetRoomId: 57,
+    postId: 57,
+    viewingId: 95,
+    conversationId: 77,
+    contractId: 101,
+    targetContractId: 101,
+    templateId: 165,
+    serviceId: 137,
+    receiverId: 68,
+    applicantId: 68,
 };
 const purposes: Record<string, string> = {
-  avatarFileId: "AVATAR",
-  imageFileIds: "POST_IMAGE",
-  identityFileId: "IDENTITY",
-  evidenceFileIds: "REPORT_EVIDENCE",
-  fileIds: "CHAT_IMAGE",
-  paperDocumentFileId: "CONTRACT",
-  fileId: "LANDLORD_PROOF",
+    avatarFileId: "AVATAR",
+    imageFileIds: "POST_IMAGE",
+    identityFileId: "IDENTITY",
+    evidenceFileIds: "REPORT_EVIDENCE",
+    fileIds: "CHAT_IMAGE",
+    paperDocumentFileId: "CONTRACT",
+    fileId: "LANDLORD_PROOF",
 };
+
 export function ReferenceInput({
-  field,
-  value,
-  onChange,
-  disabled,
+    field,
+    value,
+    onChange,
+    disabled,
+    context = {},
 }: {
-  field: FieldSpec;
-  value: unknown;
-  onChange: (value: unknown) => void;
-  disabled: boolean;
+    field: FieldSpec;
+    value: unknown;
+    onChange: (value: unknown) => void;
+    disabled: boolean;
+    context?: RecordValue;
 }) {
-  const app = useApp();
-  const [open, setOpen] = useState(false),
-    [page, setPage] = useState(1);
-  const source = sources[field.name],
-    e = source ? endpoint(source) : null;
-  const state = useApi(open && source ? source : null, {
-    query: e?.pagination === "page" ? { page, pageSize: 100 } : undefined,
-  });
-  const filePurpose = purposes[field.name];
-  const array = field.type === "id[]";
-  const data = state.result?.data;
-  const rows: RecordValue[] = filePurpose
-    ? app.uploadedFiles.filter((f) => f.purpose === filePurpose)
-    : Array.isArray(data)
-      ? data.filter(isRecord)
-      : [];
-  function option(row: RecordValue) {
-    if (source === 57 && ["roomId", "targetRoomId"].includes(field.name))
-      return { id: row.roomId, title: row.title };
-    if (source === 68 && isRecord(row.profile))
-      return {
-        id: row.profile.id,
-        title: row.profile.fullName ?? row.profile.id,
-      };
-    return {
-      id: row.id,
-      title:
-        row.name ??
-        row.title ??
-        row.number ??
-        row.contractNumber ??
-        row.fullName ??
-        row.id,
-    };
-  }
-  function select(id: string) {
-    if (array) {
-      const current = Array.isArray(value) ? value : [];
-      onChange(
-        current.includes(id)
-          ? current.filter((v) => v !== id)
-          : [...current, id],
-      );
-    } else {
-      onChange(id);
-      setOpen(false);
+    const app = useApp();
+    const [open, setOpen] = useState(false),
+        [page, setPage] = useState(1);
+    const [search, setSearch] = useState(""),
+        [query, setQuery] = useState("");
+    const [names, setNames] = useState<Record<string, string>>({}),
+        [manual, setManual] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setQuery(search.trim());
+            setPage(1);
+        }, 250);
+        return () => clearTimeout(timer);
+    }, [search]);
+    const ownRoom =
+        app.role === "landlord" &&
+        ["roomId", "targetRoomId"].includes(field.name);
+    let source: number | undefined = ownRoom ? 29 : sources[field.name];
+    const params: Record<string, string> = {};
+    if (ownRoom && typeof context.houseId === "string") {
+        source = 42;
+        params.houseId = context.houseId;
     }
-  }
-  return (
-    <View style={{ gap: 8 }}>
-      {(source || filePurpose) && (
-        <Button
-          secondary
-          disabled={disabled}
-          title={`Chọn ${label(field.name).toLowerCase()}`}
-          onPress={() => setOpen(true)}
-        />
-      )}
-      <TextInput
-        accessibilityLabel={label(field.name)}
-        editable={!disabled}
-        style={ui.input}
-        value={
-          Array.isArray(value)
-            ? value.join(", ")
-            : value === undefined
-              ? ""
-              : String(value)
-        }
-        onChangeText={(v) => onChange(v)}
-        keyboardType="numeric"
-        placeholder={
-          array ? "Các mã đã có, ngăn cách dấu phẩy" : "Mã từ dữ liệu máy chủ"
-        }
-      />
-      <Modal
-        visible={open}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setOpen(false)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "#15382E66",
-            justifyContent: "flex-end",
-          }}
-        >
-          <ScrollView
-            contentContainerStyle={{ padding: 24, gap: 15 }}
-            style={{
-              backgroundColor: colors.page,
-              maxHeight: "85%",
-              borderTopLeftRadius: 25,
-              borderTopRightRadius: 25,
-            }}
-          >
-            <Text style={ui.section}>
-              Chọn {label(field.name).toLowerCase()}
-            </Text>
-            {state.loading ? (
-              <Loading />
-            ) : state.error ? (
-              <ErrorState error={state.error} retry={state.refresh} />
-            ) : rows.length ? (
-              rows.map((row, index) => {
-                const v = option(row);
-                if (typeof v.id !== "string") return null;
-                return (
-                  <Pressable
-                    key={index}
-                    accessibilityRole={array ? "checkbox" : "button"}
-                    accessibilityState={
-                      array
-                        ? {
-                            checked:
-                              Array.isArray(value) && value.includes(v.id),
-                          }
-                        : undefined
-                    }
-                    style={ui.card}
-                    onPress={() => select(v.id as string)}
-                  >
-                    <Text style={ui.text}>{String(v.title ?? v.id)}</Text>
-                    <Text style={ui.muted}>
-                      {label(field.name)} {v.id}
-                      {array && Array.isArray(value) && value.includes(v.id)
-                        ? " · Đã chọn"
-                        : ""}
-                    </Text>
-                  </Pressable>
-                );
-              })
-            ) : (
-              <EmptyState
-                title="Chưa có lựa chọn"
-                description={
-                  filePurpose
-                    ? "Tải tệp đúng mục đích trước khi đính kèm."
-                    : "Chưa có dữ liệu phù hợp từ máy chủ."
+    if (
+        field.name === "houseServiceId" &&
+        typeof context.houseId === "string"
+    ) {
+        source = 140;
+        params.houseId = context.houseId;
+    }
+    if (
+        [
+            "memberId",
+            "memberIds",
+            "payerRoomTenantId",
+            "departingMemberId",
+            "successorMemberId",
+        ].includes(field.name) &&
+        typeof context.contractId === "string"
+    ) {
+        source = 115;
+        params.contractId = context.contractId;
+    }
+    if (
+        ["revisionId", "baseRevisionId"].includes(field.name) &&
+        typeof context.contractId === "string"
+    ) {
+        source = 105;
+        params.contractId = context.contractId;
+    }
+    if (field.name === "roomServiceId" && typeof context.roomId === "string") {
+        source = 144;
+        params.roomId = context.roomId;
+    }
+    const array = field.type === "id[]";
+    const selected = Array.isArray(value)
+        ? value.map(String)
+        : value == null || value === ""
+          ? []
+          : [String(value)];
+    const spec = source ? endpoint(source) : undefined;
+    const filePurpose = purposes[field.name];
+    const localSearch =
+        !!filePurpose ||
+        (source === 29 && ownRoom) ||
+        source === 105 ||
+        source === 115;
+    const state = useApi(
+        source && (open || selected.some((id) => !names[id])) ? source : null,
+        {
+            params,
+            ...(localSearch
+                ? { all: true }
+                : {
+                      query: {
+                          ...(spec?.pagination === "page"
+                              ? { page, pageSize: 50 }
+                              : {}),
+                          ...(query ? { q: query } : {}),
+                      },
+                  }),
+        },
+    );
+    const options = useMemo(() => {
+        const data = state.result?.data;
+        const rows: RecordValue[] = filePurpose
+            ? app.uploadedFiles.filter((f) => f.purpose === filePurpose)
+            : Array.isArray(data)
+              ? source === 29 && ownRoom
+                  ? data.filter(isRecord).flatMap((h) =>
+                        Array.isArray(h.rooms)
+                            ? h.rooms.filter(isRecord).map((r) => ({
+                                  ...r,
+                                  address: h.address,
+                                  name: `${r.code ?? r.roomNumber ?? "Phòng"} · ${h.name ?? h.address ?? "Nhà trọ"}`,
+                              }))
+                            : [],
+                    )
+                  : data.filter(isRecord)
+              : [];
+        const choices = rows
+            .map((row) => referenceOption(row, field.name, source === 57))
+            .filter((v): v is NonNullable<typeof v> => !!v);
+        return [...new Map(choices.map((v) => [v.id, v])).values()];
+    }, [
+        state.result?.data,
+        filePurpose,
+        app.uploadedFiles,
+        source,
+        ownRoom,
+        field.name,
+    ]);
+    useEffect(() => {
+        if (!options.length) return;
+        setNames((current) => {
+            const next = { ...current };
+            let changed = false;
+            for (const option of options)
+                if (next[option.id] !== option.title) {
+                    next[option.id] = option.title;
+                    changed = true;
                 }
-              />
+            return changed ? next : current;
+        });
+    }, [options]);
+    const normalized = (s: string) =>
+        s
+            .normalize("NFD")
+            .replace(/\p{M}/gu, "")
+            .replace(/[đĐ]/g, "d")
+            .toLowerCase();
+    const visible = localSearch
+        ? options.filter((v) =>
+              normalized(`${v.title} ${v.subtitle ?? ""}`).includes(
+                  normalized(search),
+              ),
+          )
+        : options;
+    function select(id: string) {
+        onChange(
+            array
+                ? selected.includes(id)
+                    ? selected.filter((v) => v !== id)
+                    : [...selected, id]
+                : id,
+        );
+        if (!array) setOpen(false);
+    }
+    const picker = !!source || !!filePurpose;
+    return (
+        <View style={{ gap: 10 }}>
+            {picker ? (
+                <>
+                    <Button
+                        secondary
+                        disabled={disabled}
+                        icon={selected.length ? "edit-2" : "plus"}
+                        title={`${selected.length ? "Đổi" : "Chọn"} ${label(field.name).toLowerCase()}`}
+                        onPress={() => {
+                            setSearch("");
+                            setOpen(true);
+                        }}
+                    />
+                    {selected.map((id, i) => (
+                        <View
+                            key={id}
+                            style={[
+                                ui.row,
+                                { justifyContent: "space-between" },
+                            ]}
+                        >
+                            <Text style={[ui.text, { flex: 1 }]}>
+                                {names[id] ??
+                                    `Đã chọn ${label(field.name).toLowerCase()}${array ? ` ${i + 1}` : ""}`}
+                            </Text>
+                            {!field.required || array ? (
+                                <Pressable
+                                    disabled={disabled}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Bỏ chọn ${names[id] ?? label(field.name)}`}
+                                    onPress={() =>
+                                        onChange(
+                                            array
+                                                ? selected.filter(
+                                                      (v) => v !== id,
+                                                  )
+                                                : undefined,
+                                        )
+                                    }
+                                >
+                                    <Icon name="x" size={18} />
+                                </Pressable>
+                            ) : null}
+                        </View>
+                    ))}
+                </>
+            ) : (
+                <>
+                    <Text style={ui.muted}>
+                        Chọn từ màn hình chi tiết liên quan để điền sẵn thông
+                        tin.
+                    </Text>
+                    <Button
+                        secondary
+                        title={manual ? "Ẩn nhập mã" : "Nhập mã thủ công"}
+                        onPress={() => setManual((v) => !v)}
+                    />
+                </>
             )}
-            {state.result?.meta.pagination && (
-              <View style={ui.between}>
-                <Button
-                  secondary
-                  title="Trước"
-                  disabled={page <= 1}
-                  onPress={() => setPage((p) => p - 1)}
+            {manual && !picker && (
+                <TextInput
+                    accessibilityLabel={label(field.name)}
+                    editable={!disabled}
+                    style={ui.input}
+                    value={selected.join(", ")}
+                    keyboardType="numeric"
+                    onChangeText={onChange}
+                    placeholder={
+                        array
+                            ? "Các mã, ngăn cách bằng dấu phẩy"
+                            : "Mã đã được cung cấp"
+                    }
                 />
-                <Button
-                  secondary
-                  title="Tiếp"
-                  disabled={page >= state.result.meta.pagination.totalPages}
-                  onPress={() => setPage((p) => p + 1)}
-                />
-              </View>
             )}
-            <Button title="Xong" onPress={() => setOpen(false)} />
-          </ScrollView>
+            <Modal
+                visible={open}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setOpen(false)}
+            >
+                <View
+                    style={{
+                        flex: 1,
+                        backgroundColor: "#15382E66",
+                        justifyContent: "flex-end",
+                    }}
+                >
+                    <View
+                        style={{
+                            backgroundColor: colors.page,
+                            maxHeight: "85%",
+                            borderTopLeftRadius: 25,
+                            borderTopRightRadius: 25,
+                            padding: 20,
+                            gap: 14,
+                        }}
+                    >
+                        <Text style={ui.section}>
+                            Chọn {label(field.name).toLowerCase()}
+                        </Text>
+                        <TextInput
+                            accessibilityLabel={`Tìm ${label(field.name).toLowerCase()}`}
+                            style={ui.input}
+                            placeholder="Tìm theo tên hoặc nội dung…"
+                            value={search}
+                            onChangeText={setSearch}
+                        />
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{
+                                gap: 10,
+                                paddingBottom: 12,
+                            }}
+                        >
+                            {state.loading ? (
+                                <Loading />
+                            ) : state.error ? (
+                                <ErrorState
+                                    error={state.error}
+                                    retry={state.refresh}
+                                />
+                            ) : visible.length ? (
+                                visible.map((option) => (
+                                    <Pressable
+                                        key={option.id}
+                                        accessibilityRole={
+                                            array ? "checkbox" : "button"
+                                        }
+                                        accessibilityLabel={`Chọn ${option.title}`}
+                                        accessibilityState={{
+                                            checked: selected.includes(
+                                                option.id,
+                                            ),
+                                        }}
+                                        style={[
+                                            ui.card,
+                                            {
+                                                borderColor: selected.includes(
+                                                    option.id,
+                                                )
+                                                    ? colors.teal
+                                                    : colors.line,
+                                            },
+                                        ]}
+                                        onPress={() => select(option.id)}
+                                    >
+                                        <Text style={ui.text}>
+                                            {option.title}
+                                        </Text>
+                                        {option.subtitle && (
+                                            <Text style={ui.muted}>
+                                                {option.subtitle}
+                                            </Text>
+                                        )}
+                                        {selected.includes(option.id) && (
+                                            <Text style={ui.muted}>
+                                                ✓ Đã chọn
+                                            </Text>
+                                        )}
+                                    </Pressable>
+                                ))
+                            ) : (
+                                <EmptyState
+                                    title="Chưa có lựa chọn phù hợp"
+                                    description={
+                                        filePurpose
+                                            ? "Tải tệp đúng mục đích rồi quay lại chọn."
+                                            : "Thử đổi từ khóa hoặc thêm dữ liệu trước."
+                                    }
+                                />
+                            )}
+                        </ScrollView>
+                        {state.result?.meta.pagination && (
+                            <View style={ui.between}>
+                                <Button
+                                    secondary
+                                    title="Trước"
+                                    disabled={page <= 1}
+                                    onPress={() => setPage((v) => v - 1)}
+                                />
+                                <Text style={ui.muted}>Trang {page}</Text>
+                                <Button
+                                    secondary
+                                    title="Tiếp"
+                                    disabled={
+                                        page >=
+                                        state.result.meta.pagination.totalPages
+                                    }
+                                    onPress={() => setPage((v) => v + 1)}
+                                />
+                            </View>
+                        )}
+                        <Button
+                            title={array ? "Xong" : "Đóng"}
+                            onPress={() => setOpen(false)}
+                        />
+                    </View>
+                </View>
+            </Modal>
         </View>
-      </Modal>
-    </View>
-  );
+    );
 }

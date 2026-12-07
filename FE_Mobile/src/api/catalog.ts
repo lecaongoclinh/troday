@@ -1,29 +1,26 @@
-import raw from "./contract.json";
-import type { Endpoint, FieldSpec, Role } from "./types";
-export const endpoints = raw.endpoints as Endpoint[];
-export const schemas = raw.schemas as Record<string, FieldSpec[]>;
-export const groups = raw.groups;
-export function endpoint(id: number | string): Endpoint {
-  const key =
-    typeof id === "number" ? `API-${String(id).padStart(3, "0")}` : id;
-  const value = endpoints.find((e) => e.id === key);
-  if (!value) throw new Error(`Unknown contract: ${key}`);
-  return value;
-}
-export function allowed(
-  e: Endpoint,
-  roles: string[],
-  selected: Role | "guest",
-) {
-  if (e.access === "PUBLIC") return true;
-  if (!roles.length) return false;
-  if (e.access.startsWith("USER:")) return true;
-  return (
-    selected !== "guest" &&
-    roles.some((r) => r.toLowerCase() === selected) &&
-    e.access.includes(selected.toUpperCase())
-  );
-}
-export function pathKeys(e: Endpoint) {
-  return [...e.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+﻿export * from "../../../shared/api/catalog.ts";
+import { endpoint as sharedEndpoint } from "../../../shared/api/catalog.ts";
+
+// Current backend collection filters, kept local to the Mobile adapter.
+export function endpoint(id: number | string) {
+    const spec = sharedEndpoint(id);
+    return [
+        "API-012",
+        "API-015",
+        "API-037",
+        "API-050",
+        "API-053",
+        "API-158",
+        "API-161",
+    ].includes(spec.id)
+        ? {
+              ...spec,
+              query: [
+                  ...new Set([
+                      ...(spec.query || "").split(",").filter(Boolean),
+                      "status",
+                  ]),
+              ].join(","),
+          }
+        : spec;
 }

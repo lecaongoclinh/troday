@@ -20,7 +20,7 @@ export default function ContractDetails({ id }) {
           </div>
           <div className="invoice-detail">
             <div><span>Bên cho thuê</span><strong>{person(contract.ownerId).name}</strong></div>
-            <div><span>Đại diện bên thuê</span><strong>{person(contract.tenantId).name}</strong></div>
+            <div><span>Đại diện bên thuê</span><strong>{contract.tenantId ? person(contract.tenantId).name : 'Chưa có thông tin đại diện'}</strong></div>
             <div><span>Phòng thuê</span><strong>{room(contract.roomId)?.code} · {house(room(contract.roomId)?.houseId)?.name}</strong></div>
             <div><span>Thời hạn</span><strong>{dateLabel(contract.start)} — {dateLabel(contract.end)}</strong></div>
             <div><span>Tiền phòng / tháng</span><strong>{money(contract.rent)}</strong></div>
@@ -33,7 +33,7 @@ export default function ContractDetails({ id }) {
           {contract.members.map(member => (
             <div className="list-row" key={member.id}>
               <div><strong>{member.name}</strong><small>{member.identity || 'Chưa cập nhật giấy tờ'}</small></div>
-              <Badge status={member.status} />
+              <Badge status={member.status} />{role === 'landlord' && member.status === 'PLANNED' && member.id !== String(contract.representativeRoomTenantId) && <Button onClick={() => openDialog('cancel-member', { id: member.id, contractId: contract.id })}>Hủy thành viên dự kiến</Button>}
             </div>
           ))}
         </div>
@@ -42,7 +42,8 @@ export default function ContractDetails({ id }) {
           <div className="subtle-panel">
             <h3>Thao tác hợp đồng</h3>
             <div className="stack">
-              {contract.status === 'PENDING_CONFIRMATION' && role === 'tenant' && (
+              {role === 'tenant' && contract.members.some(m => m.tenantId === me && ['ACTIVE', 'LEFT'].includes(m.status)) && <Button onClick={() => openDialog('review', { roomId: contract.roomId, contractId: contract.id, memberId: contract.members.find(m => m.tenantId === me && ['ACTIVE', 'LEFT'].includes(m.status)).id })}>Đánh giá phòng đã thuê</Button>}
+              {contract.status === 'PENDING_CONFIRMATION' && role === 'tenant' && contract.tenantId === me && (
                 <>
                   <Button variant="primary" icon="check" onClick={() => openDialog('decision', { collection: 'contracts', id: contract.id, status: 'CONFIRMED', title: 'Xác nhận hợp đồng' })}>Xác nhận hợp đồng</Button>
                   <Button onClick={() => openDialog('contract-feedback', { id: contract.id })}>Gửi góp ý chỉnh sửa</Button>
@@ -51,14 +52,13 @@ export default function ContractDetails({ id }) {
               {['CONFIRMED', 'ACTIVE'].includes(contract.status) && role === 'landlord' && contract.members.some(member => member.status === 'PLANNED') && (
                 <Button variant="primary" onClick={() => openDialog('move-in', { id: contract.id })}>Xác nhận vào ở</Button>
               )}
-              {contract.status === 'PENDING_CONFIRMATION' && role === 'landlord' && (
+              {contract.status === 'DRAFT' && role === 'landlord' && contract.revisions.some(revision => revision.status === 'DRAFT') && (
                 <Button onClick={() => openDialog('contract', { id: contract.id })}>Chỉnh sửa và gửi lại</Button>
               )}
-              {contract.status === 'ACTIVE' && (
+              {contract.status === 'ACTIVE' && role === 'tenant' && contract.tenantId === me && (
                 <>
-                  <Button onClick={() => openDialog('contract-change', { id: contract.id, changeType: 'RENEWAL' })}>Đề nghị gia hạn</Button>
-                  <Button onClick={() => openDialog('contract-change', { id: contract.id, changeType: 'TRANSFER' })}>Đề nghị chuyển phòng</Button>
-                  <Button onClick={() => openDialog('contract-change', { id: contract.id, changeType: 'TERMINATION' })}>Đề nghị kết thúc</Button>
+                  <Button onClick={() => openDialog('join', { id: contract.id })}>Mời người ở ghép vào phòng</Button>
+                  {!data.changeRequests.some(change => change.contractId === contract.id && ['PENDING', 'APPROVED_WAITING_CONFIRMATION', 'READY_TO_APPLY'].includes(change.status)) && <Button onClick={() => openDialog('contract-change', { id: contract.id })}>Đề nghị điều chỉnh</Button>}
                 </>
               )}
               {['PENDING_CONFIRMATION', 'CONFIRMED'].includes(contract.status) && role === 'landlord' && (
@@ -69,11 +69,15 @@ export default function ContractDetails({ id }) {
           </div>
           <div className="flat-surface padded">
             <h3 className="small-title">Lịch sử phiên bản</h3>
-            {(contract.revisions || []).map((revision, index) => (
-              <div key={index} className="list-row">
-                <div><strong>Phiên bản {revision.version}</strong><small>{revision.status === 'IMPORTED' ? 'Nhập từ hồ sơ giấy' : 'Thỏa thuận trong hệ thống'}</small></div>
-                <Icon name="file-text" />
-              </div>
+            {(contract.revisions || []).map(revision => (
+              <details key={revision.id} className="contract-version">
+                <summary>Phiên bản {revision.version}{revision.id === String(contract.currentRevisionId) && ' · Hiện hành'}</summary>
+                <Badge status={revision.status} />
+                <p>{dateLabel(revision.startDate)} – {dateLabel(revision.endDate)}</p>
+                {revision.rentAmount != null && <p>Tiền thuê {money(revision.rentAmount)} · Tiền cọc {money(revision.depositAmount)}</p>}
+                {revision.templateName && <p>Mẫu {revision.templateName} · Phiên bản mẫu {revision.templateVersion}</p>}
+                <p className="contract-terms">{revision.content}</p>
+              </details>
             ))}
           </div>
         </aside>

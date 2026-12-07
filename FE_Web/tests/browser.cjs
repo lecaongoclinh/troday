@@ -7,8 +7,10 @@ const { once } = require('node:events');
 
 async function main() {
   const root = path.resolve(__dirname, '..');
+  const fixture = process.env.TRODAY_LIVE_API_URL ? { origin: process.env.TRODAY_LIVE_API_URL, live: true, close: async () => {} } : await mockBackend();
+  process.env.API_PROXY_TARGET = fixture.origin;
   const { createServer } = await import('vite');
-  const server = await createServer({ root, server: { host: '127.0.0.1', port: 0 }, mode: 'test' });
+  const server = await createServer({ root, server: { host: '127.0.0.1', port: fixture.live ? 4173 : 0, strictPort: fixture.live }, mode: 'test' });
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const cacheRoot = path.join(root, '.cache');
@@ -43,8 +45,6 @@ async function main() {
     const page = (method, params) => call(method, params, sessionId);
     const evaluate = async expression => { const result = await page('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result.value; };
     const waitFor = async expression => { for (let i = 0; i < 120; i++) { if (await evaluate(expression)) return; await new Promise(r => setTimeout(r, 25)); } throw new Error(`Condition failed: ${expression}`); };
-    const switchRole = async role => { await evaluate(`__troday.switchRole(${JSON.stringify(role)})`); await waitFor(`document.body.dataset.role === ${JSON.stringify(role)} && Boolean(window.__troday) && __troday.getState().role === ${JSON.stringify(role)}`); };
-    const navigate = async (view, id = null) => { await evaluate(`__troday.navigate(${JSON.stringify(view)}, ${JSON.stringify(id)})`); await waitFor(`document.body.dataset.view === ${JSON.stringify(view)} && __troday.getState().view === ${JSON.stringify(view)}`); };
     const setInput = async (selector, value) => evaluate(`(() => { const input = document.querySelector(${JSON.stringify(selector)}); const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     const clickText = async text => evaluate(`(() => { const button = [...document.querySelectorAll('dialog button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); if (!button) throw new Error('Missing dialog button'); button.click(); })()`);
     const shot = async name => { await evaluate('document.fonts.ready'); const { data } = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }); fs.writeFileSync(path.join(screenshots, `${name}.png`), Buffer.from(data, 'base64')); };
@@ -52,148 +52,687 @@ async function main() {
     await page('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' });
     await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     await page('Page.navigate', { url: origin });
-    await waitFor('Boolean(window.__troday && document.querySelector("h1"))');
-    await evaluate('__troday.reset()');
-    await waitFor('document.querySelectorAll(".property-card").length > 0');
-    await shot('tenant-desktop');
-    const navigation = await evaluate('__troday.navigation');
-    let checked = 0;
-    for (const width of [1440, 900, 390, 320]) {
-      await page('Emulation.setDeviceMetricsOverride', { width, height: width < 650 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 650 });
-      for (const [role, nav] of Object.entries(navigation)) {
-        await waitFor('Boolean(window.__troday)');
-        await evaluate(`__troday.switchRole(${JSON.stringify(role)})`);
-        await waitFor(`document.body.dataset.role === ${JSON.stringify(role)}`);
-        for (const [view] of nav) {
-          await navigate(view);
-          assert.ok(await evaluate('Boolean(document.querySelector("main h1"))'), `${role}/${view} missing title`);
-          const bounds = await evaluate('({ scroll: document.documentElement.scrollWidth, width: innerWidth })');
-          assert.ok(bounds.scroll <= bounds.width + 1, `${width}px ${role}/${view} overflows: ${JSON.stringify(bounds)}`);
-          checked++;
-        }
-        if (width === 1440 && role !== 'tenant') { await navigate('dashboard'); await shot(`${role}-desktop`); }
-      }
-      if (width === 390) { await switchRole('tenant'); await navigate('discover'); await shot('tenant-mobile'); }
-    }
-    console.log(`Verified ${checked} screen/viewport combinations.`);
-    await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await switchRole('tenant'); await navigate('discover');
-    const firstPost = await evaluate('document.querySelector(".property-card").dataset.postId');
-    await evaluate('document.querySelector(".save-room").click()');
-    await waitFor(`__troday.getState().favorites.includes(${JSON.stringify(firstPost)})`);
-    await navigate('favorites'); assert.ok(await evaluate(`Boolean(document.querySelector('[data-post-id="${firstPost}"]'))`));
-    await navigate('discover'); await setInput('input[name="query"]', 'khongco-phong-nay');
-    await evaluate('document.querySelector("form.discovery-search").requestSubmit()');
-    await waitFor('document.querySelectorAll(".property-card").length === 0');
-    await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.trim() === "Xóa bộ lọc").click()');
-    await waitFor('document.querySelectorAll(".property-card").length > 0');
-    await setInput('input[name="query"]', 'cau giay'); await evaluate('document.querySelector("form.discovery-search").requestSubmit()');
-    await waitFor('document.querySelectorAll(".property-card").length === 3');
-    await navigate('detail', firstPost); assert.ok(await evaluate('Boolean(document.querySelector(".detail-image"))'));
-    await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.includes("Đề nghị lịch xem")).click()');
-    await waitFor('Boolean(document.querySelector("dialog[open] form"))');
-    await evaluate('document.querySelector("dialog form").requestSubmit()');
-    await waitFor('__troday.getState().viewingProposals.length === 1');
-    await switchRole('landlord'); await navigate('viewings');
-    await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.trim() === "Chấp nhận").click()');
-    await waitFor('Boolean(document.querySelector("dialog[open]"))'); await clickText('Xác nhận lịch hẹn');
-    await waitFor('__troday.getState().viewingProposals[0].status === "ACCEPTED"');
-    await navigate('properties');
-    await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.trim() === "Thêm nhà trọ").click()');
-    await waitFor('Boolean(document.querySelector("dialog input[name=name]"))');
-    await setInput('dialog input[name="name"]', 'Nhà mẫu React'); await setInput('dialog input[name="address"]', '10 Đường Mẫu, Hà Nội'); await setInput('dialog input[name="area"]', 'Cầu Giấy');
-    await evaluate('document.querySelector("dialog form").requestSubmit()');
-    await waitFor('__troday.getState().houses.some(h => h.name === "Nhà mẫu React")');
-    await navigate('contracts'); await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.includes("Nhập hợp đồng")).click()');
-    await waitFor('Boolean(document.querySelector("dialog select[name=roomId]"))');
-    await evaluate('document.querySelector("dialog .dialog-header .icon-button").click()');
-    await navigate('invoices'); await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.includes("Tạo hóa đơn")).click()');
-    await waitFor('Boolean(document.querySelector(".invoice-editor-row"))');
-    await evaluate('document.querySelector("dialog .dialog-header .icon-button").click()');
-    await switchRole('tenant'); await navigate('chats', 'c1');
-    await setInput('.chat-composer textarea', 'Tin nhắn thử từ React'); await evaluate('document.querySelector(".chat-composer").requestSubmit()');
-    await waitFor('__troday.getState().conversations.find(c => c.id === "c1").messages.at(-1).text === "Tin nhắn thử từ React"');
-    await navigate('profile'); await setInput('input[name="name"]', 'Người dùng React'); await evaluate('document.querySelector("main form").requestSubmit()');
-    await waitFor('document.querySelector(".profile-identity h2").textContent === "Người dùng React"');
-    await navigate('register'); await setInput('input[name="fullName"]', 'Tài khoản xem thử'); await setInput('input[name="email"]', 'demo@example.com'); await setInput('input[name="password"]', 'sample-password'); await setInput('input[name="confirmPassword"]', 'wrong-password');
-    await evaluate('document.querySelector(".auth-form").requestSubmit()');
-    await waitFor('Boolean(document.querySelector(".auth-error"))');
-    await setInput('input[name="confirmPassword"]', 'sample-password'); await evaluate('document.querySelector(".auth-form").requestSubmit()');
-    await waitFor('document.body.dataset.view === "discover"');
-    assert.ok(await evaluate('!JSON.stringify(localStorage).includes("sample-password")'), 'Password must never be persisted');
-    await page('Page.reload'); await waitFor('Boolean(window.__troday)');
-    assert.equal(await evaluate('__troday.getState().profiles.lan.name'), 'Người dùng React');
-    await switchRole('admin'); await navigate('moderation');
-    await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.trim() === "Duyệt").click()');
-    await waitFor('Boolean(document.querySelector("dialog[open] form"))'); await clickText('Xác nhận');
-    await waitFor('__troday.getState().posts.find(p => p.roomId === "r6").status === "APPROVED"');
-    assert.ok(await evaluate('__troday.getState().audit.some(a => a.action === "Duyệt tin đăng")'));
-    const editors = [
-      ['landlord', 'properties', 'Thêm phòng'], ['landlord', 'services', 'Thêm dịch vụ'],
-      ['landlord', 'listings', 'Tạo tin đăng'], ['landlord', 'viewings', 'Tạo lịch xem'],
-      ['landlord', 'contracts', 'Nhập hợp đồng'], ['landlord', 'invoices', 'Tạo hóa đơn'],
-      ['tenant', 'roommates', 'Tạo hồ sơ ở ghép'], ['tenant', 'profile', 'Gửi hồ sơ xác minh'],
-      ['admin', 'templates', 'Thêm mẫu hợp đồng'], ['admin', 'reports', 'Xử lý'],
-      ['admin', 'users', 'Khóa tài khoản'],
-    ];
-    for (const width of [1440, 390]) {
-      await page('Emulation.setDeviceMetricsOverride', { width, height: width < 650 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 650 });
-      for (const [role, view, label] of editors) {
-        await switchRole(role); await navigate(view);
-        await evaluate(`(() => { const b = [...document.querySelectorAll('main button')].find(b => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw new Error('Missing editor button: ' + ${JSON.stringify(label)}); b.click(); })()`);
-        await waitFor('Boolean(document.querySelector("dialog[open] form"))');
-        assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth + 1'), `${width}px ${role}/${view} editor overflows`);
-        await evaluate('document.querySelector("dialog .dialog-header .icon-button").click()');
-      }
-    }
-    console.log(`Verified ${editors.length * 2} editor/viewport combinations.`);
-    for (const width of [1440, 390]) {
-      await page('Emulation.setDeviceMetricsOverride', { width, height: width < 650 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 650 });
-      for (const role of ['tenant', 'landlord']) {
-        await switchRole(role); await navigate('contracts');
-        assert.equal(await evaluate('Boolean(document.querySelector("main #contract-details"))'), false, 'Details must not appear below the list');
-        await evaluate('[...document.querySelectorAll("main .segmented button")].find(b => b.textContent === "Đang hiệu lực").click()');
-        const number = await evaluate('document.querySelector("main table tbody tr td strong").textContent');
-        await evaluate('document.querySelector("main table tbody tr .button").click()');
-        await waitFor('Boolean(document.querySelector("dialog[open] #contract-details"))');
-        assert.ok(await evaluate(`document.querySelector('#app-dialog-title').textContent.includes(${JSON.stringify(number)}) && document.querySelector('#contract-details .contract-paper-head strong').textContent === ${JSON.stringify(number)}`), 'Modal must show the selected contract');
-        assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth + 1'), 'Contract modal must fit the viewport');
-        if (role === 'tenant') await shot(`contract-detail-${width === 1440 ? 'desktop' : 'mobile'}`);
-        await page('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-        await page('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-        await waitFor('!document.querySelector("dialog[open]")');
-        assert.equal(await evaluate('document.querySelector("main .segmented button[aria-pressed=true]").textContent'), 'Đang hiệu lực', 'Closing preserves the list filter');
-        await evaluate('document.querySelector("main table tbody tr .button").click()');
-        await waitFor('Boolean(document.querySelector("dialog[open] #contract-details"))');
-        await clickText('Đề nghị gia hạn');
-        await waitFor('Boolean(document.querySelector("dialog form select[name=type]"))');
-        assert.equal(await evaluate('document.querySelector("dialog form select[name=type]").value'), 'RENEWAL', 'Contract actions remain available inside the modal');
-        await evaluate('document.querySelector("dialog .dialog-header .icon-button").click()');
-      }
-    }
-    console.log('Verified contract detail modals, selected content, Escape, preserved filters and renewal actions for both roles on desktop/mobile.');
-    // URL history and mobile menu include every role screen.
-    await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await switchRole('tenant'); await navigate('chats', 'c1');
-    assert.ok(await evaluate('document.querySelector(".chat-composer").getBoundingClientRect().bottom <= innerHeight - 65'), 'Mobile composer must remain above navigation');
-    await navigate('discover'); await evaluate('document.querySelector(".mobile-nav button:last-child").click()');
-    await waitFor('document.querySelectorAll(".mobile-menu-grid button").length === 8');
-    await evaluate('document.querySelector("dialog .dialog-header .icon-button").click()');
-    await navigate('login'); await shot('login-mobile');
-    await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await shot('login-desktop');
-    assert.deepEqual([...new Set(errors)], [], 'Browser errors');
-    assert.deepEqual([...new Set(badRequests)], [], 'Broken resources');
-    assert.deepEqual([...new Set(externalRequests)], [], 'The UI must not request any API or external asset');
-    console.log('Passed: filters, favorites, viewing proposals, house creation, editor forms, chat, profile, auth validation, persistence, moderation, mobile chat/menu.');
-    console.log(`Screenshots: ${path.relative(root, screenshots)}`);
+    await waitFor('Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading');
+    await (fixture.live ? exerciseLive : exercise)({ assert, page, evaluate, waitFor, setInput, clickText, shot, origin, errors, badRequests, externalRequests, root, fixture });
+
   } finally {
     socket?.close();
     if (chrome && chrome.exitCode === null) { const ended = once(chrome, 'exit').catch(() => {}); chrome.kill(); await ended; }
     await server.close();
+    await fixture.close();
     // Only remove the unique temporary Chrome profile inside this project's cache.
     const resolved = path.resolve(profile);
     if (resolved.startsWith(path.resolve(cacheRoot) + path.sep) && path.basename(resolved).startsWith('browser-')) { try { fs.rmSync(resolved, { recursive: true, force: true }); } catch { /* Chrome may briefly retain a file handle on Windows. */ } }
   }
+}
+async function mockBackend() {
+  const http = require('node:http');
+  const users = [
+    { id: 1, fullName: 'Người thuê API', email: 'tenant@test.example', roles: ['TENANT'], role: 'TENANT', status: 'ACTIVE', profile: { address: 'Hà Nội', bio: '' } },
+    { id: 2, fullName: 'Chủ trọ API', email: 'landlord@test.example', roles: ['LANDLORD'], role: 'LANDLORD', status: 'ACTIVE', profile: {} },
+    { id: 3, fullName: 'Quản trị API', email: 'admin@test.example', roles: ['ADMIN'], role: 'ADMIN', status: 'ACTIVE', profile: {} },
+    { id: 4, fullName: 'Bạn ghép API', email: 'peer@test.example', role: 'TENANT', status: 'ACTIVE', profile: {} },
+    { id: 5, fullName: 'Người được mời', email: 'invitee@test.example', role: 'TENANT', status: 'ACTIVE', profile: {} },
+  ];
+  const rooms = [101, 102, 103].map((n, i) => ({ id: n, houseId: 11, code: `P${n}`, area: 25 + i, rentAmount: '3000000', depositAmount: '3000000', capacity: '3', status: n === 102 ? 'OCCUPIED' : 'AVAILABLE' }));
+  const houses = [{ id: 11, name: 'Nhà từ API', address: '10 Đường Kiểm Thử, Hà Nội', provinceCode: '01', localityCode: '001' }];
+  const posts = [201, 203].map((n, i) => ({ id: n, landlordId: 2, houseId: 11, roomId: rooms[i * 2].id, title: `Tin từ API ${n}`, content: 'Nội dung từ máy chủ', status: n === 201 ? 'APPROVED' : 'PENDING_REVIEW', availabilityStatus: 'OPEN', contentVersion: '1', amenities: ['Wi-Fi'], createdAt: `2026-11-${10 + i}T09:00:00Z` }));
+  const post = p => ({ ...p, house: houses.find(h => h.id === p.houseId), room: rooms.find(r => r.id === p.roomId) });
+  const contracts = [{ id: 601, contractNumber: 'HD-API-601', roomId: 102, houseId: 11, landlordId: 2, viewingTenantId: 1, status: 'ACTIVE', source: 'NEW_RENTAL', startDate: '2026-10-01', endDate: '2027-09-30', rentAmount: 3000000, depositAmount: 3000000, currentRevisionId: 901, members: [{ id: 801, contractId: 601, roomId: 102, tenantId: 1, fullName: users[0].fullName, status: 'ACTIVE', moveInDate: '2026-10-01' }] }];
+  const revisions = [{ id: 901, contractId: 601, revisionNumber: 1, status: 'CONFIRMED', content: 'Điều khoản API', startDate: '2026-10-01', endDate: '2027-09-30' }];
+  const viewings = [{ id: 701, roomId: 101, houseId: 11, tenantId: 1, createdById: 2, conversationId: 501, startsAt: '2026-11-12T10:00:00', endsAt: '2026-11-12T11:00:00', status: 'COMPLETED', rentalDecision: 'WAITING' }], proposals = [], invoices = [], changes = [], joins = [];
+  const conversations = [{ id: 501, type: 'ROOM_INQUIRY', roomId: 101, postId: 201, participants: [{ userId: 1, joinedAt: '2026-11-01T10:00:00' }, { userId: 2, joinedAt: '2026-11-01T10:00:00' }] }], messages = [{ id: 1101, senderId: 2, content: 'Chào bạn từ API', type: 'TEXT', sentAt: '2026-11-12T10:00:00' }];
+  const services = [{ id: 1201, houseId: 11, name: 'Điện API', unit: 'kWh', unitPrice: 4000, calculationMethod: 'METERED', active: true }], settings = [], favorites = new Set(), templates = [{ id: 1301, name: 'Mẫu từ API', version: 1, content: 'Điều khoản API', active: true }, { id: 1302, name: 'Mẫu thuê theo tháng', version: 2, content: 'Điều khoản thuê theo tháng', active: true }];
+  const notifications = [{ id: 1501, title: 'Thông báo API', content: 'Nội dung máy chủ', isRead: false, resourceType: 'CONVERSATION', resourceId: 501 }];
+  const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
+  const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
+  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null;
+  const roommateVotes = new Map();
+  const roommateMatches = [[1801, 4, 'Phạm Gia Hân'], [1802, 5, 'Nguyễn Ngọc Mai'], [1803, 6, 'Lê Minh Phương']]
+    .map(([id, tenantId, displayName]) => ({
+      profile: { id, tenantId, displayName, housingStatus: 'NO_ACCOMMODATION', availableFrom: '2026-12-01', preferredLocation: 'Hà Nội', budgetMin: 2000000, budgetMax: 4000000, active: true },
+      score: 0.75, feedbackRevision: `pair-v${id - 1800}`,
+    }));
+  const roomSearchProfiles = new Map();
+  const savedRoomSearches = new Map();
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://local'), route = url.pathname.replace(/^\/api\/v1/, ''), method = req.method;
+    let raw = ''; for await (const chunk of req) raw += chunk;
+    const body = raw ? JSON.parse(raw) : undefined;
+    calls.push({ method, route, query: Object.fromEntries(url.searchParams), body, authorization: req.headers.authorization,
+      idempotencyKey: req.headers['idempotency-key'] });
+    const reply = (data, status = 200) => {
+      let pagination;
+      if (method === 'GET' && status < 400 && (Array.isArray(data) || Array.isArray(data?.items))) {
+        const rows = (Array.isArray(data) ? data : data.items).filter(row => (!url.searchParams.get('status') || row.status === url.searchParams.get('status')) && (!url.searchParams.get('q') || JSON.stringify(row).toLowerCase().includes(url.searchParams.get('q').toLowerCase())));
+        const page = Number(url.searchParams.get('page') || 1), pageSize = Number(url.searchParams.get('pageSize') || 20);
+        pagination = { page, pageSize, total: rows.length, totalPages: Math.ceil(rows.length / pageSize) };
+        data = { ...(Array.isArray(data) ? {} : data), ...pagination, totalItems: rows.length, hasNext: page * pageSize < rows.length, items: rows.slice((page - 1) * pageSize, page * pageSize) };
+      }
+      res.writeHead(status, { 'Content-Type': 'application/json' });res.end(JSON.stringify(status < 400 ? { success: true, api: url.pathname, method, data, meta: { requestId: 'fixture', timestamp: new Date().toISOString(), ...(pagination ? { pagination } : {}) }, error: null, timestamp: new Date().toISOString() } : { message: data }));
+    };
+    if (fail && method === fail.method && route === fail.route) { const status = fail.status; fail = null; return reply('Lỗi kiểm thử có chủ đích', status); }
+    const user = sessions.get(req.headers.authorization?.replace('Bearer ', ''));
+    if (route === '/auth/login') { const u = users.find(u => u.email === body.identifier); if (!u || body.password !== '123456') return reply('Sai mật khẩu', 401); const token = `token-${++sequence}`; sessions.set(token, u); expired = false; return reply({ accessToken: token, refreshToken: 'never-store-this', user: u }); }
+    if (route === '/auth/register') return reply({ id: ++sequence, fullName: body.fullName, roles: ['TENANT'], status: 'ACTIVE' });
+    if (route === '/auth/password-resets') return reply({ selector: 'otp-selector', retryAfterSeconds: 60 });
+    if (route === '/auth/password-resets/verify') return reply({ resetGrant: 'verified-reset-grant' });
+    if (route === '/auth/password-resets/complete') return reply({ passwordChanged: true });
+    if (method === 'GET' && ['/posts', '/recommendations/rooms'].includes(route)) { const hold = heldPosts;heldPosts = null;if (hold) await hold;return reply(url.searchParams.get('q') === 'missing' ? [] : posts.filter(p => p.status === 'APPROVED').map(post)); }
+    if (method === 'GET' && /^\/posts\/\d+$/.test(route)) { const p = posts.find(p => p.id === Number(route.split('/')[2]) && p.status === 'APPROVED'); return p ? reply(post(p)) : reply('Không tìm thấy tin', 404); }
+    if (method === 'GET' && /^\/rooms\/\d+$/.test(route)) return reply(rooms.find(r => r.id === Number(route.split('/')[2])));
+    if (!user || expired) return reply('Phiên đã hết hạn', 401);
+    const suffixId = Number(route.match(/\/(\d+)(?:\/[^/]+)?$/)?.[1]);
+    if (route === '/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end('event: connected\ndata: {}\n\n'); return; }
+    if (route === '/me') return reply(user);
+    if (route === '/auth/logout') { sessions.delete(req.headers.authorization.replace('Bearer ', '')); return reply({ revoked: true }); }
+    if (route === '/me/profile') { user.fullName = body.fullName; user.profile = { ...user.profile, ...body }; return reply({ userId: user.id, ...body }); }
+    if (route === '/me/notification-settings') return reply(body);
+    if (route === '/me/sessions') return reply([{ id: 41, createdAt: '2026-11-01T10:00:00', expiresAt: '2026-12-01T10:00:00', revokedAt: '', isCurrent: true }, { id: 42, createdAt: '2026-11-01T10:00:00', expiresAt: '2026-12-01T10:00:00', revokedAt: '', isCurrent: false }]);
+    if (method === 'DELETE' && route.startsWith('/me/sessions/')) return reply({ id: suffixId, revoked: true });
+    if (route === '/me/notifications') return reply(notifications);
+    if (/^\/me\/notifications\/\d+\/read-state$/.test(route)) { notifications.find(n => n.id === suffixId).isRead = true; return reply(notifications.find(n => n.id === suffixId)); }
+    if (route === '/me/notifications/read-all') { notifications.forEach(n => n.isRead = true); return reply({ updatedCount: 1 }); }
+    if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
+    if (route === '/me/favorites') return reply([...favorites].map(postId => ({ postId, post: posts.some(p => p.id === postId) ? post(posts.find(p => p.id === postId)) : null })));
+    if (route.startsWith('/me/favorites/')) { method === 'PUT' ? favorites.add(suffixId) : favorites.delete(suffixId); return reply({ postId: suffixId, saved: method === 'PUT' }); }
+    if (route === '/me/roommate-profile') {
+      if (method === 'GET') return roommateProfile ? reply(roommateProfile) : reply('Chưa có hồ sơ', 404);
+      if (body.criteria) lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) })));
+      roommateProfile = { id: 1801, tenantId: user.id, ...body, profileVersion: (roommateProfile?.profileVersion || 0) + 1 };
+      return reply(roommateProfile);
+    }
+    if (route === '/me/room-search-profile') {
+      if (method === 'PUT') roomSearchProfiles.set(user.id, body);
+      return reply(roomSearchProfiles.get(user.id) ?? null);
+    }
+    if (route === '/me/room-saved-search') {
+      if (method === 'PUT') savedRoomSearches.set(user.id, body);
+      return reply(savedRoomSearches.get(user.id) ?? null);
+    }
+    if (route === '/roommate-matches') return reply(roommateMatches.filter(({ profile }) => url.searchParams.get('reviewed') === 'liked'
+      ? roommateVotes.get(profile.id) === true : !roommateVotes.has(profile.id)));
+    if (/^\/roommate-matches\/\d+\/feedback$/.test(route) && method === 'PUT') {
+      const profileId = Number(route.split('/')[2]);
+      roommateVotes.set(profileId, body.suitable);
+      if (!body.sendInvitation) return reply({ recorded: true });
+      invites.push({ id: 1602, senderId: user.id, receiverId: roommateMatches.find(m => m.profile.id === profileId).profile.tenantId, status: 'PENDING', message: 'Lời mời ở ghép từ thao tác vuốt phải' });
+      return reply({ recorded: true, invitationStatus: 'SENT', invitationId: 1602 });
+    }
+    if (route === '/lifestyle-criteria') return reply([
+      { id: 1, code: 'SMOKING', name: 'Hút thuốc', valueType: 'BOOLEAN', allowedValues: '[true,false]', active: true },
+      { id: 2, code: 'CLEANLINESS', name: 'Mức độ gọn gàng (1–5)', valueType: 'NUMBER', active: true },
+      { id: 3, code: 'NOISE_LEVEL', name: 'Mức độ tiếng ồn (1 yên tĩnh, 5 náo nhiệt)', valueType: 'NUMBER', active: true },
+    ]);
+    if (route === '/me/roommate-profile/lifestyles') { if (method === 'GET') return reply(lifestyles); lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) }))); return reply({ profileVersion: 2, items: lifestyles }); }
+    if (route === '/roommate-requests') return reply({ items: invites, counts: { incoming: 1, outgoing: 0 } });
+    if (/^\/roommate-requests\/\d+\/response$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = body.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED'; return reply({ request: i, conversationId: null }); }
+    if (/^\/roommate-requests\/\d+\/conversation$/.test(route)) { if (!conversations.some(c => c.id === 502)) conversations.push({ id: 502, type: 'ROOMMATE', participants: [{ userId: 1, joinedAt: '2026-11-01' }, { userId: 4, joinedAt: '2026-11-01' }] }); return reply(conversations.find(c => c.id === 502)); }
+    if (/^\/roommate-requests\/\d+\/(?:cancel|end)$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = 'CANCELLED'; return reply(i); }
+    if (route === '/conversations') return reply(conversations);
+    if (route === '/conversations/room-inquiries') return reply(conversations[0]);
+    if (/^\/conversations\/\d+\/messages$/.test(route)) { if (method === 'GET') return reply(messages.filter(m => (m.conversationId || 501) === suffixId)); const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: body.type, content: body.content, sentAt: '2026-11-13T14:00:00' }; messages.push(m); return reply({ message: m, eventId: `message:${m.id}` }); }
+    if (/^\/conversations\/\d+\/read-state$/.test(route)) return reply({ conversationId: suffixId, unreadCount: 0 });
+    if (/^\/conversations\/\d+\/post-shares$/.test(route)) { const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: 'POST_SHARE', sentAt: '2026-11-13T14:00:00', sharedPostId: body.postId }; messages.push(m); return reply(m); }
+    if (/^\/conversations\/\d+\/preferences$/.test(route)) return reply({ conversationId: suffixId, ...body });
+    if (route === '/viewing-proposals') { if (method === 'GET') return reply(proposals); const p = { ...body, id: ++sequence, tenantId: user.id, landlordId: 2, status: 'PENDING' }; proposals.push(p); return reply(p); }
+    if (/^\/viewing-proposals\/\d+\/decision$/.test(route)) { const p = proposals.find(p => p.id === suffixId); p.status = body.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED'; if (p.status === 'ACCEPTED') viewings.push({ ...p, id: ++sequence, createdById: 2, status: 'SCHEDULED', rentalDecision: 'WAITING' }); return reply({ proposal: p, viewing: viewings.at(-1) }); }
+    if (/^\/viewing-proposals\/\d+\/withdraw$/.test(route)) { const p = proposals.find(p => p.id === suffixId); p.status = 'WITHDRAWN'; return reply(p); }
+    if (route === '/viewings') return reply(viewings);
+    if (/^\/viewings\/\d+\/rental-decision$/.test(route)) { const v = viewings.find(v => v.id === suffixId); v.rentalDecision = body.decision === 'AGREE' ? 'AGREED' : 'DECLINED'; return reply(v); }
+    if (/^\/viewings\/\d+\/(?:attendance|cancel)$/.test(route)) { const v = viewings.find(v => v.id === suffixId); v.status = route.endsWith('/cancel') ? 'CANCELLED' : body.outcome === 'ATTENDED' ? 'COMPLETED' : 'NO_SHOW'; return reply(v); }
+    if (/^\/viewings\/\d+\/contract-impact$/.test(route)) return reply({ futureViewingsCount: 1, pendingProposalsCount: 0 });
+    if (route === '/houses') { if (method === 'POST') { const h = { ...body, id: ++sequence }; houses.push(h); return reply(h); } return reply(houses.map(h => ({ ...h, rooms: rooms.filter(r => r.houseId === h.id) }))); }
+    if (/^\/houses\/\d+$/.test(route)) { const h = houses.find(h => h.id === suffixId); Object.assign(h, body); return reply(h); }
+    if (/^\/houses\/\d+\/rooms$/.test(route)) { const r = { ...body, id: ++sequence, houseId: suffixId }; rooms.push(r); return reply(r); }
+    if (/^\/rooms\/\d+$/.test(route) && method === 'PATCH') { const r = rooms.find(r => r.id === suffixId); Object.assign(r, body); return reply(r); }
+    if (/^\/houses\/\d+\/verifications$/.test(route) || route === '/admin/house-verifications') return reply([{ id: 61, houseId: 11, rightType: 'OWNER', scopeDescription: 'Toàn bộ nhà', status: 'APPROVED', validFrom: '2026-01-01' }]);
+    if (/^\/houses\/\d+\/services(?:\/\d+)?$/.test(route)) { if (method === 'GET') return reply(services.filter(s => s.houseId === suffixId)); if (method === 'PATCH') { const s = services.find(s => s.id === Number(route.split('/').at(-1))); Object.assign(s, body); return reply(s); } const s = { id: ++sequence, houseId: Number(route.split('/')[2]), ...body }; services.push(s); return reply(s); }
+    if (/^\/rooms\/\d+\/service-settings$/.test(route)) return reply(settings);
+    if (/^\/rooms\/\d+\/service-settings\/\d+$/.test(route)) return reply({ roomId: Number(route.split('/')[2]), houseServiceId: Number(route.split('/').at(-1)), active: body.active });
+    if (route === '/landlord/posts') return reply(posts.filter(p => {
+      const { houseId, roomId, createdFrom, createdTo } = Object.fromEntries(url.searchParams);
+      const date = p.createdAt?.slice(0, 10);
+      return (!houseId || p.houseId === Number(houseId)) && (!roomId || p.roomId === Number(roomId))
+        && (!createdFrom || date >= createdFrom) && (!createdTo || date <= createdTo);
+    }).map(post));
+    if (route === '/admin/posts') return reply(posts.map(post));
+    if (route === '/posts' && method === 'POST') { const p = { ...body, id: ++sequence, roomId: Number(body.roomId), houseId: 11, landlordId: user.id, status: 'PENDING_REVIEW', contentVersion: '1' }; posts.push(p); return reply(post(p)); }
+    if (/^\/posts\/\d+$/.test(route) && method === 'PATCH') { const p = posts.find(p => p.id === suffixId); Object.assign(p, body, { roomId: Number(body.roomId), status: 'PENDING_REVIEW' }); return reply(post(p)); }
+    if (/^\/(?:admin\/)?posts\/\d+\/(?:decision|hide|restore)$/.test(route)) { const p = posts.find(p => p.id === suffixId); p.status = route.endsWith('/hide') ? 'HIDDEN' : body.decision === 'REJECT' ? 'REJECTED' : 'APPROVED'; return reply(post(p)); }
+    if (route === '/contracts') { if (method === 'GET') return reply(contracts); const v = viewings.find(v => v.id === Number(body.viewingId)); const c = { id: ++sequence, contractNumber: body.contractNumber, roomId: v.roomId, houseId: 11, landlordId: user.id, viewingTenantId: v.tenantId, viewingId: v.id, status: 'PENDING_CONFIRMATION', source: 'NEW_RENTAL', ...body, currentRevisionId: ++sequence, members: [{ id: ++sequence, tenantId: v.tenantId, fullName: 'Người thuê API', status: 'PLANNED' }] }; contracts.push(c); revisions.push({ id: c.currentRevisionId, contractId: c.id, revisionNumber: 1, status: 'PENDING_CONFIRMATION', content: body.content }); return reply(c); }
+    if (/^\/contracts\/\d+\/revisions$/.test(route)) return reply(revisions.filter(r => r.contractId === suffixId));
+    if (/^\/contracts\/\d+\/change-requests$/.test(route)) {
+      if (method === 'GET') return reply(changes.filter(c => c.contractId === suffixId));
+      const change = { id: ++sequence, contractId: suffixId, requestedById: user.id, type: body.type,
+        status: 'PENDING', requestedEffectiveDate: body.effectiveDate, baseRevisionId: body.baseRevisionId,
+        proposalHash: `proposal-${sequence}`, proposalSnapshot: JSON.stringify(body) };
+      changes.push(change);
+      return reply(change);
+    }
+    if (/^\/contract-change-requests\/\d+\/(decision|confirm|cancel|apply)$/.test(route)) {
+      const change = changes.find(row => row.id === suffixId);
+      if (route.endsWith('/apply')) {
+        if (change.status !== 'READY_TO_APPLY') return reply('Yêu cầu chưa đủ xác nhận', 409);
+        change.status = 'COMPLETED';
+        const contract = contracts.find(row => row.id === change.contractId);
+        contract.endDate = JSON.parse(change.proposalSnapshot).newEndDate;
+        contract.currentRevisionId = change.proposedRevisionId;
+      }
+      else if (route.endsWith('/cancel')) change.status = 'CANCELLED';
+      else if (route.endsWith('/confirm')) {
+        if (change.status !== 'APPROVED_WAITING_CONFIRMATION' || body.proposalHash !== change.proposalHash ||
+            body.proposedRevisionId !== change.proposedRevisionId) return reply('Phương án đã thay đổi', 409);
+        change.status = 'READY_TO_APPLY';
+      }
+      else if (body.decision === 'REJECT') change.status = 'REJECTED';
+      else {
+        if (body.proposalHash !== change.proposalHash) return reply('Đề nghị đã thay đổi', 409);
+        change.status = 'APPROVED_WAITING_CONFIRMATION';
+        change.proposalHash = `reviewed-${change.id}`;
+        change.proposedRevisionId = ++sequence;
+        change.proposalSnapshot = JSON.stringify({ ...JSON.parse(change.proposalSnapshot), ...body.amendment });
+      }
+      return reply(change);
+    }
+    if (/^\/contracts\/\d+\/transfer-options$/.test(route)) return reply([{ roomId: 103, code: 'P103' }]);
+    if (/^\/contracts\/\d+\/(?:confirm|move-ins|cancel)$/.test(route)) { const c = contracts.find(c => c.id === suffixId); c.status = route.endsWith('/confirm') ? 'CONFIRMED' : route.endsWith('/cancel') ? 'CANCELLED' : 'ACTIVE'; if (c.status === 'ACTIVE') c.members.forEach(m => m.status = 'ACTIVE'); return reply(c); }
+    if (route === '/occupant-join-requests') {
+      if (method === 'GET') return reply(joins.filter(j => [j.applicantId, j.requestedById, j.landlordId].includes(user.id)));
+      const applicant = users.find(u => u.id === Number(body.applicantId) || u.email === body.applicantContact);
+      const contract = contracts.find(c => c.id === Number(body.contractId));
+      const join = { ...body, id: ++sequence, contractId: contract.id, contractNumber: contract.contractNumber, landlordId: contract.landlordId,
+        roomCode: rooms.find(r => r.id === contract.roomId).code, applicantId: applicant.id, applicantName: applicant.fullName,
+        requestedById: user.id, status: 'PENDING_CONSENT', representativeConsented: body.representativeConsent, applicantConsented: false };
+      joins.push(join);
+      return reply(join);
+    }
+    if (/^\/occupant-join-requests\/\d+\/(consents|approve|complete)$/.test(route)) {
+      const join = joins.find(j => j.id === suffixId);
+      if (route.endsWith('/consents')) { join.applicantConsented = true; join.status = 'PENDING_LANDLORD'; }
+      else if (route.endsWith('/approve')) join.status = 'APPROVED';
+      else join.status = 'COMPLETED';
+      return reply(join);
+    }
+    if (/^\/contracts\/\d+\/invoice-preview$/.test(route)) {
+      const contract = contracts.find(c => c.id === suffixId);
+      const billingPeriod = url.searchParams.get('billingPeriod');
+      const payers = contract.members.filter(m => m.status === 'ACTIVE').map(m => ({ id: m.id, name: m.fullName }));
+      return reply({
+        contractId: contract.id, roomId: contract.roomId, billingPeriod, rentAmount: contract.rentAmount,
+        occupantCountAtBilling: payers.length, defaultPayerId: payers[0].id, payers, previewVersion: 'reviewed-invoice',
+        services: [
+          { roomServiceId: 81, name: 'Điện', unit: 'kWh', calculationMethod: 'METERED', unitPrice: 3500, previousReading: 120 },
+          { roomServiceId: 82, name: 'Internet', unit: 'phòng', calculationMethod: 'PER_ROOM', unitPrice: 150000, previousReading: null },
+        ],
+      });
+    }
+    if (/^\/houses\/\d+\/invoice-batch-preview$/.test(route)) {
+      const billingPeriod = url.searchParams.get('billingPeriod');
+      return reply({
+        houseId: suffixId, billingPeriod,
+        rooms: [
+          { contractId: 601, roomCode: 'P102', contractNumber: 'HD-API-601', blockedReason: 'Đã có hóa đơn trong kỳ' },
+          { contractId: 610, roomCode: 'P101', contractNumber: 'HD-API-610', baseTotal: 1150000, previewVersion: 'first-room',
+            services: [{ roomServiceId: 81, name: 'Điện', unit: 'kWh', calculationMethod: 'METERED', unitPrice: 3500, previousReading: 120 }] },
+          { contractId: 611, roomCode: 'P103', contractNumber: 'HD-API-611', baseTotal: 1000000, previewVersion: 'second-room',
+            services: [{ roomServiceId: 83, name: 'Nước', unit: 'm³', calculationMethod: 'METERED', unitPrice: 15000, previousReading: null }] },
+        ].map(room => {
+          const invoice = invoices.find(i => i.contractId === room.contractId && i.period === billingPeriod && i.status !== 'CANCELLED');
+          return invoice ? { ...room, services: [], invoiceId: invoice.id, invoiceStatus: invoice.status,
+            blockedReason: 'Đã có hóa đơn trong kỳ' } : room;
+        }),
+      });
+    }
+    if (/^\/houses\/\d+\/invoice-batches$/.test(route)) {
+      const created = body.rooms.map(({ contractId, readings }) => {
+        const electricity = Number(contractId) === 610;
+        const reading = readings[0];
+        const previous = Number(reading.previousReading ?? 120);
+        const current = Number(reading.currentReading);
+        const price = electricity ? 3500 : 15000;
+        const items = [
+          { id: ++sequence, type: 'RENT', name: 'Tiền phòng', quantity: 1, unitPrice: 1000000, amount: 1000000 },
+          { id: ++sequence, type: 'SERVICE', name: electricity ? 'Điện' : 'Nước', calculationMethod: 'METERED',
+            quantity: current - previous, unitPrice: price, amount: (current - previous) * price, previousReading: previous, currentReading: current },
+          ...(electricity ? [{ id: ++sequence, type: 'SERVICE', name: 'Internet', quantity: 1, unitPrice: 150000, amount: 150000 }] : []),
+        ];
+        const invoice = { id: ++sequence, contractId: Number(contractId), roomId: electricity ? 101 : 103, payerId: 801,
+          period: body.billingPeriod, dueDate: body.dueDate, status: 'DRAFT', items, total: items.reduce((sum, item) => sum + item.amount, 0) };
+        invoices.push(invoice);
+        return { contractId, roomCode: electricity ? 'P101' : 'P103', invoice };
+      });
+      return reply({ created, skipped: [] });
+    }
+    if (route === '/invoices') { if (method === 'GET') return reply(invoices); const i = { ...body, id: ++sequence, contractId: Number(body.contractId), roomId: contracts.find(c => c.id === Number(body.contractId)).roomId, payerId: body.payerRoomTenantId, period: body.billingPeriod, status: 'DRAFT', total: body.items.reduce((a, i) => a + i.quantity * i.unitPrice, 0) }; invoices.push(i); return reply(i); }
+    if (/^\/invoices\/\d+\/(?:issue|payment-confirmation|cancel)$/.test(route)) { const i = invoices.find(i => i.id === suffixId); i.status = route.endsWith('/issue') ? 'UNPAID' : route.endsWith('/cancel') ? 'CANCELLED' : 'PAID'; return reply(i); }
+    if (route === '/residents' || route === '/residents/export') return reply(contracts.flatMap(c => c.members.map(m => ({ ...m, contractId: c.id, roomId: c.roomId }))));
+    if (/^\/rooms\/\d+\/(?:reviews|services)$/.test(route)) return reply([]);
+    if (route === '/rental-services') return reply([{ id: 1, name: 'Điện', unit: 'kWh', defaultCalculationMethod: 'METERED' }]);
+    if (route === '/contract-templates') return reply(templates.filter(t => t.active));
+    if (route === '/admin/contract-templates') { const t = { ...body, id: ++sequence, version: 1 }; templates.push(t); return reply(t); }
+    if (/^\/admin\/contract-templates\/\d+$/.test(route)) { const t = templates.find(t => t.id === suffixId); Object.assign(t, body); return reply(t); }
+    if (route === '/reports') { const r = { ...body, id: ++sequence, status: 'PENDING', reporterId: user.id }; reports.push(r); return reply(r); }
+    if (route === '/admin/reports') return reply(reports);
+    if (/^\/admin\/reports\/\d+\/decision$/.test(route)) { const r = reports.find(r => r.id === suffixId); r.status = body.decision === 'INVESTIGATE' ? 'INVESTIGATING' : body.decision === 'RESOLVE' ? 'RESOLVED' : 'DISMISSED'; r.resolution = body.resolution; return reply(r); }
+    if (route === '/admin/users') return reply(users);
+    if (/^\/admin\/users\/\d+\/(?:lock|unlock)$/.test(route)) { const u = users.find(u => u.id === suffixId); u.status = route.endsWith('/unlock') ? 'ACTIVE' : 'LOCKED'; audit.push({ id: ++sequence, actorUserId: user.id, action: 'USER_LOCK', reason: body?.reason || 'Mở khóa', occurredAt: '2026-11-13T12:00:00' }); return reply(u); }
+    if (route === '/admin/moderation-actions') return reply(audit);
+    if (route === '/admin/dashboard' || route === '/landlord/dashboard') return reply({ userCount: users.length, roomCount: rooms.length });
+    unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, favorites, proposals, viewings, contracts, invoices, posts, changes, conversations, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
+}
+
+async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
+  const navigate = async (view, id = null) => {
+    await evaluate(`__troday.navigate(${JSON.stringify(view)}, ${JSON.stringify(id)})`);
+    await waitFor(`__troday.getState().view === ${JSON.stringify(view)}`);
+    await new Promise(r => setTimeout(r, 50));
+    await waitFor('!__troday.getState().loading');
+  };
+  const click = async (label, area = 'main') => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(area + ' button')})].find(b => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw Error('Missing button: '+${JSON.stringify(label)}); b.click(); })()`);
+  const submit = async () => { await evaluate('document.querySelector("dialog form").requestSubmit()'); await waitFor('!document.querySelector("dialog[open]") || Boolean(document.querySelector("dialog [role=alert]"))'); };
+  const login = async (role, account = role) => {
+    await navigate('login'); await waitFor('Boolean(document.querySelector(".auth-form"))');
+    await setInput('input[name=identifier]', `${account}@test.example`); await setInput('input[name=password]', '123456');
+    await evaluate('document.querySelector(".auth-form").requestSubmit()');
+    await waitFor(`__troday.getState().authenticated && __troday.getState().role === ${JSON.stringify(role)} && !__troday.getState().loading && Boolean(document.querySelector('main h1'))`);
+  };
+  const selectValue = (selector, value) => evaluate(`(() => {
+    const select = document.querySelector(${JSON.stringify(selector)});
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor('document.querySelectorAll(".property-card").length === 1');
+  await evaluate('document.querySelector(".save-room").click()'); await waitFor('Boolean(document.querySelector(".auth-form"))');
+  assert.equal(await evaluate('__troday.getState().favorites.length'), 0, 'Guest cannot save locally');
+  await setInput('input[name=identifier]', 'tenant@test.example'); await setInput('input[name=password]', 'wrong'); await evaluate('document.querySelector(".auth-form").requestSubmit()');
+  await waitFor('Boolean(document.querySelector(".auth-error"))'); assert.equal(await evaluate('__troday.getState().authenticated'), false);
+  await login('tenant');
+  await navigate('discover'); fixture.fail('PUT', '/me/favorites/201'); await evaluate('document.querySelector(".save-room").click()');
+  await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(fixture.favorites.size, 0);
+  await evaluate('document.querySelector(".save-room").click()'); await waitFor('__troday.getState().favorites.includes("201")');
+  await navigate('favorites'); assert.equal(await evaluate('document.querySelectorAll(".property-card").length'), 1);
+  await page('Page.reload'); await waitFor('Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading && __troday.getState().favorites.includes("201")');
+  assert.ok(await evaluate('!JSON.stringify(sessionStorage).includes("refreshToken") && !JSON.stringify(localStorage).includes("troday-react-demo")'));
+  fixture.favorites.add(999); await navigate('favorites'); await waitFor('document.querySelector("main").textContent.includes("Tin #999")'); await click('Bỏ lưu tin'); await waitFor('!__troday.getState().favorites.includes("999")');
+  const adminReads = fixture.calls.filter(c => c.route.startsWith('/admin/')).length;
+  await page('Page.navigate', { url: (await evaluate('location.origin')) + '/?role=admin&view=users' });
+  await waitFor('Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading && __troday.getState().role === "tenant"');
+  assert.equal(fixture.calls.filter(c => c.route.startsWith('/admin/')).length, adminReads, 'A URL parameter cannot grant a role');
+  await navigate('discover'); await setInput('input[name=query]', 'missing'); await evaluate('document.querySelector(".discovery-search").requestSubmit()');
+  await waitFor('document.querySelectorAll(".property-card").length === 0'); assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.q === 'missing'));
+  await navigate('discover');assert.equal(await evaluate('document.querySelectorAll(".property-card").length'), 0, 'FE-01: reload keeps search separate from saved posts');
+  await click('Xóa bộ lọc'); await waitFor('document.querySelectorAll(".property-card").length === 1');
+  const discoveryPosts = Array.from({ length: 12 }, (_, index) => ({ ...fixture.posts[0], id: 3000 + index, title: `Discovery page ${index}` }));
+  fixture.posts.push(...discoveryPosts);
+  await setInput('input[name=query]', 'Discovery page');
+  await evaluate('document.querySelector(".discovery-search").requestSubmit()');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 12');
+  await waitFor('!__troday.getState().loading && document.querySelectorAll(".property-card").length === 10');
+  await click('Sau');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2 && document.querySelectorAll(".property-card").length === 2');
+  assert.equal(fixture.calls.filter(c => c.route === '/recommendations/rooms').at(-1).query.q, 'Discovery page');
+  await setInput('input[name=query]', 'Discovery page 4');
+  await evaluate('document.querySelector(".discovery-search").requestSubmit()');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && document.querySelectorAll(".property-card").length === 1');
+  fixture.posts.splice(-discoveryPosts.length);
+  await click('Tạo hồ sơ tìm trọ');
+  await setInput('dialog input[name=maxRent]', '3500000');
+  await setInput('dialog input[name=minArea]', '20,5');
+  await setInput('dialog input[name=amenities]', 'Wi-Fi, Ban công');
+  await setInput('dialog textarea[name=description]', 'Phòng yên tĩnh, nhiều ánh sáng');
+  await clickText('Lưu và tìm phòng');
+  await waitFor('!document.querySelector("dialog") && !__troday.getState().loading && __troday.getState().exploreQuery.includes("useProfile=true")');
+  const savedSearch = fixture.calls.findLast(c => c.route === '/me/room-search-profile' && c.method === 'PUT');
+  assert.equal(savedSearch.body.maxRent, '3500000');
+  assert.equal(savedSearch.body.minArea, '20.5');
+  assert.deepEqual(savedSearch.body.amenities, ['Wi-Fi', 'Ban công']);
+  assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useProfile === 'true' && !c.query.q && c.authorization));
+  await click('Sửa hồ sơ tìm trọ');
+  assert.equal(await evaluate('document.querySelector("dialog textarea[name=description]").value'), 'Phòng yên tĩnh, nhiều ánh sáng');
+  await clickText('Hủy');
+  await navigate('profile'); await navigate('discover');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === "profile"');
+  await setInput('input[name=query]', 'Tin từ API');
+  await selectValue('select[name=maxPrice]', '3500000');
+  await click('Lưu tìm kiếm');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === "saved"');
+  assert.deepEqual(fixture.calls.findLast(c => c.route === '/me/room-saved-search' && c.method === 'PUT').body, { q: 'Tin từ API', maxRent: '3500000' });
+  await setInput('input[name=query]', 'missing');
+  await evaluate('document.querySelector(".discovery-search").requestSubmit()');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === null && __troday.getState().pagination.totalItems === 0');
+  assert.equal(fixture.calls.filter(c => c.route === '/me/room-saved-search' && c.method === 'PUT').length, 1);
+  await navigate('profile'); await navigate('discover');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === "saved"');
+  assert.equal(await evaluate('document.querySelector("input[name=query]").value'), 'Tin từ API');
+  assert.equal(await evaluate('document.querySelector("select[name=maxPrice]").value'), '3500000');
+  assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useSavedSearch === 'true' && c.authorization));
+  const profileReadsStart = fixture.calls.length;await navigate('profile');assert.ok(fixture.calls.slice(profileReadsStart).filter(c => c.method === 'GET' && c.route !== '/events').length <= 6, 'FE-05: profile does not load rental datasets'); await setInput('input[name=fullName]', 'Tên đã cập nhật API'); await evaluate('document.querySelector("main form").requestSubmit()');
+  await waitFor('document.querySelector(".profile-identity h2").textContent === "Tên đã cập nhật API"');
+  await navigate('chats', '501'); await setInput('.chat-composer textarea', 'Tin nhắn qua API'); await evaluate('document.querySelector(".chat-composer").requestSubmit()');
+  await waitFor('__troday.getState().conversations[0].messages.some(m => m.text === "Tin nhắn qua API")');
+  const sent = fixture.calls.find(c => c.method === 'POST' && c.route === '/conversations/501/messages'); assert.equal(sent.body.type, 'TEXT'); assert.ok(sent.body.clientMessageKey);
+  fixture.fail('POST', '/conversations/501/messages'); await setInput('.chat-composer textarea', 'Giữ bản nháp khi lỗi'); await evaluate('document.querySelector(".chat-composer").requestSubmit()'); await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Giữ bản nháp khi lỗi');
+  await navigate('profile');await navigate('chats', '501');assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Giữ bản nháp khi lỗi', 'FE-03: draft survives navigation');
+  await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  const mobileReads = fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length;
+  await navigate('chats');await new Promise(resolve => setTimeout(resolve,100));assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length,mobileReads,'FE-02: closed mobile pane never marks read');
+  await navigate('chats', '501');await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  const otherPost = fixture.posts.find(p => p.id === 203);
+  otherPost.status = 'APPROVED';
+  fixture.conversations.push({ ...fixture.conversations[0], id: 509, postId: 203, roomId: 103 });
+  await navigate('detail', '201'); await click('Đề nghị lịch xem');
+  await waitFor('document.querySelector(".viewing-room-summary")?.textContent.includes("Tin từ API 201")');
+  assert.equal(await evaluate('!!document.querySelector("dialog select[name=contextId]")'), false);
+  await submit();
+  await waitFor('__troday.getState().viewingProposals.length === 1');
+  const proposed = fixture.calls.find(c => c.method === 'POST' && c.route === '/viewing-proposals');
+  assert.equal(proposed.body.durationMinutes, 60);
+  assert.ok(proposed.body.startsAt.endsWith('+07:00'));
+  assert.equal(String(proposed.body.conversationId), '501');
+  assert.equal(String(proposed.body.roomId), '101');
+  assert.equal(String(fixture.calls.findLast(c => c.route === '/conversations/room-inquiries').body.postId), '201');
+  await navigate('chats', '501');
+  assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id]").length'), 1);
+  assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-viewing-id]").length'), 1);
+  await navigate('chats', '509');
+  assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id], .chat-pane [data-viewing-id]").length'), 0);
+  assert.ok(await evaluate('document.querySelector(".chat-context").textContent.includes("Tin từ API 203")'));
+  await click('Đề nghị lịch xem');
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("dialog select[name=contextId] option")).map(o => o.value)'), ['509']);
+  const inquiries = fixture.calls.filter(c => c.route === '/conversations/room-inquiries').length;
+  await submit();
+  await waitFor('__troday.getState().viewingProposals.length === 2');
+  const chatProposal = fixture.calls.findLast(c => c.method === 'POST' && c.route === '/viewing-proposals');
+  assert.equal(String(chatProposal.body.conversationId), '509');
+  assert.equal(String(chatProposal.body.roomId), '103');
+  assert.equal(fixture.calls.filter(c => c.route === '/conversations/room-inquiries').length, inquiries);
+  fixture.proposals.pop();
+  fixture.conversations.pop();
+  otherPost.status = 'PENDING_REVIEW';
+  await navigate('viewings'); await click('Đồng ý thuê'); await waitFor('__troday.getState().viewings[0].decision === "AGREED"');
+  await navigate('roommates');
+  await waitFor('document.querySelector(".roommate-swipe-guide[open]")?.textContent.includes("Vuốt phải để gửi lời mời ở ghép")');
+  await click('Đã hiểu'); await waitFor('!document.querySelector(".roommate-swipe-guide[open]")');
+  await navigate('discover'); await navigate('roommates');
+  assert.ok(await evaluate('!document.querySelector(".roommate-swipe-guide[open]")'));
+  await click('Tạo hồ sơ ở ghép'); await waitFor('Boolean(document.querySelector("dialog form"))');
+  await setInput('dialog input[name=preferredLocation]', 'Hà Nội');
+  await evaluate(`for (const [name, value] of [['selfValue', 'false'], ['preferredValue', 'true']]) {
+    const field = document.querySelector('dialog select[name="1-' + name + '"]');
+    field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
+  }`);
+  const chooseHabit = async (name, label) => evaluate(`(() => {
+    const field = document.querySelector('dialog select[name="' + ${JSON.stringify(name)} + '"]');
+    const option = [...field.options].find(item => item.text === ${JSON.stringify(label)});
+    if (!option) throw Error('Missing lifestyle label');
+    field.value = option.value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  assert.deepEqual(await evaluate(`[...document.querySelector('dialog select[name="2-selfValue"]').options].slice(1).map(option => option.text)`),
+    ['Thường bừa bộn', 'Hơi bừa bộn', 'Gọn gàng vừa phải', 'Khá gọn gàng', 'Rất gọn gàng']);
+  await chooseHabit('2-selfValue', 'Khá gọn gàng');
+  await chooseHabit('2-preferredValue', 'Rất gọn gàng');
+  await chooseHabit('2-importance', 'Khá quan trọng');
+  await chooseHabit('3-preferredValue', 'Rất yên tĩnh');
+  await submit(); await waitFor('Boolean(__troday.getState().roommateProfile && document.querySelector(".roommate-swipe-card")) && !document.querySelector("dialog[open]")');
+  const lifestyle = fixture.calls.find(c => c.method === 'PUT' && c.route === '/me/roommate-profile');
+  assert.equal(lifestyle.body.criteria[0].selfValue, false); assert.equal(lifestyle.body.criteria[0].preferredValue, true);
+  assert.deepEqual(lifestyle.body.criteria[1], { criterionId: '2', selfValue: 4, preferredValue: 5, isMandatory: false, importance: 4 });
+  assert.equal(lifestyle.body.criteria[2].preferredValue, 1);
+  await click('Sửa hồ sơ ở ghép');
+  await waitFor(`document.querySelector('dialog select[name="2-selfValue"] option:checked')?.textContent === 'Khá gọn gàng'`);
+  await click('Hủy', 'dialog');
+  const swipeRoommate = (start, end) => evaluate(`(() => {
+    const card = document.querySelector('.roommate-swipe-card');
+    for (const [type, clientX] of [['pointerdown', ${start}], ['pointermove', ${end}], ['pointerup', ${end}]]) {
+      card.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX, clientY: 32, bubbles: true }));
+    }
+  })()`);
+  const releaseRoommateRefresh = fixture.delayNextPosts();
+  try {
+    await swipeRoommate(192, 80);
+    await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Nguyễn Ngọc Mai")');
+    const skipped = fixture.calls.find(c => c.route === '/roommate-matches/1801/feedback');
+    assert.deepEqual(skipped.body, { suitable: false, feedbackRevision: 'pair-v1' });
+    assert.ok(await evaluate('!document.querySelector(".toast").textContent.includes("phản hồi không phù hợp")'));
+    await swipeRoommate(80, 192);
+    await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Lê Minh Phương") && document.querySelector(".toast").textContent.includes("Đã gửi lời mời ở ghép")');
+  } finally {
+    releaseRoommateRefresh();
+  }
+  await waitFor('__troday.getState().roommateProfiles["1802"]?.liked === true');
+  const feedback = fixture.calls.find(c => c.route === '/roommate-matches/1802/feedback');
+  assert.deepEqual(feedback.body, { suitable: true, feedbackRevision: 'pair-v2', sendInvitation: true });
+  await click('Bạn quan tâm'); await click('Xem lời mời');
+  await waitFor('__troday.getState().id === "outgoing" && document.body.innerText.includes("Lời mời ở ghép từ thao tác vuốt phải")');
+  await click('Lời mời đã nhận (1)'); await click('Chấp nhận'); await waitFor('__troday.getState().roommateInvites[0].status === "ACCEPTED"');
+  await click('Nhắn tin'); await waitFor('__troday.getState().view === "chats" && __troday.getState().id === "502" && !__troday.getState().loading');
+  await navigate('detail', '201'); await click('Chia sẻ cho bạn ghép'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await navigate('chats', '502'); await waitFor('Boolean(document.querySelector(".shared-post-card"))');
+  const readsBefore = fixture.calls.filter(c => c.route === '/conversations/501/messages' && c.method === 'GET').length;
+  fixture.conversations[0].participants.push({ userId: 4, joinedAt: '2026-11-13' }); await navigate('chats', '501');
+  assert.equal(fixture.calls.filter(c => c.route === '/conversations/501/messages' && c.method === 'GET').length, readsBefore, 'Do not fetch messages from a merged private conversation');
+  assert.ok(await evaluate('document.querySelector(".chat-pane-body").textContent.includes("kiểm tra quyền truy cập")')); fixture.conversations[0].participants.pop();
+  await login('landlord'); await navigate('viewings'); await click('Chấp nhận'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().viewingProposals[0].status === "ACCEPTED"');
+  await navigate('properties'); await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Nhà tạo qua API'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử'); await setInput('dialog input[name=provinceCode]', '01'); await submit(); await waitFor('__troday.getState().houses.some(h => h.name === "Nhà tạo qua API")');
+  await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Giữ dữ liệu khi lỗi'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử'); await setInput('dialog input[name=provinceCode]', '01');
+  for (const status of [400, 403, 404, 409, 500]) {
+    const before = fixture.calls.filter(c => c.method === 'POST' && c.route === '/houses').length;
+    fixture.fail('POST', '/houses', status); await evaluate('document.querySelector("dialog form").requestSubmit(); document.querySelector("dialog form").requestSubmit()');
+    await waitFor('Boolean(document.querySelector("dialog .form-error")) && !document.querySelector("dialog fieldset").disabled');
+    assert.equal(fixture.calls.filter(c => c.method === 'POST' && c.route === '/houses').length, before + 1, 'Double submit sends one request');
+    assert.equal(await evaluate('document.querySelector("dialog input[name=name]").value'), 'Giữ dữ liệu khi lỗi');
+    assert.equal(await evaluate('__troday.getState().houses.filter(h => h.name === "Giữ dữ liệu khi lỗi").length'), 0);
+  }
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await navigate('listings');
+  await selectValue('select[name=houseId]', '11');
+  await waitFor('!__troday.getState().loading && __troday.getState().listQuery.houseId === "11"');
+  await selectValue('select[name=roomId]', '101');
+  await setInput('input[name=createdFrom]', '2026-11-10');
+  await waitFor('!__troday.getState().loading && __troday.getState().listQuery.createdFrom === "2026-11-10"');
+  assert.deepEqual(fixture.calls.filter(c => c.route === '/landlord/posts').at(-1).query, { page: '1', pageSize: '20', houseId: '11', roomId: '101', createdFrom: '2026-11-10' });
+  assert.equal(await evaluate('document.querySelectorAll("main tbody tr").length'), 1);
+  await click('Xóa lọc nhà, phòng và ngày');
+  await waitFor('!__troday.getState().loading && !__troday.getState().listQuery.createdFrom');
+  await click('Tạo tin đăng'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=title]', 'Tin tạo qua API'); await setInput('dialog textarea[name=description]', 'Nội dung kiểm thử'); await submit(); await waitFor('__troday.getState().posts.some(p => p.title === "Tin tạo qua API")'); assert.ok(fixture.calls.some(c => c.method === 'POST' && c.route === '/posts' && c.body.content === 'Nội dung kiểm thử'));
+  await navigate('contracts');
+  await click('Xem mẫu hợp đồng');
+  await waitFor('Boolean(document.querySelector("dialog details summary"))');
+  assert.ok(await evaluate('document.querySelector("dialog").textContent.includes("Phiên bản mẫu 2")'));
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await click('Lập từ lịch đã xem'); await waitFor('Boolean(document.querySelector("dialog form"))');
+  await selectValue('dialog select[name=templateId]', '1302');
+  assert.equal(await evaluate('document.querySelector("dialog textarea[name=terms]").value'), 'Điều khoản thuê theo tháng');
+  await setInput('dialog input[name=rent]', '3000000'); await setInput('dialog input[name=deposit]', '3000000'); await submit(); await waitFor('__troday.getState().contracts.length === 2');
+  assert.equal(fixture.calls.find(c => c.route === '/contracts' && c.method === 'POST').body.templateId, '1302');
+  const createdContract = String(fixture.contracts.at(-1).id);
+  await login('tenant'); await navigate('contracts', createdContract); await waitFor('Boolean(document.querySelector("dialog #contract-details"))'); await clickText('Xác nhận hợp đồng'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().contracts.find(c => c.id === '+JSON.stringify(createdContract)+').status === "CONFIRMED"');
+  await login('landlord'); await navigate('contracts', createdContract); await waitFor('Boolean(document.querySelector("dialog #contract-details"))'); await clickText('Xác nhận vào ở'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().contracts.find(c => c.id === '+JSON.stringify(createdContract)+').status === "ACTIVE"');
+  await navigate('invoices'); await click('Tạo hóa đơn');
+  await waitFor('document.querySelector("dialog .invoice-service input[readonly]")?.value === "120"');
+  assert.ok(await evaluate('document.querySelector("dialog button[type=submit]").disabled'));
+  await setInput('dialog .invoice-service input[type=number]', '150');
+  await waitFor('document.querySelector("dialog").textContent.includes("105.000")');
+  await submit(); await waitFor('__troday.getState().invoices.length === 1');
+  const submittedInvoice = fixture.calls.find(c => c.route === '/invoices' && c.method === 'POST').body;
+  assert.equal(submittedInvoice.previewVersion, 'reviewed-invoice');
+  assert.deepEqual(submittedInvoice.items.filter(item => item.type === 'SERVICE').map(item => [item.roomServiceId, item.quantity, item.unitPrice]),
+    [['81', '30', '3500'], ['82', '1', '150000']]);
+  await click('Chi tiết'); await waitFor('Boolean(document.querySelector("dialog[open]"))'); await clickText('Phát hành'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().invoices[0].status === "UNPAID"');
+  await click('Xác nhận thu'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().invoices[0].status === "PAID"');
+  const existingInvoiceId = fixture.invoices[0].id;
+  await click('Nhập chỉ số theo nhà');
+  await waitFor('document.querySelector("dialog output")?.textContent === "120"');
+  assert.ok(await evaluate('!document.querySelector("dialog").textContent.includes("Internet")'));
+  assert.ok(await evaluate('document.querySelector("dialog.invoice-batch-dialog").getBoundingClientRect().width > 620'));
+  await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate('Array.from(document.querySelectorAll("dialog, .invoice-batch-rooms")).every(element => element.scrollWidth <= element.clientWidth + 1)'));
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await setInput('dialog input[name=batch-610-81-current]', '150');
+  await setInput('dialog input[name=batch-611-83-previous]', '21');
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await click('Nhập chỉ số theo nhà');
+  await waitFor('document.querySelector("dialog input[name=batch-610-81-current]")?.value === "150"');
+  assert.equal(await evaluate('document.querySelector("dialog input[name=batch-611-83-previous]").value'), '21');
+  const billingMonth = await evaluate('document.querySelector("dialog input[type=month]").value');
+  const otherMonth = billingMonth === '2026-12' ? '2027-01' : '2026-12';
+  await setInput('dialog input[type=month]', otherMonth);
+  await waitFor('document.querySelector("dialog input[name=batch-610-81-current]")?.value === ""');
+  await setInput('dialog input[type=month]', billingMonth);
+  await waitFor('document.querySelector("dialog input[name=batch-610-81-current]")?.value === "150"');
+  const batchPath = fixture.calls.find(c => c.route.endsWith('/invoice-batch-preview')).route.replace('invoice-batch-preview', 'invoice-batches');
+  fixture.fail('POST', batchPath, 503);
+  await click('Tạo bản nháp hóa đơn (1)', 'dialog');
+  await waitFor('document.querySelector("dialog button[type=submit]")?.textContent === "Thử lại tạo bản nháp"');
+  await click('Thử lại tạo bản nháp', 'dialog');
+  await waitFor('document.querySelector("dialog [aria-live=polite]")?.querySelectorAll("details").length === 1');
+  const batchCalls = fixture.calls.filter(c => c.method === 'POST' && c.route === batchPath);
+  assert.equal(batchCalls.length, 2);
+  assert.ok(batchCalls[0].idempotencyKey);
+  assert.equal(batchCalls[0].idempotencyKey, batchCalls[1].idempotencyKey);
+  assert.deepEqual(batchCalls[0].body, batchCalls[1].body);
+  assert.deepEqual(batchCalls[0].body.rooms.map(({ readings }) => readings), [
+    [{ roomServiceId: '81', currentReading: '150' }],
+  ]);
+  assert.ok(await evaluate(`!document.querySelector('dialog [aria-live=polite]').textContent.includes('HĐ-${existingInvoiceId}')`));
+  assert.ok(await evaluate('document.querySelector("dialog [aria-live=polite]").textContent.includes("Internet")'));
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await click('Nhập chỉ số theo nhà');
+  await waitFor('Array.from(document.querySelectorAll("dialog .invoice-batch-rooms section")).some(room => room.textContent.includes("Phòng P101") && room.querySelector(".pill.green")?.textContent.trim() === "Đã tạo bản nháp")');
+  assert.ok(await evaluate('!document.querySelector("dialog input[name=batch-610-81-current]")'));
+  assert.equal(await evaluate('document.querySelector("dialog input[name=batch-611-83-previous]").value'), '21');
+  await setInput('dialog input[name=batch-611-83-current]', '24');
+  await click('Tạo bản nháp hóa đơn (1)', 'dialog');
+  await waitFor('document.querySelector("dialog [aria-live=polite] summary")?.textContent.includes("P103")');
+  const lastBatch = fixture.calls.filter(c => c.method === 'POST' && c.route === batchPath).at(-1);
+  assert.deepEqual(lastBatch.body.rooms.map(({ readings }) => readings), [
+    [{ roomServiceId: '83', previousReading: '21', currentReading: '24' }],
+  ]);
+  await waitFor('Array.from(document.querySelectorAll("dialog .invoice-batch-rooms .pill.green")).filter(tag => tag.textContent.trim() === "Đã tạo bản nháp").length === 2');
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await login('tenant'); await navigate('contracts'); await click('Mời người ở ghép vào phòng');
+  await waitFor('Boolean(document.querySelector("dialog input[name=applicantContact]"))');
+  await setInput('dialog input[name=applicantContact]', 'invitee@test.example');
+  await submit(); await waitFor('__troday.getState().joinRequests[0]?.status === "PENDING_CONSENT"');
+  assert.equal(fixture.calls.find(c => c.route === '/occupant-join-requests' && c.method === 'POST').body.representativeConsent, true);
+  await login('tenant', 'invitee'); await navigate('contracts'); await click('Đồng ý vào ở');
+  await waitFor('__troday.getState().joinRequests[0]?.status === "PENDING_LANDLORD"');
+  await login('landlord'); await navigate('residents'); await click('Duyệt yêu cầu'); await submit();
+  await waitFor('__troday.getState().joinRequests[0]?.status === "APPROVED"');
+  await click('Xác nhận đã vào ở'); await submit();
+  await waitFor('__troday.getState().joinRequests[0]?.status === "COMPLETED"');
+  await login('tenant'); await navigate('contracts', '601');
+  await waitFor('Boolean(document.querySelector("dialog #contract-details"))');
+  await evaluate('document.querySelector("dialog .contract-version summary").click()');
+  assert.ok(await evaluate('document.querySelector("dialog .contract-version[open]").textContent.includes("Điều khoản API")'));
+  await clickText('Đề nghị điều chỉnh');
+  await waitFor('Boolean(document.querySelector("dialog input[name=newEnd]"))');
+  await setInput('dialog input[name=newEnd]', '2028-09-30');
+  await setInput('dialog textarea[name=reason]', 'Tiếp tục thuê phòng');
+  await submit(); await waitFor('__troday.getState().changeRequests[0]?.status === "PENDING"');
+  assert.equal(fixture.calls.find(c => c.route === '/contracts/601/change-requests' && c.method === 'POST').body.acceptUnchangedProposal, undefined);
+  await login('landlord'); await navigate('contracts'); await click('Xem phương án');
+  await setInput('dialog input[name=newEndDate]', '2028-10-31');
+  await submit();
+  await waitFor('__troday.getState().changeRequests[0]?.status === "APPROVED_WAITING_CONFIRMATION"');
+  assert.equal(fixture.calls.find(c => c.route.endsWith('/decision') && c.route.startsWith('/contract-change-requests/')).body.amendment.newEndDate, '2028-10-31');
+  await click('Xem phương án');
+  assert.ok(await evaluate('!document.querySelector("dialog form")'));
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await login('tenant'); await navigate('contracts'); await click('Xem phương án');
+  assert.ok(await evaluate('document.querySelector("dialog").textContent.includes("31/10/2028")'));
+  await submit();
+  await waitFor('__troday.getState().changeRequests[0]?.status === "READY_TO_APPLY"');
+  await login('landlord'); await navigate('contracts');
+  await click('Xem phương án'); await submit();
+  await waitFor('__troday.getState().changeRequests[0]?.status === "COMPLETED"');
+  await waitFor('__troday.getState().contracts.find(c => c.id === "601")?.end === "2028-10-31"');
+  await login('admin'); await navigate('users'); assert.ok(await evaluate('document.querySelector("main").textContent.includes("Bạn ghép API")')); await click('Khóa tài khoản'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog textarea[name=reason]', 'Lý do kiểm thử'); await submit(); await waitFor('__troday.getState().lockedUsers.length === 1');
+  await navigate('moderation'); await click('Duyệt'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit();
+  await waitFor('!__troday.getState().posts.some(p => p.id === "203")');
+  assert.equal(fixture.posts.find(p => p.id === 203).status, 'APPROVED');
+  const extraPosts = Array.from({ length: 12 }, (_, i) => ({ ...fixture.posts[0], id: 4000 + i, title: `Paging example ${4000 + i}` }));
+  fixture.posts.push(...extraPosts);
+  await click('Đã duyệt');
+  await waitFor('!__troday.getState().loading && __troday.getState().posts.some(p => p.id === "203")');
+  assert.equal(fixture.calls.filter(c => c.route === '/admin/posts').at(-1).query.status, 'APPROVED');
+  await evaluate('(() => { const select = document.querySelector(".list-paging select"); select.value = "10"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.pageSize === 10');
+  assert.equal(await evaluate('document.querySelectorAll("main table tbody tr").length'), 10);
+  const firstPostIds = await evaluate('__troday.getState().posts.map(post => post.id)');
+  await click('Sau');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2');
+  const secondPostIds = await evaluate('__troday.getState().posts.map(post => post.id)');
+  assert.ok(secondPostIds.every(id => !firstPostIds.includes(id)), 'The second page contains different rows');
+  await click('Trước');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1');
+  await click('Sau');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2');
+  await setInput('.server-list-controls input', 'Paging example 4000');
+  await evaluate('document.querySelector(".server-list-controls form").requestSubmit()');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && __troday.getState().pagination.totalItems === 1');
+  assert.deepEqual(await evaluate('__troday.getState().posts.map(post => post.id)'), ['4000']);
+  fixture.posts.splice(-extraPosts.length);
+  await navigate('reports'); await click('Xử lý'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog textarea[name=resolution]', 'Đang kiểm tra'); await submit(); await waitFor('__troday.getState().reports[0].status === "INVESTIGATING"');
+  await login('tenant');await navigate('discover');const releaseSearch = fixture.delayNextPosts();await setInput('input[name=query]', 'missing');await evaluate('document.querySelector(".discovery-search").requestSubmit()');await new Promise(resolve => setTimeout(resolve,80));
+  await login('admin');await navigate('moderation');const moderationBefore = await evaluate('JSON.stringify(__troday.getState().posts.map(p => p.id))');releaseSearch();await new Promise(resolve => setTimeout(resolve,150));assert.equal(await evaluate('JSON.stringify(__troday.getState().posts.map(p => p.id))'),moderationBefore,'FE-06: stale public search cannot replace moderation data');
+  await navigate('forgot-password');await setInput('input[name=identifier]', 'tenant@test.example');await evaluate('document.querySelector(".auth-form").requestSubmit()');await waitFor('Boolean(document.querySelector("input[name=code]"))');await setInput('input[name=code]', '654321');await evaluate('document.querySelector(".auth-form").requestSubmit()');await waitFor('Boolean(document.querySelector("input[name=confirmPassword]"))');await setInput('input[name=password]', 'New-password-123');await setInput('input[name=confirmPassword]', 'New-password-123');await evaluate('document.querySelector(".auth-form").requestSubmit()');await waitFor('__troday.getState().view === "login"');assert.ok(fixture.calls.some(c => c.route === '/auth/password-resets/complete' && c.body.newPassword === 'New-password-123'),'FE-04: complete reset after grant');
+  let screens = 0;
+  for (const width of [1440, 900, 390, 320]) {
+    await page('Emulation.setDeviceMetricsOverride', { width, height: width < 650 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 650 });
+    for (const role of ['tenant', 'landlord', 'admin']) {
+      await login(role); const nav = await evaluate(`__troday.navigation[${JSON.stringify(role)}]`);
+      for (const [view] of nav) {
+        await navigate(view); assert.ok(await evaluate('Boolean(document.querySelector("main h1"))'), `${role}/${view}`);
+        const bounds = await evaluate('({ scroll: document.documentElement.scrollWidth, width: innerWidth })'); assert.ok(bounds.scroll <= bounds.width + 1, `${width}px ${role}/${view} overflow: ${JSON.stringify(bounds)}`); screens++;
+      }
+      if (width === 1440 || width === 390) { await navigate(role === 'tenant' ? 'discover' : 'dashboard'); await shot(`${role}-api-${width}`); }
+    }
+  }
+  await login('tenant'); await navigate('profile'); fixture.expire(); await evaluate('document.querySelector("main .profile-signout").click()'); await waitFor('!__troday.getState().authenticated && Boolean(document.querySelector(".auth-form"))'); assert.equal(await evaluate('__troday.getState().contracts.length'), 0, 'Expiry clears private data');
+  assert.deepEqual([...new Set(errors.filter(e => !e.startsWith('Failed to load resource:')))], [], 'Browser exceptions');
+  assert.deepEqual(fixture.unknown, [], 'Every request must have a defined backend fixture');
+  assert.deepEqual([...new Set(externalRequests)], [], 'All API calls use the local proxy');
+  const controllers = fs.readdirSync(path.join(root, '../BE/src/main/java/com/troday/api/controller')).filter(f => f.endsWith('.java')).flatMap(f => [...fs.readFileSync(path.join(root, '../BE/src/main/java/com/troday/api/controller', f), 'utf8').matchAll(/@(Get|Post|Patch|Put|Delete)Mapping\(\s*(?:value\s*=\s*)?"([^"]+)"/g)].map(m => ({ method: m[1].toUpperCase(), pattern: new RegExp('^' + m[2].replace(/\{[^}]+\}/g, '[^/]+') + '$') })));
+  for (const c of fixture.calls) assert.ok(controllers.some(e => e.method === c.method && e.pattern.test(c.route)), `No BE controller: ${c.method} ${c.route}`);
+  console.log(`Passed ${screens} screen/viewport combinations; login, errors, real-ID persistence, search, favorites, profile, chat/read state, proposals/approval, rental decision, houses, posts, contracts/confirmation/move-in, invoices/issue/payment, roommate-profile, admin moderation/users/reports and expiry.`);
+  console.log(`Verified ${new Set(fixture.calls.map(c => `${c.method} ${c.route.replace(/\/\d+(?=\/|$)/g, '/:id')}`)).size} endpoint patterns against ${controllers.length} BE controller mappings.`);
+}
+
+async function exerciseLive({ page, evaluate, waitFor, setInput, shot, errors }) {
+  const navigate = async (view, id = null) => {
+    await evaluate(`__troday.navigate(${JSON.stringify(view)}, ${JSON.stringify(id)})`);
+    await new Promise(r => setTimeout(r, 80));
+    await waitFor(`__troday.getState().view === ${JSON.stringify(view)} && !__troday.getState().loading && Boolean(document.querySelector('main h1'))`);
+  };
+  let checked = 0;
+  for (const role of ['tenant', 'landlord', 'admin']) {
+    await evaluate('__troday.navigate("login")'); await waitFor('Boolean(document.querySelector(".auth-form"))');
+    await setInput('input[name=identifier]', `${role === 'admin' ? 'admin' : role + '01'}@troday.example`); await setInput('input[name=password]', '123456');
+    await evaluate('document.querySelector(".auth-form").requestSubmit()');
+    await waitFor(`__troday.getState().authenticated && __troday.getState().role === ${JSON.stringify(role)} && !__troday.getState().loading && Boolean(document.querySelector('main h1'))`);
+    const nav = await evaluate(`__troday.navigation[${JSON.stringify(role)}]`);
+    for (const width of [1440, 390]) {
+      await page('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 1000, deviceScaleFactor: 1, mobile: width === 390 });
+      for (const [view] of nav) {
+        await navigate(view); const bounds = await evaluate('({ scroll: document.documentElement.scrollWidth, width: innerWidth })'); assert.ok(bounds.scroll <= bounds.width + 1, `Live ${role}/${view}/${width}: ${JSON.stringify(bounds)}`); checked++;
+        if (view === 'invoices' && role === 'tenant') assert.equal(await evaluate('document.querySelectorAll("main table tbody tr").length'), await evaluate('__troday.getState().invoices.length'), 'Invoices remain visible when BE omits the linked contract');
+        if (view === 'roommates' && role === 'tenant' && await evaluate('__troday.getState().roommateProfile?.housingStatus === "IN_SYSTEM"')) {
+          await evaluate('[...document.querySelectorAll("main button")].find(b => b.textContent.trim() === "Sửa hồ sơ của bạn").click()');
+          await waitFor('Boolean(document.querySelector("dialog select[name=housingStatus]"))');
+          assert.equal(await evaluate('document.querySelector("dialog select[name=housingStatus]").value'), 'IN_SYSTEM', 'Keep server housing status when BE omits the related contract');
+          await evaluate('document.querySelector("dialog .dialog-header button").click()');
+        }
+      }
+      await navigate(role === 'tenant' ? 'discover' : 'dashboard'); await shot(`${role}-live-${width}`);
+    }
+    await navigate('profile'); await evaluate('document.querySelector(".profile-signout").click()'); await waitFor('!__troday.getState().authenticated && Boolean(document.querySelector(".auth-form"))');
+  }
+  assert.deepEqual([...new Set(errors.filter(e => !e.startsWith('Failed to load resource:')))], [], 'Live browser exceptions');
+  console.log(`Passed ${checked} live BE screen/viewport combinations using the seed accounts, with login and logout through real APIs.`);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

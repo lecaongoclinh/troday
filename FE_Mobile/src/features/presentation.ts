@@ -1,0 +1,80 @@
+import type { RecordValue } from "../api/types.ts";
+import { isRecord } from "../api/types.ts";
+
+export function text(...values: unknown[]): string | undefined {
+  return values.find(
+    (value): value is string => typeof value === "string" && !!value.trim(),
+  );
+}
+export function record(value: unknown): RecordValue {
+  return isRecord(value) ? value : {};
+}
+export function roomName(item: RecordValue): string | undefined {
+  const room = record(item.room);
+  const code = text(room.code, room.roomNumber, item.roomCode, item.roomNumber);
+  return code ? (/^phòng\b/i.test(code) ? code : `Phòng ${code}`) : undefined;
+}
+export function personName(item: RecordValue): string | undefined {
+  const profile = record(item.personalProfile);
+  return text(item.fullName, item.name, profile.fullName);
+}
+export function conversationName(item: RecordValue, userId?: string): string {
+  const participants = Array.isArray(item.participants)
+    ? item.participants.filter(isRecord)
+    : [];
+  const peer = participants.find(
+    (person) => String(person.userId ?? person.id) !== userId,
+  );
+  return (
+    text(
+      item.peerName,
+      item.participantName,
+      personName(record(peer)),
+      item.title,
+      roomName(item),
+      record(item.post).title,
+    ) ?? (item.type === "ROOMMATE" ? "Kết nối ở ghép" : "Trao đổi về phòng")
+  );
+}
+export function messagePreview(message: RecordValue): string {
+  return (
+    text(message.content) ??
+    (message.type === "POST_SHARE"
+      ? "Đã chia sẻ một tin phòng"
+      : message.type === "IMAGE"
+        ? "Đã gửi một ảnh"
+        : "Tin nhắn hệ thống")
+  );
+}
+export function dateLabel(value: unknown): string {
+  if (typeof value !== "string") return "Chưa có ngày";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "Chưa có ngày"
+    : new Intl.DateTimeFormat("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone: "Asia/Ho_Chi_Minh",
+      }).format(date);
+}
+export function timeLabel(value: unknown): string {
+  const date = typeof value === "string" ? new Date(value) : new Date(NaN);
+  return Number.isNaN(date.valueOf())
+    ? "Chưa hẹn giờ"
+    : new Intl.DateTimeFormat("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone: "Asia/Ho_Chi_Minh",
+      }).format(date);
+}
+export function dateTile(value: unknown): { day: string; month: string } {
+  const label = dateLabel(value);
+  const [day, month] = label.split("/");
+  return month
+    ? { day, month: `Tháng ${Number(month)}` }
+    : { day: "—", month: "Chưa hẹn" };
+}

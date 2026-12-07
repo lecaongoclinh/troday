@@ -1,13 +1,13 @@
 import { StyleSheet } from "react-native";
 export const colors = {
-  ink: "#203C35",
-  muted: "#7C8C84",
+  ink: "#20352D",
+  muted: "#67786F",
   teal: "#165B4B",
   dark: "#124638",
   lime: "#DCECAB",
-  soft: "#ECF2EB",
-  page: "#F8F9F5",
-  line: "#E5EAE1",
+  soft: "#EDF5F0",
+  page: "#F5F7F6",
+  line: "#E4EBE7",
   white: "#FFFFFF",
   coral: "#BE7759",
   peach: "#F5ECE2",
@@ -21,7 +21,7 @@ export const fonts = {
   bold: "BeVietnamPro_700Bold",
 };
 export const ui = StyleSheet.create({
-  body: { padding: 22, gap: 22, paddingBottom: 40 },
+  body: { padding: 18, gap: 16, paddingBottom: 28 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   between: {
     flexDirection: "row",
@@ -44,9 +44,9 @@ export const ui = StyleSheet.create({
   title: {
     fontFamily: fonts.bold,
     color: colors.ink,
-    fontSize: 27,
-    lineHeight: 37,
-    letterSpacing: -0.8,
+    fontSize: 24,
+    lineHeight: 32,
+    letterSpacing: -0.6,
   },
   section: {
     fontFamily: fonts.semibold,
@@ -65,16 +65,16 @@ export const ui = StyleSheet.create({
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 21,
-    padding: 19,
+    borderRadius: 16,
+    padding: 16,
     gap: 12,
   },
   input: {
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: "#DAE3D6",
-    borderRadius: 13,
-    minHeight: 50,
+    borderRadius: 12,
+    minHeight: 46,
     paddingVertical: 12,
     paddingHorizontal: 14,
     fontFamily: fonts.regular,
@@ -90,7 +90,7 @@ export const ui = StyleSheet.create({
   tag: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 9,
+    borderRadius: 7,
     backgroundColor: colors.soft,
     alignSelf: "flex-start",
   },

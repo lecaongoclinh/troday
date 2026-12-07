@@ -6,6 +6,9 @@
 .small-title { font-size: 12px; font-weight: 600; margin: 8px 0 18px; }
 .form-error { background: #fae9e9; border-radius: 9px; padding: 12px; color: #b44e51 !important; }
 .detail-description, .contract-terms { white-space: pre-wrap; font-size: 12px; color: #788a7d; line-height: 2; }
+.listing-filters { margin-bottom: 20px; }
+.contract-version { overflow-wrap: anywhere; padding: 10px 0; }
+.contract-version summary { cursor: pointer; font-weight: 600; }
 .owner-copy { flex: 1; }
 .house-selector { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 25px; }
 .house-tile { display: flex; align-items: center; gap: 15px; padding: 18px; background: white; border: 1px solid var(--line); border-radius: 15px; text-align: left; min-width: 0; max-width: 100%; color: var(--ink); }
@@ -52,14 +55,15 @@
 .chat-contacts, .chat-pane, .chat-context { min-height: 0; overflow: hidden; }
 .chat-contacts { display: flex; flex-direction: column; }
 .chat-contact-head { display: block; }
-.chat-contact-head > strong { font-size: 12px; display: block; margin-bottom: 14px; }
+.chat-contact-head > strong { font-size: 14px; display: block; margin-bottom: 12px; }
 .chat-search { display: flex; gap: 7px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .chat-search svg { width: 15px; height: 15px; color: var(--muted); }
-.chat-search input { border: 0; min-width: 0; width: 100%; outline: none; font-size: 10px; }
+.chat-search input { border: 0; min-width: 0; width: 100%; background: transparent; font-size: 12px; }
 .contact-list { overflow-y: auto; }
 .contact { display: flex; width: 100%; text-align: left; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); background: none; gap: 10px; align-items: center; }
 .contact-copy { min-width: 0; flex: 1; }
 .contact-name { display: block; font-size: 10px; }
+.contact-copy > small { color: var(--muted); font-size: 10px; }
 .contact-preview { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; font-size: 9px; }
 .contact-time { font-size: 7px; color: var(--muted); align-self: flex-start; margin-top: 3px; }
 .chat-pane { display: flex; flex-direction: column; }
@@ -68,13 +72,12 @@
 .chat-person-name > strong { display: block; font-size: 11px; }
 .chat-person-name > small { display: block; font-size: 8px; color: var(--muted); margin-top: 3px; }
 .chat-pane-body { flex: 1; overflow-y: auto; padding: 20px; }
-.chat-day-divider { font-size: 8px; color: #9aa794; text-align: center; margin: 0 0 25px; }
+.chat-day-divider { font-size: 11px; color: var(--muted); text-align: center; margin: 16px 0; }
 .message-row { display: flex; gap: 8px; align-items: flex-end; margin: 0 0 16px; }
 .message-row .avatar { width: 27px; height: 29px; font-size: 8px; border-radius: 10px; }
 .message-row.mine { justify-content: flex-end; }
 .message-bubble { max-width: 82%; font-size: 11px; }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.message-room { display: block; font-size: 8px; margin-bottom: 5px; color: var(--teal); }
 .message-meta { display: block; color: #a1ad9d; font-size: 7px; margin-top: 6px; text-align: right; }
 .chat-composer { flex-shrink: 0; background: white; padding: 14px; border-top: 1px solid var(--line); }
 .chat-compose-row { display: flex; gap: 9px; }
@@ -87,10 +90,24 @@
 .chat-context-card img { border-radius: 7px; height: 100px; width: 100%; object-fit: cover; }
 .chat-context-card strong { display: block; font-size: 9px; margin: 9px 3px 5px; }
 .chat-context-card small { display: block; font-size: 8px; color: var(--muted); margin: 0 3px 4px; }
-.chat-viewing-card { display: flex; align-items: center; gap: 13px; max-width: 340px; margin: 20px auto; padding: 16px; border: 1px solid var(--line); background: #fff; }
-.chat-viewing-card strong { font-size: 10px; font-weight: 500; }
-.chat-viewing-card p { font-size: 9px; color: var(--muted); margin: 4px 0 8px; }
-.chat-viewing-card .quick-icon { width: 35px; height: 35px; border-radius: 10px; }
+.chat-room-picker, .viewing-room-summary, .chat-peer-context { display: flex; align-items: center; gap: 8px; }
+.chat-room-picker { background: #f1f6ef; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin-bottom: 10px; color: var(--teal); font-size: 11px; }
+.chat-room-picker span { white-space: nowrap; }
+.chat-room-picker strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-room-picker svg, .viewing-room-summary svg, .chat-viewing-heading svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.viewing-room-summary { border: 1px solid var(--line); background: #f5f8f2; border-radius: 11px; padding: 12px; margin-bottom: 16px; }
+.viewing-room-summary small { display: block; color: var(--muted); margin-top: 4px; }
+.chat-pane-body .chat-room-event { max-width: 420px; margin: 0 auto 16px; }
+.chat-connection-note { font-size: 12px; color: var(--muted); text-align: center; }
+.chat-viewings { max-width: 450px; margin: 20px auto 0; }
+.chat-viewings h3 { font-size: 12px; margin: 0 0 8px; }
+.chat-viewing-card { margin-bottom: 9px; padding: 13px; border: 1px solid var(--line); background: #fff; }
+.chat-viewing-heading, .chat-viewing-heading strong, .chat-viewing-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chat-viewing-heading { justify-content: space-between; }
+.chat-viewing-heading strong { font-size: 12px; }
+.chat-viewing-card p { font-size: 11px; color: var(--muted); margin: 5px 0; overflow-wrap: anywhere; }
+.chat-viewing-card .chat-viewing-time { color: var(--ink); font-weight: 600; }
+.chat-viewing-actions { margin-top: 7px; }
 .shared-post-card { border: 1px solid var(--line); background: #f5f8f2; color: var(--ink); padding: 8px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
 .shared-post-card img { width: 70px; height: 70px; border-radius: 9px; object-fit: cover; }
 .shared-post-card strong { font-size: 10px; }
@@ -114,6 +131,25 @@
 .roommate-tags { display: flex; gap: 5px; flex-wrap: wrap; min-height: 50px; align-content: flex-start; }
 .roommate-tags span { font-size: 8px; padding: 5px 7px; background: #f3f6ef; color: #869779; border-radius: 6px; }
 .roommate-card > .button { width: 100%; margin-top: 10px; font-size: 10px; }
+.roommate-deck { display: grid; gap: 16px; width: min(100%, 460px); margin: 24px auto; }
+.roommate-swipe-card { touch-action: pan-y; user-select: none; cursor: grab; background: linear-gradient(155deg, #eef7ee, white 56%); }
+.roommate-swipe-card:active { cursor: grabbing; }
+.roommate-swipe-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.roommate-swipe-guide { width: min(390px, calc(100vw - 32px)); border: 0; border-radius: 20px; padding: 24px; color: var(--ink); background: #fff; box-shadow: 0 20px 56px #142f3255; }
+.roommate-swipe-guide::backdrop { background: #16372e66; backdrop-filter: blur(3px); }
+.roommate-swipe-guide h2 { margin: 0 0 16px; font-size: 21px; }
+.roommate-swipe-guide p { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+.roommate-swipe-guide p svg { width: 18px; color: var(--teal); flex: none; }
+.roommate-swipe-guide small { color: var(--muted); }
+.roommate-swipe-guide > .button { display: flex; width: 100%; margin-top: 18px; }
+.roommate-initials { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 18px; background: #dbeedb; color: var(--teal); font-size: 19px; font-weight: 700; }
+.roommate-deck .roommate-card h2 { font-size: 24px; }
+.roommate-deck .roommate-card > p, .roommate-deck .roommate-tags span, .roommate-editor label { font-size: 12px; }
+.roommate-deck .roommate-budget small { font-size: 11px; }
+.roommate-habit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 10px 0 16px; }
+.roommate-habit { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.roommate-habit legend { font-size: 13px; font-weight: 600; }
+.roommate-habit .form-grid { grid-template-columns: minmax(0, 1fr); }
 .invite-card { display: flex; align-items: center; gap: 17px; padding: 24px; }
 .invite-card > div:nth-child(2) { flex: 1; }
 .invite-card h3 { font-size: 12px; margin: 0; font-weight: 600; }
@@ -132,3 +168,11 @@
 @media (max-width: 1000px) { .contract-layout { grid-template-columns: 1fr; } .contract-layout > aside { display: grid; grid-template-columns: 1fr 1fr; align-items: start; } .house-toolbar { align-items: flex-start; flex-direction: column; gap: 13px; } .house-tile { flex-wrap: wrap; } .invoice-kpis .kpi-value { font-size: 21px; } }
 @media (max-width: 900px) { .nav-item-wrapper .nav-count, .nav-item-wrapper .nav-indicator { display: none; } .sidebar-nav { margin-top: 10px; } .house-tile { width: 100%; } .roommate-intro { padding: 22px; } .roommate-intro p { max-width: 300px; line-height: 1.8; } }
 @media (max-width: 650px) { .padded { padding: 18px; } .rental-summary { padding: 20px; gap: 13px; flex-wrap: wrap; } .rental-summary .quick-icon { width: 43px; height: 43px; border-radius: 13px; } .rental-summary .eyebrow { font-size: 7px; } .rental-summary h2 { font-size: 15px; } .rental-summary p { font-size: 8px; } .rental-summary > .pill { margin-left: 56px; } .contract-layout { gap: 18px; } .contract-layout > aside { grid-template-columns: 1fr; } .invoice-kpis { grid-template-columns: 1fr 1fr; } .invoice-kpis .kpi:first-child { grid-column: 1 / -1; } .invoice-kpis .kpi-value { font-size: 25px; } .house-tile { padding: 16px; gap: 12px; } .house-tile .quick-icon { width: 38px; height: 40px; border-radius: 12px; } .house-tile strong { font-size: 11px; } .house-tile small { font-size: 8px; } .house-tile > .pill { margin-left: 50px; } .house-toolbar h2 { font-size: 19px; } .service-grid { grid-template-columns: 1fr; } .service-grid .section-bar { margin-top: 0; } .invoice-editor-row { grid-template-columns: 1fr 1fr auto; border-bottom: 1px solid var(--line); padding-bottom: 16px; } .invoice-editor-row > .field:first-child { grid-column: 1 / -1; } .invoice-editor-row .field input { padding: 10px; } .chat-shell { display: block; flex: 1; height: auto; } .chat-pane, .chat-contacts { height: 100%; } .chat-shell.thread-open .chat-contacts { display: none; } .chat-shell:not(.thread-open) .chat-pane { display: none; } .mobile-back { display: inline-grid; padding: 6px; border: 0; min-height: 30px; width: 26px; } .chat-pane-head { padding: 11px; gap: 8px; } .chat-person-name strong { font-size: 10px; } .chat-pane-head > .button.small { font-size: 8px; padding: 7px; gap: 4px; } .chat-pane-head .avatar { width: 31px; height: 33px; border-radius: 11px; font-size: 9px; } .chat-pane-head > .button svg { width: 15px; height: 15px; } .chat-pane-body { padding: 15px; } .chat-compose-row textarea { font-size: 16px; padding: 9px; } .chat-composer { padding: 10px; } .composer-help { display: none; } .message-bubble { max-width: 85%; font-size: 11px; } .chat-view .page-heading { flex-wrap: nowrap; } .roommate-intro { padding: 22px; gap: 13px; } .roommate-intro > span { font-size: 32px; } .roommate-intro h2 { font-size: 20px; } .roommate-intro p { font-size: 9px; } .roommate-avatars { display: none; } .roommate-grid { grid-template-columns: 1fr; gap: 18px; } .roommate-card { padding: 23px; } .invite-card { flex-wrap: wrap; padding: 20px; gap: 13px; } .invite-card > .table-actions { margin-left: 49px; } .profile-identity { padding: 20px; gap: 14px; } .profile-identity h2 { font-size: 17px; } .profile-identity .avatar { width: 48px; height: 50px; border-radius: 16px; font-size: 16px; } }
+.form-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form-fieldset:disabled { opacity: .7; }
+.auth-form .form-fieldset { display: grid; gap: 18px; }
+.server-list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 12px; border: 1px solid var(--border, #dce7e1); border-radius: 12px; }
+.server-list-controls form, .list-paging { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.server-list-controls input { min-width: 160px; max-width: 100%; padding: 10px; border: 1px solid #cbdad1; border-radius: 8px; }
+.list-paging label { display: flex; gap: 6px; align-items: center; }
+@media (max-width: 600px) { .server-list-controls, .list-paging { align-items: flex-start; } .list-paging span { width: 100%; } }

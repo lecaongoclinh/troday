@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import { isOnListPage } from '../data/api';
 import { dateLabel, money, visibleContracts } from '../data/selectors';
+import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { Badge, Button, Icon, PageHeader, Section, Table, Tabs } from '../components/ui';
 
 export default function Contracts() {
-  const { data, route, role, me, room, house, person, openDialog } = useApp();
-  const [filter, setFilter] = useState('all');
+  const { data, route, role, me, room, house, person, openDialog, setListQuery } = useApp();
+  const filter = route.listQuery.status || 'all';
   const contracts = visibleContracts(data, me, role);
-  const rows = contracts.filter(contract => filter === 'all' || contract.status === filter);
-  const current = contracts.find(contract => contract.status === 'ACTIVE');
+  const rows = contracts.filter(contract => isOnListPage(data, contract.id));
+  const current = contracts.find(contract => contract.status === 'ACTIVE' && contract.tenantId === me)
+    || contracts.find(contract => contract.status === 'ACTIVE' && contract.members.some(m => m.tenantId === me && m.status === 'ACTIVE'));
   const currentRoom = room(current?.roomId);
-  const currentHouse = house(currentRoom?.houseId);
+  const currentHouse = house(current?.houseId || currentRoom?.houseId);
   const changes = data.changeRequests.filter(change => contracts.some(contract => contract.id === change.contractId));
   const linkedContractId = contracts.find(contract => contract.id === route.id)?.id;
 
@@ -21,7 +24,7 @@ export default function Contracts() {
   return (
     <>
       <PageHeader title="Hợp đồng thuê trọ" description="Mọi thỏa thuận đều rõ ràng, mọi hành trình đều an tâm.">
-        {role === 'landlord' && <Button icon="plus" variant="primary" onClick={() => openDialog('contract')}>Nhập hợp đồng</Button>}
+        {role === 'landlord' && <><Button icon="plus" variant="primary" onClick={() => openDialog('contract')}>Lập từ lịch đã xem</Button><Button onClick={() => openDialog('contract-templates')}>Xem mẫu hợp đồng</Button><Button onClick={() => openDialog('paper-import')}>Nhập hợp đồng giấy</Button></>}
       </PageHeader>
 
       {role === 'tenant' && current && (
@@ -29,17 +32,18 @@ export default function Contracts() {
           <span className="quick-icon"><Icon name="home" /></span>
           <div>
             <span className="eyebrow">NGÔI NHÀ HIỆN TẠI CỦA BẠN</span>
-            <h2>{currentRoom?.code} · {currentHouse?.name}</h2>
-            <p>{currentHouse?.address}</p>
+            <h2>{[currentRoom?.code || `Phòng #${current.roomId}`, currentHouse?.name].filter(Boolean).join(' · ')}</h2>
+            {currentHouse?.address && <p>{currentHouse.address}</p>}
           </div>
           <Badge status="ACTIVE" />
+          {current.tenantId === me && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}
         </div>
       )}
 
       <div className="filter-bar">
         <Tabs
           value={filter}
-          onChange={setFilter}
+          onChange={value => setListQuery({ status: value === 'all' ? '' : value })}
           items={[
             ['all', 'Tất cả'],
             ['ACTIVE', 'Đang hiệu lực'],
@@ -70,23 +74,23 @@ export default function Contracts() {
         ]}
       />
 
+      <OccupantJoinRequests />
       {changes.length > 0 && (
         <Section title="Yêu cầu thay đổi hợp đồng">
           <Table
             rows={changes}
             columns={[
-              { label: 'Yêu cầu', render: change => ({ RENEWAL: 'Gia hạn hợp đồng', TRANSFER: 'Chuyển phòng', TERMINATION: 'Kết thúc hợp đồng' })[change.type] },
-              { label: 'Nội dung', key: 'note' },
+              { label: 'Yêu cầu', render: change => <>{({ RENEWAL: 'Gia hạn hợp đồng', TRANSFER: 'Chuyển phòng', TERMINATION: 'Kết thúc hợp đồng' })[change.type]}<small className="cell-sub">{contracts.find(c => c.id === change.contractId)?.number}</small></> },
+              { label: 'Nội dung', render: change => <>{change.note}{change.newEndDate && <small className="cell-sub">Kết thúc mới: {dateLabel(change.newEndDate)}</small>}</> },
               { label: 'Ngày hiệu lực', render: change => dateLabel(change.effective) },
-              { label: 'Trạng thái', render: change => <Badge status={change.status} /> },
+              { label: 'Trạng thái', render: change => <Badge status={change.status}>{({ PENDING: 'Chờ chủ trọ duyệt', APPROVED_WAITING_CONFIRMATION: 'Chờ người thuê xác nhận', READY_TO_APPLY: 'Đủ xác nhận · Chờ áp dụng', COMPLETED: 'Đã áp dụng', EXPIRED: 'Hết hạn' })[change.status]}</Badge> },
               {
                 actions: true,
-                render: change => change.status === 'PENDING' && role === 'landlord' ? (
-                  <div className="table-actions">
-                    <Button variant="small primary" onClick={() => openDialog('apply-change', { id: change.id })}>Xem & xử lý</Button>
-                    <Button variant="small" onClick={() => openDialog('decision', { collection: 'changeRequests', id: change.id, status: 'REJECTED', title: 'Từ chối yêu cầu', reason: true })}>Từ chối</Button>
-                  </div>
-                ) : null,
+                render: change => <div className="table-actions">
+                  <Button variant="small" onClick={() => openDialog('review-change', { id: change.id })}>Xem phương án</Button>
+                  {role === 'landlord' && change.status === 'PENDING' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'changeRequests', id: change.id, status: 'REJECTED', title: 'Từ chối yêu cầu', reason: true })}>Từ chối</Button>}
+                  {role === 'tenant' && change.requestedById === me && ['PENDING', 'APPROVED_WAITING_CONFIRMATION', 'READY_TO_APPLY'].includes(change.status) && <Button variant="small" onClick={() => openDialog('cancel-change', { id: change.id })}>Rút đề nghị</Button>}
+                </div>,
               },
             ]}
           />

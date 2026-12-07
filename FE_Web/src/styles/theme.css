@@ -94,6 +94,12 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .hero-flower { color: var(--coral); font-size: 52px; position: absolute; top: -17px; right: 14px; line-height: 1; }
 .hero-dots { position: absolute; right: -8px; bottom: 0; font-size: 25px; color: #93a886; letter-spacing: 3px; }
 .search-section { margin: 24px 0 25px; }
+.save-search-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.save-search-actions > span { color: var(--muted); font-size: .82rem; }
+.room-search-profile { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.room-search-profile h2 { font-size: 1rem; margin-bottom: 4px; }
+.room-search-profile p { margin: 0; }
+.room-search-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .discovery-search { background: #fff; border: 1px solid var(--line); border-radius: 15px; padding: 10px; box-shadow: 0 3px 12px #21382c03; }
 .search-main-row { display: flex; align-items: center; gap: 10px; }
 .search-query { display: flex; flex: 1.55; gap: 10px; align-items: center; min-width: 0; padding-left: 10px; color: var(--teal); }
@@ -232,6 +238,16 @@ tr:hover td { background: #fafcf9; }
 .total-line { padding: 18px 22px; background: #eff5ec; }
 .total-line strong { color: var(--teal); font-size: 20px; }
 .app-dialog { border-color: var(--line); border-radius: 22px; width: min(620px, calc(100vw - 32px)); box-shadow: 0 24px 100px #142f3230; }
+.app-dialog.invoice-batch-dialog { width: min(1120px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.invoice-batch-list-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.invoice-batch-rooms { display: grid; align-items: start; gap: 16px; }
+.invoice-batch-rooms > section { min-width: 0; }
+.invoice-batch-rooms .list-row { flex-wrap: wrap; }
+.invoice-batch-rooms .pill svg { width: 15px; height: 15px; }
+@media (min-width: 820px) {
+  .invoice-batch-dialog .invoice-batch-controls { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+  .invoice-batch-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .app-dialog::backdrop { background: #102b2775; backdrop-filter: blur(5px); }
 .dialog-header { padding: 21px 24px 18px; background: #fcfdfb; }
 .dialog-header h2 { font-size: 17px; font-weight: 600; letter-spacing: -.3px; }
