@@ -37,6 +37,8 @@ mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE BE/insert_dat
 
 `BE/insert_data.sql` là tệp dữ liệu duy nhất. Tệp nạp một lần trong một giao dịch, với khóa ngoại và trigger được bật. Các tài khoản dưới đây có mật khẩu kiểm thử `123456` và dùng miền `.example`.
 
+Khối `BEGIN TENANT01 WORKFLOW DATA` tự lưu giá trị `SQL_SAFE_UPDATES`, tạm tắt khi cập nhật dữ liệu kịch bản rồi khôi phục ở cuối khối. Không cần tắt Safe Updates trong Preferences của Workbench. Nếu bản SQL cũ dừng ở lỗi 1175 trước `COMMIT`, chạy `ROLLBACK;` và `DROP TEMPORARY TABLE IF EXISTS seed_tenant01_contexts;` trong chính tab/kết nối đang lỗi, sau đó mở lại tệp đã sửa và chạy toàn bộ. Không chạy lại toàn bộ seed nếu lần trước đã `COMMIT`; khi đó chỉ bổ sung khối tenant01 trong một giao dịch riêng.
+
 | Tài khoản | Họ tên | Luồng có dữ liệu |
 | --- | --- | --- |
 | `admin@troday.example` | Nguyễn Thị Diệu Hương | Duyệt tin, xét hồ sơ và xử lý báo cáo |

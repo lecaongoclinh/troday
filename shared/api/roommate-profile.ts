@@ -35,7 +35,7 @@ export const housingChoices: Choice[] = [
     ["NO_ACCOMMODATION", "Đang tìm chỗ ở"], ["EXTERNAL", "Có chỗ ở ngoài Trọday"],
 ];
 export const genderChoices: Choice[] = [
-    ["ANY", "Không giới hạn"], ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Phi nhị nguyên"],
+    ["ANY", "Không giới hạn"], ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Giới tính thứ ba"],
 ];
 
 function scoreChoices(labels: string[]): Choice[] {

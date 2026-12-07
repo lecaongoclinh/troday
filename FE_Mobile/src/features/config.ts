@@ -11,7 +11,7 @@ export interface FeatureConfig {
     detail?: number;
     param?: string;
     kind?: string;
-    alternate?: { id: number; title: string }[];
+    alternate?: { id: number; title: string; direction?: "incoming" | "outgoing" }[];
 }
 export const features: Record<FeatureKey, FeatureConfig> = {
     discover: {
@@ -86,9 +86,9 @@ export const features: Record<FeatureKey, FeatureConfig> = {
         param: "profileId",
         kind: "roommate",
         alternate: [
-            { id: 71, title: "Lời mời kết nối" },
+            { id: 71, title: "Lời mời đã nhận", direction: "incoming" },
+            { id: 71, title: "Lời mời đã gửi", direction: "outgoing" },
             { id: 62, title: "Hồ sơ của tôi" },
-            { id: 65, title: "Tiêu chí sinh hoạt" },
         ],
     },
     profile: {

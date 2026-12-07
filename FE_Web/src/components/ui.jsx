@@ -1,5 +1,6 @@
 import paths from './icon-paths.json';
 import { useApp } from '../context/AppContext';
+import { displayFieldValue } from '../../../shared/api/labels.ts';
 
 const extraPaths = {
   'arrow-up-right': '<path d="M7 17 17 7M7 7h10v10"/>',
@@ -13,15 +14,16 @@ export function Icon({ name, ...props }) {
 }
 export function Button({ children, icon, variant = '', className = '', ...props }) { return <button type="button" className={`button ${variant} ${className}`} {...props}>{icon && <Icon name={icon} />}{children}</button>; }
 export function Avatar({ id }) { const { person } = useApp(); const p = person(id); return <span className={`avatar ${p.color || ''}`} aria-hidden="true">{p.initials}</span>; }
-const STATUSES = {
-  AVAILABLE: ['Còn phòng', 'green'], RESERVED: ['Đã giữ chỗ', 'yellow'], OCCUPIED: ['Đang cho thuê', 'blue'], MAINTENANCE: ['Bảo trì', 'red'],
-  APPROVED: ['Đã duyệt', 'green'], PENDING_REVIEW: ['Chờ duyệt', 'yellow'], REJECTED: ['Đã từ chối', 'red'], HIDDEN: ['Đã ẩn', 'gray'],
-  PENDING: ['Chờ xử lý', 'yellow'], DRAFT: ['Bản nháp', 'gray'], PENDING_CONFIRMATION: ['Chờ xác nhận', 'yellow'], CONFIRMED: ['Đã xác nhận', 'green'], ACTIVE: ['Đang hiệu lực', 'green'], TERMINATED: ['Đã kết thúc', 'gray'], CANCELLED: ['Đã hủy', 'red'],
-  UNPAID: ['Chưa thanh toán', 'yellow'], PAID: ['Đã thanh toán', 'green'], SCHEDULED: ['Đã hẹn', 'blue'], COMPLETED: ['Đã xem phòng', 'green'], NO_SHOW: ['Không đến', 'red'], WAITING: ['Chưa quyết định', 'gray'], AGREED: ['Đồng ý thuê', 'green'], DECLINED: ['Không thuê', 'red'], WITHDRAWN: ['Đã rút', 'gray'],
-  PENDING_LANDLORD: ['Chờ chủ trọ duyệt', 'yellow'], PLANNED: ['Chờ vào ở', 'yellow'], LEFT: ['Đã rời phòng', 'gray'], ACCEPTED: ['Đã kết nối', 'green'], RESOLVED: ['Đã xử lý', 'green'], REVOKED: ['Đã thu hồi', 'red'],
-  APPROVED_WAITING_CONFIRMATION: ['Chờ người thuê xác nhận', 'yellow'], READY_TO_APPLY: ['Chờ áp dụng', 'blue'], OVERDUE: ['Quá hạn', 'red'], PENDING_CONSENT: ['Chờ hai bên đồng ý', 'yellow'], ENDED: ['Đã kết thúc kết nối', 'gray'], INVESTIGATING: ['Đang điều tra', 'blue'], DISMISSED: ['Không đủ căn cứ', 'gray'],
+const STATUS_TONES = {
+  AVAILABLE: 'green', RESERVED: 'yellow', OCCUPIED: 'blue', MAINTENANCE: 'red',
+  APPROVED: 'green', PENDING_REVIEW: 'yellow', REJECTED: 'red', HIDDEN: 'gray',
+  PENDING: 'yellow', DRAFT: 'gray', PENDING_CONFIRMATION: 'yellow', CONFIRMED: 'green', ACTIVE: 'green', TERMINATED: 'gray', CANCELLED: 'red',
+  UNPAID: 'yellow', PAID: 'green', SCHEDULED: 'blue', COMPLETED: 'green', NO_SHOW: 'red', WAITING: 'gray', AGREED: 'green', DECLINED: 'red', WITHDRAWN: 'gray',
+  PENDING_LANDLORD: 'yellow', PLANNED: 'yellow', LEFT: 'gray', ACCEPTED: 'green', RESOLVED: 'green', REVOKED: 'red',
+  APPROVED_WAITING_CONFIRMATION: 'yellow', READY_TO_APPLY: 'blue', OVERDUE: 'red', PENDING_CONSENT: 'yellow', ENDED: 'gray', INVESTIGATING: 'blue', DISMISSED: 'gray',
+  EXPIRED: 'gray', SUPERSEDED: 'gray', IMPORTED: 'green', STAGED: 'yellow', ARCHIVED: 'gray', LOCKED: 'red', DISABLED: 'gray', DELETED: 'gray',
 };
-export function Badge({ status, children, tone = 'gray' }) { const value = STATUSES[status]; return <span className={`pill ${value?.[1] || tone}`}>{children || value?.[0] || status}</span>; }
+export function Badge({ status, children, tone = 'gray' }) { return <span className={`pill ${STATUS_TONES[status] || tone}`}>{children || (status ? displayFieldValue('status', status) : null)}</span>; }
 export function Empty({ title = 'Chưa có dữ liệu', children, icon = 'inbox', action }) { return <div className="empty-state"><Icon name={icon} /><div><strong>{title}</strong><p>{children}</p>{action}</div></div>; }
 export function PageHeader({ title, description, children }) { return <div className="page-heading"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="heading-actions">{children}</div>}</div>; }
 export function Section({ title, action, children, className = '' }) { return <section className={className}><div className="section-bar"><h2>{title}</h2>{action}</div>{children}</section>; }

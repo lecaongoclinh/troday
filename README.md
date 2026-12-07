@@ -63,6 +63,31 @@ Kiểm tra browser cần Chrome. Xem [các thay đổi BE/FE](docs/BE_FE_2026-11
 
 ## Deploy BE, web và APK Android
 
+### Chia sẻ app từ máy Windows bằng Nginx và QR
+
+Chạy backend và MySQL hiện tại trước, API mặc định ở `http://127.0.0.1:8081/api/v1`. Cần Node.js theo phiên bản dự án, thư viện `FE_Mobile` đã cài và tài khoản ngrok đã thiết lập bằng `ngrok config add-authtoken` theo [hướng dẫn chính thức](https://ngrok.com/download/windows).
+
+Từ thư mục gốc repository:
+
+```powershell
+npm run share
+```
+
+Lệnh này build bản mobile dành cho trình duyệt, chạy Nginx riêng trên `127.0.0.1:8088`, mở tunnel HTTPS ngrok và xuất QR. Người nhận dùng camera điện thoại quét QR để mở app, không cần Expo Go và không cần cùng Wi-Fi. App tự gọi `/api/v1` trên cùng địa chỉ công khai, không dùng `localhost` của điện thoại.
+
+- Link công khai: `.cache/share/public-url.txt`.
+- Ảnh QR: `.cache/share/troday-qr.png` và `.cache/share/troday-qr.svg`.
+- Trang hiển thị QR trên máy tính: `.cache/share/share.html`.
+- Kiểm tra bằng Chrome headless đã cài: `npm run share:check`.
+- Dừng chia sẻ: `npm run share:stop`.
+- Nếu backend dùng cổng khác: `npm run share -- -ApiPort 18081`.
+
+Giữ máy tính, backend và MySQL hoạt động trong lúc chia sẻ. Chạy lại `npm run share` khi cần build bản mới; QR được tạo lại theo địa chỉ tunnel trả về. Ngrok có thể hiện trang xác nhận **Visit Site** khi truy cập lần đầu.
+
+Các công cụ được tải từ Nginx/ngrok chính thức và lưu trong `.cache/share`; ngrok được kiểm tra chữ ký số. Nginx Windows chạy trong thư mục TEMP riêng theo repository để hỗ trợ đường dẫn dự án có dấu. Chỉ bản web đã export được phục vụ; mã nguồn, `.env` và MySQL không được Nginx public. API giữ streaming/SSE và upload qua cùng gateway. Bản tự host dùng `EXPO_PUBLIC_API_BASE_URL=/api/v1`; native Android/iOS tiếp tục dùng URL API tuyệt đối.
+
+### Máy chủ riêng và APK
+
 Xem [hướng dẫn deploy chi tiết](deploy/README.md): Oracle Always Free, MySQL 8.4, Caddy HTTPS, tạo admin và build APK Android bằng Expo. Stack HTTPS nằm trong `compose.production.yaml`, đọc `deploy/.env`, được chạy qua `deploy/dc.sh`. File `compose.yaml` dành cho local.
 
 ```bash

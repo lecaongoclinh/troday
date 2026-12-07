@@ -14,7 +14,7 @@ export default function ContractDetails({ id }) {
         <div className="flat-surface padded">
           <div className="contract-paper-head">
             <Icon name="file-text" />
-            <span>HỢP ĐỒNG THUÊ PHÒNG TRỌ</span>
+            <span>Hợp đồng thuê phòng trọ</span>
             <strong>{contract.number}</strong>
             <Badge status={contract.status} />
           </div>

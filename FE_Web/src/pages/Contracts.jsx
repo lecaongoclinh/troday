@@ -31,7 +31,7 @@ export default function Contracts() {
         <div className="rental-summary">
           <span className="quick-icon"><Icon name="home" /></span>
           <div>
-            <span className="eyebrow">NGÔI NHÀ HIỆN TẠI CỦA BẠN</span>
+            <span className="eyebrow">Ngôi nhà hiện tại của bạn</span>
             <h2>{[currentRoom?.code || `Phòng #${current.roomId}`, currentHouse?.name].filter(Boolean).join(' · ')}</h2>
             {currentHouse?.address && <p>{currentHouse.address}</p>}
           </div>

@@ -45,6 +45,7 @@ import { actionTitle, profileFormValues } from "../interaction";
 import { useListPreviews } from "../../hooks/useListPreviews";
 import {
     conversationName,
+    roomName,
     messagePreview,
     record as asRecord,
 } from "../presentation";
@@ -52,8 +53,7 @@ import { RoomSearchProfilePanel } from "../forms/RoomSearchProfilePanel";
 import { RoommateProfilePanel } from "../forms/RoommateProfilePanel";
 import { RoommateSwipeGuide, RoommateSwipePanel } from "./RoommateSwipePanel";
 import { roomSearchParams, validateQuickRoomSearch } from "../../../../shared/api/room-saved-search.ts";
-
-const provinceNames: Partial<Record<string, string>> = { "01": "Hà Nội", "79": "TP. Hồ Chí Minh" };
+import { SavedSearchSummary } from "../../components/SavedSearchSummary";
 
 export function FeatureScreen({
     feature,
@@ -94,20 +94,19 @@ export function FeatureScreen({
         : roomProfile.result?.data ? { useProfile: true } : {});
     const quickFilters = roomSearchParams(filters);
     const search = searchInput ?? quickFilters.q ?? "";
-    const restoredFilters = [
-        quickFilters.provinceCode && (provinceNames[quickFilters.provinceCode] ?? `Tỉnh/thành ${quickFilters.provinceCode}`),
-        quickFilters.maxRent && `Tối đa ${money(quickFilters.maxRent)}/tháng`,
-        quickFilters.minArea && `Từ ${quickFilters.minArea} m²`,
-        quickFilters.amenities,
-        quickFilters.radiusKm && `Trong ${quickFilters.radiusKm} km`,
-    ].filter(Boolean).join(" · ");
     let read = tab ?? config.read;
     if (feature === "discover" && (filters.q || filters.useProfile || filters.useSavedSearch)) read = 180;
     if (feature === "dashboard" && app.role === "admin") read = 176;
     if (feature === "reports" && app.role === "admin") read = 158;
+    const invitationDirection = filters.direction === "outgoing" ? "outgoing" : "incoming";
+    const isTabSelected = (item: { id: number; status: string; direction?: string }) =>
+        read === item.id &&
+        (feature !== "viewings" || String(filters.status ?? "") === item.status) &&
+        (feature !== "roommates" || item.id !== 71 || invitationDirection === item.direction);
     const e = endpoint(read);
     const query: RecordValue = {
         ...(filters.useSavedSearch ? { useSavedSearch: true } : filters),
+        ...(feature === "roommates" && read === 71 ? { direction: invitationDirection } : {}),
         ...(e.pagination === "page"
             ? { page, pageSize: read === 180 ? 10 : 20 }
             : {}),
@@ -116,6 +115,12 @@ export function FeatureScreen({
         query,
         all: feature === "verifications",
     });
+    const favorites = useApi(
+        feature === "discover" && app.user && allowed(endpoint(59), app.user.roles, app.role) ? 59 : null,
+        { all: true },
+    );
+    const favoriteRows = Array.isArray(favorites.result?.data) ? favorites.result.data : undefined;
+    const savedPostIds = favoriteRows && new Set(favoriteRows.filter(isRecord).map(row => row.postId));
     const applyQuickSearch = (values: RecordValue) => {
         try {
             setFilters(validateQuickRoomSearch(roomSearchParams({ ...values, q: search })));
@@ -247,7 +252,7 @@ export function FeatureScreen({
             ? statusList?.filter((value) => {
                   if (!isRecord(value)) return false;
                   const item = enrich(value);
-                  return `${conversationName(item, app.user?.id)} ${messagePreview(asRecord(item.lastMessage))}`
+                  return `${conversationName(item, app.user?.id)} ${roomName(item) ?? ""} ${messagePreview(asRecord(item.lastMessage))}`
                       .toLocaleLowerCase("vi-VN")
                       .includes(search.trim().toLocaleLowerCase("vi-VN"));
               })
@@ -667,12 +672,7 @@ export function FeatureScreen({
                         <Button secondary title="Lưu tìm kiếm" loading={savingSearch && !filterOpen}
                             disabled={restoring} onPress={() => saveSearch(quickFilters)} />
                     </View>
-                    {filters.useSavedSearch && (
-                        <View style={{ gap: 4 }}>
-                            <Text style={ui.muted}>Đang dùng tìm kiếm đã lưu</Text>
-                            {restoredFilters !== "" && <Text style={ui.text}>{restoredFilters}</Text>}
-                        </View>
-                    )}
+                    {filters.useSavedSearch && <SavedSearchSummary filters={quickFilters} />}
                     {savedSearch.error && <ErrorState error={savedSearch.error} retry={savedSearch.refresh} />}
                     {canSaveSearch && (
                         <RoomSearchProfilePanel active={filters.useProfile === true} onApply={searchByProfile} profile={roomProfile} />
@@ -842,7 +842,7 @@ export function FeatureScreen({
                     compact={route.name === "Feature"}
                     accessory={refreshAction}
                     action={
-                        createAllowed ? (
+                        createAllowed && feature !== "roommates" ? (
                             <Button
                                 compact
                                 title={
@@ -850,18 +850,10 @@ export function FeatureScreen({
                                         ? app.role === "landlord"
                                             ? "Hẹn xem phòng"
                                             : "Đề nghị xem"
-                                        : feature === "roommates"
-                                          ? "Hồ sơ của tôi"
-                                          : actionTitle(endpoint(create))
+                                        : actionTitle(endpoint(create))
                                 }
                                 icon="plus"
                                 onPress={() => {
-                                    if (feature === "roommates") {
-                                        setTab(62);
-                                        setPage(1);
-                                        setFilters({});
-                                        return;
-                                    }
                                     operation(
                                         create as number,
                                         {},
@@ -919,9 +911,7 @@ export function FeatureScreen({
                                       feature === "roommates"
                                           ? ((
                                                 {
-                                                    71: "Lời mời",
                                                     62: "Hồ sơ",
-                                                    65: "Tiêu chí",
                                                 } as Record<number, string>
                                             )[item.id] ?? item.title)
                                           : feature === "verifications"
@@ -936,20 +926,19 @@ export function FeatureScreen({
                             accessibilityRole="tab"
                             accessibilityLabel={item.title}
                             accessibilityState={{
-                                selected:
-                                    read === item.id &&
-                                    (feature !== "viewings" ||
-                                        String(filters.status ?? "") ===
-                                            item.status),
+                                selected: isTabSelected(item),
                             }}
-                            key={`${item.id}:${item.status}`}
+                            aria-selected={isTabSelected(item)}
+                            key={`${item.id}:${item.status}:${"direction" in item ? item.direction : ""}`}
                             onPress={() => {
                                 setTab(item.id);
                                 setPage(1);
                                 setFilters(
                                     feature === "verifications"
                                         ? filters
-                                        : item.status
+                                        : "direction" in item && item.direction
+                                          ? { direction: item.direction }
+                                          : item.status
                                           ? { status: item.status }
                                           : {},
                                 );
@@ -960,10 +949,7 @@ export function FeatureScreen({
                                 paddingVertical: 10,
                                 paddingHorizontal: 12,
                                 backgroundColor:
-                                    read === item.id &&
-                                    (feature !== "viewings" ||
-                                        String(filters.status ?? "") ===
-                                            item.status)
+                                    isTabSelected(item)
                                         ? colors.white
                                         : "transparent",
                             }}
@@ -973,10 +959,7 @@ export function FeatureScreen({
                                     fontFamily: fonts.medium,
                                     fontSize: 12,
                                     color:
-                                        read === item.id &&
-                                        (feature !== "viewings" ||
-                                            String(filters.status ?? "") ===
-                                                item.status)
+                                        isTabSelected(item)
                                             ? colors.teal
                                             : colors.muted,
                                 }}
@@ -1106,11 +1089,25 @@ export function FeatureScreen({
                                 typeof record.id === "string"
                                     ? record.id
                                     : undefined;
+                            if (read === 71)
+                                return <View key={id ?? index} style={ui.card}>
+                                    <View style={ui.between}>
+                                        <Text style={[ui.section, { flex: 1, fontSize: 15 }]}>
+                                            {record.receiverId === app.user?.id ? "Lời mời đã nhận" : "Lời mời đã gửi"}
+                                        </Text>
+                                        {typeof record.status === "string" && <Tag text={displayValue(record.status)} />}
+                                    </View>
+                                    {typeof record.message === "string" && Boolean(record.message.trim()) && <Text style={ui.text}>{record.message}</Text>}
+                                    {footerFor(record)}
+                                </View>;
                             if (feature === "discover")
                                 return (
                                     <PostCard
                                         key={id ?? index}
                                         data={item}
+                                        saved={savedPostIds?.has(id)}
+                                        favoriteLoading={favorites.loading}
+                                        onReloadFavorites={favorites.refresh}
                                         onPress={() => openItem(item)}
                                     />
                                 );
@@ -1120,6 +1117,8 @@ export function FeatureScreen({
                                         {isRecord(record.post) ? (
                                             <PostCard
                                                 data={record.post}
+                                                saved
+                                                onReloadFavorites={state.refresh}
                                                 onPress={() =>
                                                     typeof record.postId ===
                                                         "string" &&
@@ -1144,7 +1143,7 @@ export function FeatureScreen({
                                                 </Text>
                                             </View>
                                         )}
-                                        {typeof record.postId === "string" && (
+                                        {!isRecord(record.post) && typeof record.postId === "string" && (
                                             <QuickActionButton
                                                 id={61}
                                                 title="Bỏ lưu"
