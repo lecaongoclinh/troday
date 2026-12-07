@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Modal, PanResponder, Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Modal, PanResponder, Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
 import { endpoint } from "../../api/catalog";
 import { isRecord, type RecordValue } from "../../api/types";
 import { Button, EmptyState, ErrorState, Icon, Loading, Tag } from "../../components/common";
 import { useApp } from "../../contexts/AppContext";
-import { useApi } from "../../hooks/useApi";
+import type { useApi } from "../../hooks/useApi";
 import { colors, fonts, ui } from "../../theme";
 import { money } from "../../utils/format";
-import { lifestyleDisplay, lifestyleName, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeDecision } from "../../../../shared/api/roommate-profile.ts";
+import { lifestyleDisplay, lifestyleName, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeDecision, swipeThreshold } from "../../../../shared/api/roommate-profile.ts";
 
 const guidesSeen = new Set<string>();
 
@@ -58,37 +59,35 @@ function matchList(value: unknown) {
     return Array.isArray(rows) ? rows.filter(isRecord) : [];
 }
 
-function Card({ match, onOpen, onVote }: {
-    match: RecordValue; onOpen: (value: RecordValue) => void; onVote?: (suitable: boolean) => Promise<void>;
+function useReducedMotion() {
+    const [reduced, setReduced] = useState(false);
+    useEffect(() => {
+        if (Platform.OS === "web") {
+            const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+            setReduced(query.matches);
+            const update = () => setReduced(query.matches);
+            query.addEventListener("change", update);
+            return () => query.removeEventListener("change", update);
+        }
+        let active = true;
+        void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReduced(value); }).catch(() => {});
+        const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
+        return () => { active = false; subscription.remove(); };
+    }, []);
+    return reduced;
+}
+
+function ProfileContent({ match, onOpen, disabled = false }: {
+    match: RecordValue; onOpen: (value: RecordValue) => void; disabled?: boolean;
 }) {
     const profile = isRecord(match.profile) ? match.profile : {};
     const name = String(profile.displayName || "Người thuê");
     const location = String(profile.preferredLocation || "");
     const budget = [profile.budgetMin, profile.budgetMax].filter(value => value != null).map(value => money(String(value)));
     const habits = Array.isArray(profile.lifestyles) ? profile.lifestyles.filter(isRecord) : [];
-    const offset = useRef(new Animated.Value(0)).current;
-    const vote = useRef(onVote);
-    vote.current = onVote;
-    const pan = useMemo(() => PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gesture) => Boolean(vote.current) && Math.abs(gesture.dx) > 12
-            && Math.abs(gesture.dx) > 1.35 * Math.abs(gesture.dy),
-        onPanResponderMove: (_, gesture) => offset.setValue(Math.max(-120, Math.min(120, gesture.dx))),
-        onPanResponderRelease: (_, gesture) => {
-            const value = swipeDecision(gesture.dx, gesture.dy);
-            if (value !== undefined && vote.current)
-                void vote.current(value).then(() => offset.setValue(0));
-            else
-                Animated.spring(offset, { toValue: 0, useNativeDriver: false }).start();
-        },
-        onPanResponderTerminate: () => offset.setValue(0),
-    }), [offset]);
     const badge = profile.housingStatus === "IN_SYSTEM" ? "Có phòng trên Trọday"
         : profile.housingStatus === "EXTERNAL" ? "Có chỗ ở ngoài Trọday" : "Đang tìm chỗ ở";
-    const webSwipeStyle = Platform.OS === "web" && onVote
-        ? ({ touchAction: "pan-y", userSelect: "none" } as ViewStyle)
-        : undefined;
-    return <Animated.View
-        style={[ui.card, styles.card, webSwipeStyle, { transform: [{ translateX: offset }] }]} {...pan.panHandlers}>
+    return <>
         <View style={ui.between}><View style={styles.avatar}><Icon name="user" size={26} /></View><Tag text={badge} /></View>
         <Text accessibilityRole="header" style={styles.name}>{name}</Text>
         {location ? <Text style={ui.text}>{location}</Text> : null}
@@ -98,41 +97,135 @@ function Card({ match, onOpen, onVote }: {
             <Tag key={String(habit.code)} text={`${lifestyleName(habit.code, habit.label)} · ${lifestyleDisplay(habit.value, habit.code)}`} />)}</View>
         {Array.isArray(match.explanations) && match.explanations.filter(value => typeof value === "string")
             .map(reason => <Text key={reason} style={ui.muted}>{reason}</Text>)}
-        <Button secondary title="Xem hồ sơ" onPress={() => onOpen(match)} />
-    </Animated.View>;
+        <Button secondary title="Xem hồ sơ" disabled={disabled} onPress={() => onOpen(match)} />
+    </>;
+}
+
+type SwipeVote = (suitable: boolean, animation: Promise<void>) => Promise<boolean>;
+
+function Card({ match, nextMatch, onOpen, onVote, reducedMotion, disabled }: {
+    match: RecordValue;
+    nextMatch?: RecordValue;
+    onOpen: (value: RecordValue) => void;
+    onVote?: SwipeVote;
+    reducedMotion: boolean;
+    disabled: boolean;
+}) {
+    const position = useRef(new Animated.ValueXY()).current;
+    const opacity = useRef(new Animated.Value(1)).current;
+    const cardWidth = useRef(360);
+    const busy = useRef(false);
+    const settings = useRef({ onVote, reducedMotion });
+    settings.current = { onVote, reducedMotion };
+    const nativeDriver = Platform.OS !== "web";
+    useEffect(() => () => { position.stopAnimation(); opacity.stopAnimation(); }, [position, opacity]);
+
+    const pan = useMemo(() => {
+        const center = () => new Promise<void>(resolve => {
+            opacity.setValue(1);
+            if (settings.current.reducedMotion) { position.setValue({ x: 0, y: 0 }); resolve(); return; }
+            Animated.spring(position, { toValue: { x: 0, y: 0 }, stiffness: 240, damping: 24, mass: 0.9, useNativeDriver: nativeDriver }).start(() => resolve());
+        });
+        const release = async (dx: number, dy: number) => {
+            const suitable = swipeDecision(dx, dy);
+            const vote = settings.current.onVote;
+            if (busy.current) return;
+            if (suitable === undefined || !vote) { await center(); return; }
+            busy.current = true;
+            const animation = new Promise<void>(resolve => {
+                const duration = settings.current.reducedMotion ? 0 : 280;
+                Animated.parallel([
+                    Animated.timing(position, { toValue: { x: (suitable ? 1 : -1) * (cardWidth.current + 100), y: 15 }, duration, easing: Easing.out(Easing.cubic), useNativeDriver: nativeDriver }),
+                    Animated.timing(opacity, { toValue: 0, duration, useNativeDriver: nativeDriver }),
+                ]).start(() => resolve());
+            });
+            try {
+                if (!await vote(suitable, animation)) await center();
+            } catch { await center(); }
+            finally { busy.current = false; }
+        };
+        return PanResponder.create({
+            onMoveShouldSetPanResponder: (_, gesture) => !busy.current && Boolean(settings.current.onVote)
+                && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > 1.35 * Math.abs(gesture.dy),
+            onPanResponderGrant: () => position.stopAnimation(),
+            onPanResponderMove: (_, gesture) => {
+                if (!busy.current) position.setValue({ x: gesture.dx, y: Math.max(-28, Math.min(28, gesture.dy * 0.18)) });
+            },
+            onPanResponderRelease: (_, gesture) => { void release(gesture.dx, gesture.dy); },
+            onPanResponderTerminate: () => { if (!busy.current) void center(); },
+        });
+    }, [position, opacity, nativeDriver]);
+
+    const rotation = position.x.interpolate({ inputRange: [-240, 0, 240], outputRange: ["-15deg", "0deg", "15deg"], extrapolate: "clamp" });
+    const previewScale = position.x.interpolate({ inputRange: [-swipeThreshold, 0, swipeThreshold], outputRange: [1, 0.96, 1], extrapolate: "clamp" });
+    const previewOffset = position.x.interpolate({ inputRange: [-swipeThreshold, 0, swipeThreshold], outputRange: [0, 11, 0], extrapolate: "clamp" });
+    const inviteOpacity = position.x.interpolate({ inputRange: [12, swipeThreshold], outputRange: [0, 1], extrapolate: "clamp" });
+    const skipOpacity = position.x.interpolate({ inputRange: [-swipeThreshold, -12], outputRange: [1, 0], extrapolate: "clamp" });
+    const webSwipeStyle = Platform.OS === "web" && onVote
+        ? ({ touchAction: "pan-y", userSelect: "none" } as ViewStyle)
+        : undefined;
+    return <View style={styles.stage}>
+        {nextMatch && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+            style={[ui.card, styles.preview, { transform: [{ translateY: previewOffset }, { scale: previewScale }] }]}>
+            <ProfileContent match={nextMatch} onOpen={onOpen} disabled />
+        </Animated.View>}
+        <Animated.View testID="roommate-swipe-card" onLayout={event => { cardWidth.current = event.nativeEvent.layout.width; }}
+            style={[ui.card, styles.card, webSwipeStyle, {
+                opacity,
+                transform: [{ translateX: position.x }, { translateY: position.y }, { rotate: reducedMotion ? "0deg" : rotation }],
+            }]} {...pan.panHandlers}>
+            <ProfileContent match={match} onOpen={onOpen} disabled={disabled} />
+            <Animated.View testID="roommate-swipe-invite" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+                style={[styles.stamp, styles.inviteStamp, { opacity: inviteOpacity }]}>
+                <View style={styles.stampIcon}><Ionicons name="heart" size={64} color="#E84F69" /></View>
+                <Text style={[styles.stampText, { color: "#D83B57" }]}>Gửi lời mời</Text>
+            </Animated.View>
+            <Animated.View testID="roommate-swipe-skip" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+                style={[styles.stamp, styles.skipStamp, { opacity: skipOpacity }]}>
+                <View style={styles.stampIcon}><Icon name="x" size={64} color={colors.ink} /></View>
+                <Text style={styles.stampText}>Bỏ qua</Text>
+            </Animated.View>
+        </Animated.View>
+    </View>;
 }
 
 export function RoommateSwipePanel({ state, onOpen, onEdit }: {
     state: ReturnType<typeof useApi>; onOpen: (value: RecordValue) => void; onEdit: () => void;
 }) {
     const app = useApp();
-    const [showLiked, setShowLiked] = useState(false);
+    const reducedMotion = useReducedMotion();
     const [completed, setCompleted] = useState(new Set<string>());
     const [nextRevision, setNextRevision] = useState<string>();
     const [error, setError] = useState("");
     const [saving, setSaving] = useState<"left" | "right">();
     const pending = useRef(false);
-    const liked = useApi(showLiked ? 68 : null, { all: true, query: { reviewed: "liked" } });
     const available = matchList(state.result?.data).filter(match => !completed.has(String(match.feedbackRevision)));
     const next = available.find(match => match.feedbackRevision === nextRevision) || available[0];
-    async function vote(suitable: boolean) {
-        if (pending.current || !next || typeof next.feedbackRevision !== "string" || !isRecord(next.profile)) return;
+    const preview = available.find(match => match.feedbackRevision !== next?.feedbackRevision);
+    async function vote(suitable: boolean, animation: Promise<void>): Promise<boolean> {
+        if (pending.current || !next || typeof next.feedbackRevision !== "string" || !isRecord(next.profile)) return false;
         const revision = next.feedbackRevision;
         pending.current = true;
         setSaving(suitable ? "right" : "left");
         setError("");
         try {
-            const result = await app.client.request(endpoint(181), {
-                params: { profileId: String(next.profile.id) }, body: roommateSwipeBody(suitable, revision),
-                idempotencyKey: `roommate-swipe-${suitable ? "right" : "left"}-${revision}`,
-            });
+            const [result] = await Promise.all([
+                app.client.request(endpoint(181), {
+                    params: { profileId: String(next.profile.id) }, body: roommateSwipeBody(suitable, revision),
+                    idempotencyKey: `roommate-swipe-${suitable ? "right" : "left"}-${revision}`,
+                }),
+                animation,
+            ]);
             setCompleted(previous => new Set([...previous, revision]));
             const nextMatch = available.find(match => match.feedbackRevision !== revision);
             setNextRevision(typeof nextMatch?.feedbackRevision === "string" ? nextMatch.feedbackRevision : undefined);
             state.refresh();
             if (suitable) app.notify(roommateSwipeMessage(result.data));
+            return true;
         } catch (e) {
+            await animation;
             setError(e instanceof Error ? e.message : "Không lưu được phản hồi.");
+            return false;
         } finally {
             pending.current = false;
             setSaving(undefined);
@@ -142,18 +235,10 @@ export function RoommateSwipePanel({ state, onOpen, onEdit }: {
         <EmptyState icon="users" title="Tạo hồ sơ để nhận gợi ý" description="Thêm khu vực, ngân sách và nếp sinh hoạt của bạn." />
         <Button title="Tạo hồ sơ ở ghép" onPress={onEdit} />
     </View>;
-    const selected = matchList(liked.result?.data);
     return <View style={styles.stack}>
-        <View style={styles.actions}>
-            <Button compact secondary={showLiked} disabled={!!saving} title="Gợi ý" onPress={() => setShowLiked(false)} />
-            <Button compact secondary={!showLiked} disabled={!!saving} title="Bạn quan tâm" onPress={() => setShowLiked(true)} />
-        </View>
-        {showLiked ? (liked.error ? <ErrorState error={liked.error} retry={liked.refresh} />
-            : !liked.result ? <Loading />
-                : selected.length ? selected.map(match => <Card key={String(match.feedbackRevision)} match={match} onOpen={onOpen} />)
-                    : <EmptyState icon="users" title="Chưa có hồ sơ bạn quan tâm" description={roommateSwipeGuide.right} />)
-            : next ? <>
-                <Card key={String(next.feedbackRevision)} match={next} onOpen={onOpen}
+        {next ? <>
+                <Card key={String(next.feedbackRevision)} match={next} nextMatch={preview} onOpen={onOpen}
+                    disabled={Boolean(saving)} reducedMotion={reducedMotion}
                     onVote={saving || typeof next.feedbackRevision !== "string" ? undefined : vote} />
                 {saving ? (
                     <Text accessibilityLiveRegion="polite" style={ui.muted}>
@@ -172,9 +257,15 @@ export function RoommateSwipePanel({ state, onOpen, onEdit }: {
 
 const styles = StyleSheet.create({
     stack: { gap: 12 },
-    card: { borderColor: colors.line },
+    stage: { marginHorizontal: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 20, overflow: "hidden" },
+    card: { zIndex: 2, borderColor: colors.line, borderRadius: 22, shadowColor: colors.dark, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
+    preview: { position: "absolute", top: 12, left: 18, right: 18, bottom: 20, borderRadius: 22, backgroundColor: "#E5EEE8", borderColor: "#D4E2D9", overflow: "hidden" },
+    stamp: { position: "absolute", top: 62, alignItems: "center", gap: 4 },
+    inviteStamp: { left: 22, transform: [{ rotate: "-14deg" }] },
+    skipStamp: { right: 22, transform: [{ rotate: "14deg" }] },
+    stampIcon: { width: 92, height: 92, borderRadius: 46, backgroundColor: "#FFFFFFF2", alignItems: "center", justifyContent: "center", shadowColor: colors.dark, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+    stampText: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink, backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
     avatar: { width: 52, height: 52, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: "#E4F0E6" },
-    actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     name: { fontFamily: fonts.bold, fontSize: 22, color: colors.ink },
     tags: { flexDirection: "row", gap: 5, flexWrap: "wrap" },
     guideBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16, backgroundColor: "#16372E66" },

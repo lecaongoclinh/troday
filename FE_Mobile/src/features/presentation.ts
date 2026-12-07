@@ -18,13 +18,24 @@ export function personName(item: RecordValue): string | undefined {
   const profile = record(item.personalProfile);
   return text(item.fullName, item.name, profile.fullName);
 }
-export function conversationName(item: RecordValue, userId?: string): string {
+export function conversationPeer(item: RecordValue, userId?: string): RecordValue | undefined {
   const participants = Array.isArray(item.participants)
     ? item.participants.filter(isRecord)
     : [];
-  const peer = participants.find(
+  return participants.find(
     (person) => String(person.userId ?? person.id) !== userId,
   );
+}
+export function conversationRole(item: RecordValue, userId?: string, viewerRole?: string): string {
+  if (item.type === "ROOMMATE") return "Bạn ở ghép";
+  const role = conversationPeer(item, userId)?.role;
+  if (role === "LANDLORD") return "Chủ trọ";
+  if (role === "TENANT") return "Người thuê";
+  if (role === "ADMIN") return "Quản trị viên";
+  return viewerRole === "landlord" ? "Người thuê" : "Chủ trọ";
+}
+export function conversationName(item: RecordValue, userId?: string): string {
+  const peer = conversationPeer(item, userId);
   return (
     text(
       item.peerName,

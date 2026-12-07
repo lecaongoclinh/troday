@@ -7,6 +7,7 @@ import React, {
     useEffect,
     useRef,
 } from "react";
+import { Platform } from "react-native";
 import { ApiClient, ApiError } from "../api/client";
 import { endpoint } from "../api/catalog";
 import { isRecord } from "../api/types";
@@ -33,9 +34,12 @@ interface AppContextValue {
 }
 const Context = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
-    const [baseUrl, setUrl] = useState(
-        process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
-    );
+    const [baseUrl, setUrl] = useState(() => {
+        const configured = process.env.EXPO_PUBLIC_API_BASE_URL ?? "";
+        if (Platform.OS === "web" && configured === "/api/v1" && typeof window !== "undefined")
+            return new URL(configured, window.location.origin).toString();
+        return configured;
+    });
     const [user, setUser] = useState<SessionUser | null>(null),
         [role, setRole] = useState<Role | "guest">("guest");
     const [token, setToken] = useState<string>(),

@@ -25,6 +25,7 @@ import {
     ErrorState,
     Icon,
     Loading,
+    Tag,
 } from "../../components/common";
 import { colors, fonts, ui } from "../../theme";
 import { dateVN } from "../../utils/format";
@@ -34,6 +35,7 @@ import { useListPreviews } from "../../hooks/useListPreviews";
 import { relatedActionIds, resourceActionTitle } from "../resource-actions";
 import { InlineActions } from "../../components/ManagementCard";
 import { InvoiceDetails } from "../../components/InvoiceDetails";
+import { conversationName, conversationRole } from "../presentation";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Resource">;
 interface Related {
@@ -61,6 +63,9 @@ export function ResourceScreen({ route, navigation }: Props) {
     const { role, user } = useApp(),
         state = useApi(endpointId, { params });
     const data = isRecord(state.result?.data) ? state.result.data : {};
+    const chatReady = kind === "conversation" && Boolean(state.result) && !state.error;
+    const headerTitle = chatReady ? conversationName(data, user?.id) : title;
+    const peerRole = chatReady ? conversationRole(data, user?.id, role) : undefined;
     const preview = useListPreviews(
         [data],
         kind === "contract" || kind === "viewing" || kind === "invoice"
@@ -70,6 +75,14 @@ export function ResourceScreen({ route, navigation }: Props) {
     );
     useLayoutEffect(() => {
         navigation.setOptions({
+            title: headerTitle,
+            ...(kind === "conversation" ? { headerTitleAlign: "left" as const } : {}),
+            headerTitle: peerRole ? () => (
+                <View testID="conversation-header" style={{ minWidth: 0, maxWidth: "100%", gap: 2, alignItems: "flex-start" }}>
+                    <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.ink }}>{headerTitle}</Text>
+                    <Tag text={peerRole} tone={peerRole === "Chủ trọ" ? "warning" : "normal"} />
+                </View>
+            ) : headerTitle,
             headerRight: () => (
                 <Pressable
                     accessibilityRole="button"
@@ -88,7 +101,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                 </Pressable>
             ),
         });
-    }, [navigation, state.refresh, state.loading]);
+    }, [navigation, state.refresh, state.loading, kind, headerTitle, peerRole]);
     const proposal = kind === "change" ? changeProposal(data) : {};
     const status = String(data.status ?? "");
     const [tab, setTab] = useState(0);

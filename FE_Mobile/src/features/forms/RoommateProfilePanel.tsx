@@ -1,8 +1,8 @@
 import React, { useRef, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
 import { isRecord } from "../../api/types";
-import { Button, ErrorState, Heading, Loading } from "../../components/common";
+import { Button, ErrorState, Heading, Icon, Loading } from "../../components/common";
 import { RecordDetails } from "../../components/DataView";
 import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
@@ -110,7 +110,12 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
         <Modal visible={open} transparent animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
             <View style={styles.backdrop}>
                 <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-                    <Heading title={editLabel} />
+                    <Heading title={editLabel}
+                        accessory={<Pressable accessibilityRole="button" accessibilityLabel="Đóng hồ sơ ở ghép"
+                            disabled={saving} hitSlop={8} onPress={() => setOpen(false)}
+                            style={({ pressed }) => [styles.closeButton, { opacity: saving ? 0.5 : pressed ? 0.7 : 1 }]}>
+                            <Icon name="x" size={22} />
+                        </Pressable>} />
                     <ChoiceField label="Tình trạng chỗ ở" value={draft.housingStatus}
                         choices={isRecord(current) && current.housingStatus === "IN_SYSTEM"
                             ? [["IN_SYSTEM", "Có phòng trên Trọday"], ...housingChoices] : housingChoices}
@@ -150,5 +155,6 @@ const styles = StyleSheet.create({
     backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#15382E66" },
     sheet: { maxHeight: "90%", backgroundColor: colors.page, borderTopLeftRadius: 25, borderTopRightRadius: 25 },
     content: { padding: 20, gap: 14 },
+    closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
     notes: { minHeight: 74, textAlignVertical: "top" },
 });

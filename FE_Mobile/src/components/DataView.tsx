@@ -16,6 +16,7 @@ import { ResourcePresentation } from "./ResourceCards";
 import { dateLabel } from "../features/presentation";
 import { ManagementCard } from "./ManagementCard";
 import { managementKinds } from "../features/management-presentation";
+import { FavoriteButton } from "./FavoriteButton";
 const privateKey =
     /(password|token|secret|storageKey|sha256|uploadUrl|downloadUrl|resetGrant)/i;
 const moneyKeys = new Set([
@@ -302,9 +303,15 @@ export function ResourceCard({
 export function PostCard({
     data,
     onPress,
+    saved,
+    favoriteLoading,
+    onReloadFavorites,
 }: {
     data: unknown;
     onPress: () => void;
+    saved?: boolean;
+    favoriteLoading?: boolean;
+    onReloadFavorites?: () => void;
 }) {
     const { baseUrl } = useApp();
     if (!isRecord(data)) return null;
@@ -314,10 +321,7 @@ export function PostCard({
         ? data.images.map((value) => safeHttpUrl(value, baseUrl)).find(Boolean)
         : undefined;
     return (
-        <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Xem ${String(data.title ?? "phòng")}`}
-            onPress={onPress}
+        <View
             style={{
                 backgroundColor: colors.white,
                 borderWidth: 1,
@@ -326,68 +330,81 @@ export function PostCard({
                 overflow: "hidden",
             }}
         >
-            {image ? (
-                <Image
-                    accessibilityLabel={String(data.title ?? "Ảnh phòng")}
-                    source={{ uri: image }}
-                    style={{
-                        height: 200,
-                        width: "100%",
-                        backgroundColor: colors.soft,
-                    }}
-                />
-            ) : (
-                <View
-                    style={{
-                        height: 145,
-                        backgroundColor: colors.soft,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 10,
-                    }}
-                >
-                    <Icon name="home" size={35} />
-                    <Text style={ui.muted}>Chưa có ảnh hiển thị</Text>
-                </View>
-            )}
-            <View style={{ padding: 18, gap: 12 }}>
-                <Text style={[ui.section, { fontSize: 16 }]}>
-                    {String(data.title ?? "Tin phòng")}
-                </Text>
-                <View style={ui.row}>
-                    <Icon name="maximize" size={14} />
-                    <Text style={ui.muted}>
-                        {room.area !== undefined
-                            ? `${room.area} m²`
-                            : "Chưa có diện tích"}
-                    </Text>
-                    {room.capacity !== undefined && (
-                        <>
-                            <Text style={ui.muted}>·</Text>
-                            <Text style={ui.muted}>
-                                {String(room.capacity)} người
-                            </Text>
-                        </>
-                    )}
-                </View>
-                <View style={ui.divider} />
-                <View style={ui.between}>
-                    <View style={ui.row}>
-                        <Text
-                            style={{
-                                fontFamily: fonts.bold,
-                                color: colors.teal,
-                                fontSize: 19,
-                            }}
-                        >
-                            {money(room.rentAmount)}
-                        </Text>
-                        <Text style={ui.muted}>/ tháng</Text>
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Xem ${String(data.title ?? "phòng")}`}
+                onPress={onPress}
+            >
+                {image ? (
+                    <Image
+                        accessibilityLabel={String(data.title ?? "Ảnh phòng")}
+                        source={{ uri: image }}
+                        style={{
+                            height: 200,
+                            width: "100%",
+                            backgroundColor: colors.soft,
+                        }}
+                    />
+                ) : (
+                    <View
+                        style={{
+                            height: 145,
+                            backgroundColor: colors.soft,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 10,
+                        }}
+                    >
+                        <Icon name="home" size={35} />
+                        <Text style={ui.muted}>Chưa có ảnh hiển thị</Text>
                     </View>
-                    <Icon name="arrow-up-right" />
+                )}
+                <View style={{ padding: 18, gap: 12 }}>
+                    <Text style={[ui.section, { fontSize: 16 }]}>
+                        {String(data.title ?? "Tin phòng")}
+                    </Text>
+                    <View style={ui.row}>
+                        <Icon name="maximize" size={14} />
+                        <Text style={ui.muted}>
+                            {room.area !== undefined
+                                ? `${room.area} m²`
+                                : "Chưa có diện tích"}
+                        </Text>
+                        {room.capacity !== undefined && (
+                            <>
+                                <Text style={ui.muted}>·</Text>
+                                <Text style={ui.muted}>
+                                    {String(room.capacity)} người
+                                </Text>
+                            </>
+                        )}
+                    </View>
+                    <View style={ui.divider} />
+                    <View style={ui.between}>
+                        <View style={ui.row}>
+                            <Text
+                                style={{
+                                    fontFamily: fonts.bold,
+                                    color: colors.teal,
+                                    fontSize: 19,
+                                }}
+                            >
+                                {money(room.rentAmount)}
+                            </Text>
+                            <Text style={ui.muted}>/ tháng</Text>
+                        </View>
+                        <Icon name="arrow-up-right" />
+                    </View>
                 </View>
-            </View>
-        </Pressable>
+            </Pressable>
+            {typeof data.id === "string" && <FavoriteButton
+                postId={data.id}
+                title={String(data.title ?? "Tin phòng")}
+                saved={saved}
+                loading={favoriteLoading}
+                onReload={onReloadFavorites}
+            />}
+        </View>
     );
 }
 

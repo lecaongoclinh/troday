@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
-import { Button, ErrorState, Heading } from "../../components/common";
+import { Button, ErrorState, Heading, Icon } from "../../components/common";
 import { useApp } from "../../contexts/AppContext";
 import type { useApi } from "../../hooks/useApi";
 import { colors, ui } from "../../theme";
@@ -65,7 +65,12 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
             <Modal transparent visible={open} animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
                 <View style={styles.backdrop}>
                     <ScrollView style={styles.sheet} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-                        <Heading title={editLabel} description="Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy." />
+                        <Heading title={editLabel} description="Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy."
+                            accessory={<Pressable accessibilityRole="button" accessibilityLabel="Đóng hồ sơ tìm trọ"
+                                disabled={saving} hitSlop={8} onPress={() => setOpen(false)}
+                                style={({ pressed }) => [styles.closeButton, { opacity: saving ? 0.5 : pressed ? 0.7 : 1 }]}>
+                                <Icon name="x" size={22} />
+                            </Pressable>} />
                         {roomSearchFields.map(field => (
                             <View key={field.name} style={styles.field}>
                                 <Text style={ui.text}>{field.label}</Text>
@@ -97,6 +102,7 @@ const styles = StyleSheet.create({
     backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#15382E66" },
     sheet: { maxHeight: "88%", backgroundColor: colors.page, borderTopLeftRadius: 25, borderTopRightRadius: 25 },
     form: { padding: 24, gap: 16 },
+    closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
     field: { gap: 6 },
     description: { minHeight: 92, textAlignVertical: "top" },
 });

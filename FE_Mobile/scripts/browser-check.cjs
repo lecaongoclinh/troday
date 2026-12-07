@@ -15,7 +15,7 @@ async function main() {
     fs.mkdirSync(profile, { recursive: true });
     const fixtureCalls = [],
         saved = new Set();
-    let loginAttempts = 0;
+    let loginAttempts = 0, favoriteDelay = 0, failNextFavorite = false;
     let roomSearchProfile = null;
     let savedRoomSearch = null;
     const viewingProposals = [];
@@ -153,7 +153,12 @@ async function main() {
         postId: 101,
         lastMessageId: 901,
         lastMessageAt: "2026-11-30T09:20:00+07:00",
-        participants: [{ userId: 7 }, { userId: 8 }],
+        participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 8, fullName: "Nguyễn Minh An", role: "LANDLORD" }],
+    };
+    const fixtureRoommateConversation = {
+        id: 402, type: "ROOMMATE", lastMessageAt: "2026-11-30T08:00:00Z",
+        participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 9, fullName: "Trần Thu Hà", role: "TENANT" }],
+        lastMessage: { type: "TEXT", content: "Mình muốn trao đổi về việc ở ghép." },
     };
     const fixtureMessages = [
         {
@@ -182,6 +187,11 @@ async function main() {
         ],
         feedbackRevision: "fixture-revision-26",
     };
+    const roommateInvitations = [
+        { id: 1701, senderId: 8, receiverId: 7, status: "PENDING", message: "Lời mời nhận thử nghiệm" },
+        { id: 1702, senderId: 7, receiverId: 9, status: "PENDING", message: "Lời mời gửi thử nghiệm" },
+        { id: 1703, senderId: 7, receiverId: 10, status: "CANCELLED", message: "Lời mời đã rút thử nghiệm" },
+    ];
     const roommateMatches = [
         fixtureMatch,
         ...["Nguyễn Ngọc Mai", "Lê Minh Phương"].map((displayName, index) => ({
@@ -191,6 +201,7 @@ async function main() {
         })),
     ];
     const roommateVotes = new Map();
+    let failNextRoommateFeedback = false;
     const roommateProfile = { id: 25, tenantId: 7, housingStatus: "NO_ACCOMMODATION", preferredLocation: "Cầu Giấy, Hà Nội", availableFrom: "2027-01-02", active: true, profileVersion: 1 };
     let roommateLifestyles = [
         { criterionId: 1, selfValue: "2", preferredValue: "4", isMandatory: false, importance: 0 },
@@ -373,7 +384,7 @@ async function main() {
             if (url.pathname === "/api/v1/rooms/201")
                 return respond(fixturePost.room);
             if (url.pathname === "/api/v1/conversations")
-                return respond([fixtureConversation]);
+                return respond([fixtureConversation, fixtureRoommateConversation]);
             if (url.pathname === "/api/v1/conversations/401/messages")
                 return respond(fixtureMessages);
             if (url.pathname === "/api/v1/conversations/401/viewing-timeline")
@@ -401,11 +412,23 @@ async function main() {
                 ));
             const swipe = url.pathname.match(/^\/api\/v1\/roommate-matches\/(\d+)\/feedback$/);
             if (swipe && req.method === "PUT") {
+                if (failNextRoommateFeedback) {
+                    failNextRoommateFeedback = false;
+                    return respond(null, 503);
+                }
                 roommateVotes.set(Number(swipe[1]), body.suitable);
                 return respond({ recorded: true, ...(body.sendInvitation ? { invitationStatus: "SENT", invitationId: 1602 } : {}) });
             }
             if (url.pathname === "/api/v1/roommate-profiles/26")
                 return respond(fixtureMatch.profile);
+            if (url.pathname === "/api/v1/roommate-requests" && req.method === "GET") {
+                const incoming = roommateInvitations.filter(invitation => invitation.receiverId === currentUser.id);
+                const outgoing = roommateInvitations.filter(invitation => invitation.senderId === currentUser.id);
+                return respond({
+                    items: url.searchParams.get("direction") === "outgoing" ? outgoing : incoming,
+                    counts: { incoming: incoming.length, outgoing: outgoing.length },
+                });
+            }
             if (url.pathname === "/api/v1/me/roommate-profile") {
                 if (req.method === "PUT") {
                     roommateLifestyles = body.criteria.map((row) => ({
@@ -455,6 +478,10 @@ async function main() {
                 });
             if (url.pathname === "/api/v1/conversations/401")
                 return respond(fixtureConversation);
+            if (url.pathname === "/api/v1/conversations/402")
+                return respond(fixtureRoommateConversation);
+            if (url.pathname === "/api/v1/conversations/402/messages")
+                return respond([]);
             if (url.pathname === "/api/v1/me/room-search-profile") {
                 if (req.method === "PUT") roomSearchProfile = body;
                 return respond(roomSearchProfile);
@@ -478,6 +505,11 @@ async function main() {
                     [...saved].map((postId) => ({ postId, post: fixturePost })),
                 );
             if (url.pathname === "/api/v1/me/favorites/101") {
+                if (favoriteDelay) await new Promise(resolve => setTimeout(resolve, favoriteDelay));
+                if (failNextFavorite) {
+                    failNextFavorite = false;
+                    return respond(null, 503);
+                }
                 req.method === "DELETE" ? saved.delete(101) : saved.add(101);
                 return respond({ postId: 101, saved: req.method !== "DELETE" });
             }
@@ -806,6 +838,45 @@ async function main() {
             checks.push(
                 "Login success notice automatically closes after 2.5 seconds",
             );
+            await waitFor(`Boolean(${byLabel("Lưu tin")}) && (${byLabel("Lưu tin")}).getAttribute('aria-disabled') !== 'true'`);
+            const favoriteWritesBefore = fixtureCalls.filter(call => call.path === "/api/v1/me/favorites/101" && call.method === "PUT").length;
+            favoriteDelay = 1800;
+            const favoriteStarted = Date.now();
+            await evaluate(`(() => { const button = ${byLabel("Lưu tin")}; button.click(); button.click(); })()`);
+            await waitFor(`Boolean(${byLabel("Bỏ lưu tin")}) && (${byLabel("Bỏ lưu tin")}).getAttribute('aria-pressed') === 'true'`);
+            assert.ok(Date.now() - favoriteStarted < 800, "The heart turns red immediately while the server is delayed");
+            assert.equal(saved.has(101), false, "The heart changes before the save request completes");
+            assert.equal(await evaluate(`Boolean((${byLabel("Bỏ lưu tin")}).querySelector('[role="progressbar"]'))`), false);
+            await waitFor(`Boolean(${byLabel("Bỏ lưu tin")}) && (${byLabel("Bỏ lưu tin")}).getAttribute('aria-disabled') !== 'true'`);
+            assert.ok(saved.has(101));
+            assert.equal(fixtureCalls.filter(call => call.path === "/api/v1/me/favorites/101" && call.method === "PUT").length, favoriteWritesBefore + 1);
+            assert.ok(await evaluate(`Boolean(${byLabel("Xem Mobile Backend Room")})`), "Saving from the card must keep the discovery screen open");
+            assert.equal(await evaluate(`(${byLabel("Bỏ lưu tin")}).getAttribute('aria-pressed')`), "true");
+            await evaluate(`(${byLabel("Xem Mobile Backend Room")}).scrollIntoView({ block: "center" })`);
+            assert.ok(await evaluate(`(() => {
+                const button = ${byLabel("Bỏ lưu tin")};
+                const heart = button.getBoundingClientRect(), card = button.parentElement.getBoundingClientRect();
+                return Math.abs(card.right - heart.right - 12) < 2 && Math.abs(heart.top - card.top - 12) < 2;
+            })()`), "The heart sits at the top-right corner of the room card");
+            await screenshot("discover-saved-heart");
+            favoriteDelay = 800;
+            failNextFavorite = true;
+            await click(byLabel("Bỏ lưu tin"));
+            await waitFor(`Boolean(${byLabel("Lưu tin")}) && (${byLabel("Lưu tin")}).getAttribute('aria-pressed') === 'false'`);
+            assert.ok(saved.has(101), "The heart clears before the remove request completes");
+            await waitFor(`Boolean(${byLabel("Bỏ lưu tin")}) && (${byLabel("Bỏ lưu tin")}).getAttribute('aria-disabled') !== 'true'`);
+            assert.ok(saved.has(101), "A failed request restores the previously saved heart");
+            favoriteDelay = 0;
+            checks.push("Hearts update instantly without a spinner, ignore double taps, and roll back when saving fails");
+            await click(byLabel("Phòng đã lưu", "tab"));
+            await waitFor(`Boolean(${byLabel("Bỏ lưu tin")})`);
+            await click(byLabel("Bỏ lưu tin"));
+            await waitFor(`document.body.innerText.includes('Chưa có dữ liệu')`);
+            assert.equal(saved.has(101), false);
+            await click(byLabel("Khám phá", "tab"));
+            await waitFor(`Boolean(${byLabel("Lưu tin")}) && (${byLabel("Lưu tin")}).getAttribute('aria-disabled') !== 'true'`);
+            assert.equal(await evaluate(`(${byLabel("Lưu tin")}).getAttribute('aria-pressed')`), "false");
+            checks.push("Room card hearts save once on double tap, stay on discovery, and sync removal from saved rooms");
             await waitFor(
                 `Boolean(${byLabel("Tạo hồ sơ tìm trọ")}) && (${byLabel("Tạo hồ sơ tìm trọ")}).getAttribute('aria-disabled') !== 'true'`,
             );
@@ -845,6 +916,8 @@ async function main() {
                 q: "Mobile Backend Room",
                 maxRent: "3300000",
             });
+            for (let attempt = 0; attempt < 100 && !fixtureCalls.some(call => call.path === "/api/v1/recommendations/rooms" && call.query.useSavedSearch === "true"); attempt++)
+                await new Promise(resolve => setTimeout(resolve, 50));
             assert.ok(
                 fixtureCalls.some(
                     (call) =>
@@ -888,6 +961,8 @@ async function main() {
             checks.push(
                 "Mobile restores a saved search and keeps unsaved filter changes temporary",
             );
+            await evaluate(`document.querySelector('[aria-label="Tìm kiếm đã lưu"]').scrollIntoView({ block: "center" })`);
+            await screenshot("discover-saved-search-summary");
             await click(byLabel("Xem Mobile Backend Room"));
             await waitFor(`document.body.innerText.includes('Lưu tin phòng')`);
             await waitFor(
@@ -965,6 +1040,9 @@ async function main() {
             await waitFor(
                 `!!document.querySelector('textarea[aria-label="Nội dung tin nhắn"]')`,
             );
+            await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes('Nguyễn Minh An')`);
+            assert.ok(await evaluate(`document.querySelector('[data-testid="conversation-header"]').innerText.includes('Chủ trọ')`));
+            await screenshot("conversation-header-landlord");
             assert.equal(
                 fixtureCalls.filter(
                     (c) => c.path === "/api/v1/conversations/room-inquiries",
@@ -1048,7 +1126,29 @@ async function main() {
             await waitFor(
                 `document.body.innerText.includes('Bạn đến xem phòng lúc 18:30 nhé.')&&document.body.innerText.includes('Phòng A203')`,
             );
+            for (const [name, role] of [["Nguyễn Minh An", "Chủ trọ"], ["Trần Thu Hà", "Bạn ở ghép"]]) {
+                const contact = byLabel(`Xem ${name}`);
+                await waitFor(`Boolean(${contact})`);
+                assert.ok(await evaluate(`(${contact}).innerText.includes(${JSON.stringify(role)})`));
+            }
+            await input("Tìm cuộc trò chuyện", "Trần Thu Hà");
+            await waitFor(`Boolean(${byLabel("Xem Trần Thu Hà")}) && !(${byLabel("Xem Nguyễn Minh An")})`);
+            await input("Tìm cuộc trò chuyện", "A203");
+            await waitFor(`Boolean(${byLabel("Xem Nguyễn Minh An")}) && !(${byLabel("Xem Trần Thu Hà")})`);
+            await input("Tìm cuộc trò chuyện", "");
+            await page("Emulation.setDeviceMetricsOverride", { width: 320, height: 844, deviceScaleFactor: 1, mobile: true });
+            assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+            await screenshot("conversation-names-tags-320");
+            await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
             await screenshot("conversation-list-redesign");
+            checks.push("Conversation list shows peer names with landlord/roommate tags, supports name and room search, and fits 320px");
+            await click(byLabel("Xem Trần Thu Hà"));
+            await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes('Trần Thu Hà')`);
+            assert.ok(await evaluate(`document.querySelector('[data-testid="conversation-header"]').innerText.includes('Bạn ở ghép')`));
+            await screenshot("conversation-header-roommate");
+            await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
+            await waitFor(`Boolean(${byLabel("Xem Nguyễn Minh An")})`);
+            checks.push("Opening either chat type replaces the top-left Messages title with the peer name and role tag");
             fixtureMessages.push({
                 id: 902,
                 senderId: 8,
@@ -1092,7 +1192,26 @@ async function main() {
                     phrase,
                 );
             await screenshot("roommate-list-redesign");
-            await click(byLabel("Hồ sơ của tôi"));
+            assert.equal(await evaluate(`Boolean(${byLabel("Tiêu chí", "tab")}) || Boolean(${byLabel("Lời mời", "tab")})`), false);
+            await click(byLabel("Lời mời đã nhận", "tab"));
+            await waitFor(`document.body.innerText.includes("Lời mời nhận thử nghiệm")`);
+            assert.equal(await evaluate(`document.body.innerText.includes("Lời mời gửi thử nghiệm")`), false);
+            assert.equal(await evaluate(`(${byLabel("Lời mời đã nhận", "tab")}).getAttribute("aria-selected")`), "true");
+            assert.ok(await evaluate(`Boolean(${byLabel("Phản hồi lời mời")})`));
+            assert.equal(await evaluate(`Boolean(${byLabel("Rút lời mời")})`), false);
+            await screenshot("roommate-incoming-invitations");
+            await click(byLabel("Lời mời đã gửi", "tab"));
+            await waitFor(`document.body.innerText.includes("Lời mời gửi thử nghiệm") && document.body.innerText.includes("Lời mời đã rút thử nghiệm")`);
+            assert.equal(await evaluate(`document.body.innerText.includes("Lời mời nhận thử nghiệm")`), false);
+            assert.equal(await evaluate(`(${byLabel("Lời mời đã nhận", "tab")}).getAttribute("aria-selected")`), "false");
+            assert.equal(await evaluate(`(${byLabel("Lời mời đã gửi", "tab")}).getAttribute("aria-selected")`), "true");
+            assert.ok(await evaluate(`Boolean(${byLabel("Rút lời mời")})`));
+            assert.equal(await evaluate(`Boolean(${byLabel("Phản hồi lời mời")})`), false);
+            await screenshot("roommate-outgoing-invitations");
+            for (const direction of ["incoming", "outgoing"])
+                assert.ok(fixtureCalls.some(call => call.path === "/api/v1/roommate-requests" && call.query.direction === direction && call.authorization === "Bearer mobile-test-token"));
+            checks.push("Roommates split received and sent invitations, request the correct direction, retain closed invitations, and show actor-specific actions without a criteria tab");
+            await click(byLabel("Hồ sơ", "tab"));
             await waitFor(`!!(${byLabel("Sửa hồ sơ ở ghép")})`);
             await click(byLabel("Sửa hồ sơ ở ghép"));
             await waitFor(`!!(${byLabel("Rất gọn gàng")}) && !!(${byLabel("Rất yên tĩnh")})`);
@@ -1110,9 +1229,12 @@ async function main() {
             ]);
             checks.push("Lifestyle levels use Vietnamese labels and save numeric values, including existing zero weights");
             await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-            const swipeRoommate = async (name, direction) => {
+            const frontCard = `document.querySelector('[data-testid="roommate-swipe-card"]')`;
+            const frontHas = name => `(${frontCard})?.innerText.includes(${JSON.stringify(name)})`;
+            const dragRoommate = async (name, direction, short = false) => {
+                await waitFor(frontHas(name));
                 const point = await evaluate(`(() => {
-                    const heading = [...document.querySelectorAll('[role="heading"], h1, h2, h3')].find(el => el.textContent === ${JSON.stringify(name)});
+                    const heading = (${frontCard})?.querySelector('[role="heading"]');
                     if (!heading) return null;
                     heading.scrollIntoView({ block: "center" });
                     const box = heading.getBoundingClientRect();
@@ -1120,24 +1242,51 @@ async function main() {
                 })()`);
                 assert.ok(point, name);
                 await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-                for (const distance of [35, 75, 115]) {
+                for (const distance of (short ? [15, 25, 40] : [35, 75, 115])) {
                     await page("Input.dispatchTouchEvent", {
                         type: "touchMove", touchPoints: [{ x: point.x + direction * distance, y: point.y }],
                     });
+                    await evaluate(`new Promise(resolve => requestAnimationFrame(resolve))`);
                 }
-                await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
             };
-            await swipeRoommate("Phạm Gia Hân", -1);
-            await waitFor(`document.body.innerText.includes("Nguyễn Ngọc Mai")`);
+            const endSwipe = () => page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            const rotation = () => evaluate(`new DOMMatrixReadOnly(getComputedStyle(${frontCard}).transform).b`);
+            const centered = `Math.abs(new DOMMatrixReadOnly(getComputedStyle(${frontCard}).transform).m41) < 0.5`;
+            const feedbackCount = () => fixtureCalls.filter(call => /roommate-matches\/\d+\/feedback$/.test(call.path)).length;
+            const beforeShortDrag = feedbackCount();
+            await dragRoommate("Phạm Gia Hân", 1, true);
+            await endSwipe();
+            await waitFor(centered);
+            assert.equal(feedbackCount(), beforeShortDrag, "A short drag springs back without sending feedback");
+            await dragRoommate("Phạm Gia Hân", -1);
+            await waitFor(`Number(getComputedStyle(document.querySelector('[data-testid="roommate-swipe-skip"]')).opacity) > 0.5`);
+            await screenshot("roommate-swipe-left");
+            assert.ok(await rotation() < -0.02, "Left drag tilts the card counterclockwise");
+            assert.ok(await evaluate(`Number(getComputedStyle(document.querySelector('[data-testid="roommate-swipe-skip"]')).opacity) > 0.5`));
+            await endSwipe();
+            await waitFor(frontHas("Nguyễn Ngọc Mai"));
             assert.deepEqual(fixtureCalls.find((c) => c.path.endsWith("/26/feedback")).body,
                 { suitable: false, feedbackRevision: "fixture-revision-26" });
             assert.ok(await evaluate(`!document.body.innerText.includes("Đã lưu phản hồi không phù hợp")`));
-            await swipeRoommate("Nguyễn Ngọc Mai", 1);
-            await waitFor(`document.body.innerText.includes("Lê Minh Phương") && document.body.innerText.includes("Đã gửi lời mời ở ghép.")`);
+            await dragRoommate("Nguyễn Ngọc Mai", 1);
+            await waitFor(`Number(getComputedStyle(document.querySelector('[data-testid="roommate-swipe-invite"]')).opacity) > 0.5`);
+            assert.equal(await evaluate(`getComputedStyle(${frontCard}).opacity`), "1", "The dragged card stays opaque over the next profile");
+            assert.ok(await rotation() > 0.02, "Right drag tilts the card clockwise");
+            assert.ok(await evaluate(`Number(getComputedStyle(document.querySelector('[data-testid="roommate-swipe-invite"]')).opacity) > 0.5`));
+            await screenshot("roommate-swipe-right");
+            await endSwipe();
+            await waitFor(`${frontHas("Lê Minh Phương")} && document.body.innerText.includes("Đã gửi lời mời ở ghép.")`);
             assert.deepEqual(fixtureCalls.find((c) => c.path.endsWith("/27/feedback")).body,
                 { suitable: true, feedbackRevision: "fixture-revision-27", sendInvitation: true });
+            failNextRoommateFeedback = true;
+            await dragRoommate("Lê Minh Phương", 1);
+            await endSwipe();
+            await waitFor(`(${frontCard}) && ${centered} && !!document.querySelector('[role="alert"]')`);
+            assert.ok(await evaluate(frontHas("Lê Minh Phương")), "Failed feedback restores the same profile");
+            assert.equal(roommateVotes.has(28), false);
+            await screenshot("roommate-swipe-error-restored");
             await page("Emulation.setTouchEmulationEnabled", { enabled: false });
-            checks.push("Left swipe advances silently; right swipe sends an invitation and advances");
+            checks.push("Swipe cards tilt with the finger and show X/heart overlays; short drags spring back, left skips, right sends one invitation, and API failures restore the profile");
             for (const width of [320, 390]) {
                 await page("Emulation.setDeviceMetricsOverride", {
                     width,
