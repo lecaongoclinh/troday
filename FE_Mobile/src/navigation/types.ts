@@ -37,6 +37,7 @@ export type RootStackParamList = {
         endpointId: number;
         params?: Record<string, string>;
         initial?: RecordValue;
+        viewingContext?: { roomLabel: string; postId?: string };
         etag?: string;
         createOnly?: boolean;
         title?: string;

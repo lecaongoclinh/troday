@@ -38,6 +38,18 @@ CREATE TABLE IF NOT EXISTS post_embeddings (
   CONSTRAINT fk_embedding_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS room_search_profiles (
+  tenant_id BIGINT NOT NULL PRIMARY KEY,
+  details JSON NOT NULL,
+  CONSTRAINT fk_room_search_profile_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS room_saved_searches (
+  tenant_id BIGINT NOT NULL PRIMARY KEY,
+  details JSON NOT NULL,
+  CONSTRAINT fk_room_saved_search_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS roommate_pair_feedback (
   low_profile_id BIGINT NOT NULL,
   high_profile_id BIGINT NOT NULL,

@@ -1,0 +1,102 @@
+import React, { useState } from "react";
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { endpoint } from "../../api/catalog";
+import { Button, ErrorState, Heading } from "../../components/common";
+import { useApp } from "../../contexts/AppContext";
+import type { useApi } from "../../hooks/useApi";
+import { colors, ui } from "../../theme";
+import {
+    roomSearchDraft,
+    roomSearchFields,
+    roomSearchProfileBody,
+    type RoomSearchDraft,
+} from "../../../../shared/api/room-search-profile.ts";
+
+export function RoomSearchProfilePanel({ active, onApply, profile }: {
+    active: boolean;
+    onApply: () => void;
+    profile: ReturnType<typeof useApi>;
+}) {
+    const app = useApp();
+    const [draft, setDraft] = useState<RoomSearchDraft>(() => roomSearchDraft(null));
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const saved = profile.result?.data;
+    const editLabel = saved ? "Sửa hồ sơ tìm trọ" : "Tạo hồ sơ tìm trọ";
+
+    function edit() {
+        setDraft(roomSearchDraft(saved));
+        setError("");
+        setOpen(true);
+    }
+
+    async function save() {
+        if (saving) return;
+        setSaving(true);
+        setError("");
+        try {
+            await app.client.request(endpoint(183), { body: roomSearchProfileBody(draft) });
+            setOpen(false);
+            profile.refresh();
+            onApply();
+            app.notify("Đã lưu hồ sơ tìm trọ.");
+        } catch (error) {
+            setError(error instanceof Error ? error.message : "Không lưu được hồ sơ tìm trọ.");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    return (
+        <View style={ui.card}>
+            <Text accessibilityRole="header" style={ui.section}>Hồ sơ tìm trọ</Text>
+            <Text style={ui.muted}>
+                {active ? "Đang tìm theo hồ sơ của bạn." : "Lưu nhu cầu để tìm phòng phù hợp trên các thiết bị."}
+            </Text>
+            {profile.error ? (
+                <ErrorState error={profile.error} retry={profile.refresh} />
+            ) : (
+                <View style={styles.actions}>
+                    <Button secondary disabled={!profile.result || profile.loading} title={editLabel} onPress={edit} />
+                    {Boolean(saved) && <Button title="Tìm theo hồ sơ" onPress={onApply} />}
+                </View>
+            )}
+            <Modal transparent visible={open} animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
+                <View style={styles.backdrop}>
+                    <ScrollView style={styles.sheet} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+                        <Heading title={editLabel} description="Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy." />
+                        {roomSearchFields.map(field => (
+                            <View key={field.name} style={styles.field}>
+                                <Text style={ui.text}>{field.label}</Text>
+                                <TextInput
+                                    accessibilityLabel={field.label}
+                                    style={[ui.input, field.kind === "textarea" && styles.description]}
+                                    value={draft[field.name]}
+                                    onChangeText={value => setDraft(current => ({ ...current, [field.name]: value }))}
+                                    placeholder={field.placeholder}
+                                    maxLength={field.maxLength}
+                                    multiline={field.kind === "textarea"}
+                                    editable={!saving}
+                                    keyboardType={field.kind === "integer" ? "number-pad" : field.kind === "decimal" ? "decimal-pad" : "default"}
+                                />
+                            </View>
+                        ))}
+                        {error !== "" && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+                        <Button title="Lưu và tìm phòng" loading={saving} onPress={save} />
+                        <Button secondary title="Hủy" disabled={saving} onPress={() => setOpen(false)} />
+                    </ScrollView>
+                </View>
+            </Modal>
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    actions: { gap: 8, marginTop: 8 },
+    backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#15382E66" },
+    sheet: { maxHeight: "88%", backgroundColor: colors.page, borderTopLeftRadius: 25, borderTopRightRadius: 25 },
+    form: { padding: 24, gap: 16 },
+    field: { gap: 6 },
+    description: { minHeight: 92, textAlignVertical: "top" },
+});

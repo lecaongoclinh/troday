@@ -50,6 +50,9 @@ export function OperationScreen({
         { client, user, role, login, invalidate, notify, refreshUser } =
             useApp();
     const newInvoice = e.id === "API-147";
+    const viewingContext = route.params.viewingContext;
+    const postId = viewingContext?.postId;
+    const inquiryKey = useRef(randomUUID());
     const attempt = useRef(new MutationAttempt(randomUUID));
     const [values, setValues] = useState<RecordValue>(() => {
         const initial: RecordValue = {};
@@ -61,6 +64,8 @@ export function OperationScreen({
         for (const name of ["clientMessageKey", "clientRequestKey"])
             if (e.inputFields.some((f) => f.name === name))
                 initial[name] = randomUUID();
+        if (viewingContext)
+            initial.startsAt = `${dateVN(new Date(Date.now() + 86400000))}T17:00:00+07:00`;
         if (newInvoice) {
             initial.billingPeriod ??= `${dateVN().slice(0, 7)}-01`;
             initial.dueDate ??= dateVN(new Date(Date.now() + 5 * 86400000));
@@ -207,7 +212,11 @@ export function OperationScreen({
         }
         const checked = validate(
             schema,
-            e.inputFields,
+            postId
+                ? e.inputFields.filter(
+                      (field) => field.name !== "conversationId",
+                  )
+                : e.inputFields,
             form,
             schemas,
             e.method === "PATCH",
@@ -253,6 +262,21 @@ export function OperationScreen({
                 notify("Đăng nhập thành công.");
                 navigation.reset({ index: 0, routes: [{ name: "Main" }] });
                 return;
+            }
+            if (postId) {
+                const inquiry = await client.request(endpoint(76), {
+                    body: { postId },
+                    idempotencyKey: inquiryKey.current,
+                });
+                if (
+                    !isRecord(inquiry.data) ||
+                    typeof inquiry.data.id !== "string" ||
+                    inquiry.data.roomId !== body.roomId
+                )
+                    throw new ApiError(
+                        "Không tìm được hội thoại phù hợp với phòng này.",
+                    );
+                body = { ...body, conversationId: inquiry.data.id };
             }
             const result = await client.request(e, {
                 params: pathParams,
@@ -385,6 +409,12 @@ export function OperationScreen({
                         : undefined
                 }
             />
+            {viewingContext && (
+                <View style={ui.card}>
+                    <Text style={ui.muted}>Phòng xem</Text>
+                    <Text style={ui.section}>{viewingContext.roomLabel}</Text>
+                </View>
+            )}
             {missingPaths.length > 0 && (
                 <View style={ui.card}>
                     <Text style={ui.muted}>
@@ -407,6 +437,14 @@ export function OperationScreen({
                         schema={schema}
                         fields={e.inputFields.filter(
                             (f) =>
+                                !(
+                                    viewingContext &&
+                                    [
+                                        "roomId",
+                                        "conversationId",
+                                        "tenantId",
+                                    ].includes(f.name)
+                                ) &&
                                 ![
                                     "clientMessageKey",
                                     "clientRequestKey",

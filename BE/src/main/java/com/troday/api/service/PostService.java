@@ -17,12 +17,14 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 public class PostService {
  @org.springframework.beans.factory.annotation.Autowired private DomainSupport domain;
     @org.springframework.beans.factory.annotation.Autowired private RoomVectors roomVectors;
+    @org.springframework.beans.factory.annotation.Autowired private RoomSearchProfiles roomSearchProfiles;
     private static final String AVAILABLE_ROOMS = """
         FROM posts p JOIN rooms r ON r.id=p.room_id JOIN rental_houses h ON h.id=r.house_id
         WHERE p.status='APPROVED' AND p.availability_status='OPEN'
@@ -120,7 +122,8 @@ public class PostService {
 
     /** Public search for available rooms. */
     public ApiResponseDto<?> explore(HttpServletRequest r) {
-        RoomSearch search = roomSearch(r);
+        RoomSearchProfiles.Criteria criteria = roomSearchProfiles.forSearch(r);
+        RoomSearch search = roomSearch(criteria == null ? r::getParameter : criteria::filter);
         String sort = Optional.ofNullable(r.getParameter("sort")).orElse("newest");
         String distance = search.lat() == null ? null : distanceExpression(search.lat(), search.lng());
         String order = switch (sort) {
@@ -135,12 +138,24 @@ public class PostService {
             }
             default -> throw bad("sort không hợp lệ");
         };
-        return ok("GET", searchPage(r, search, order));
+        return ok("GET", searchPage(r, search, order, criteria, null));
     }
 
-    private Map<String,Object> searchPage(HttpServletRequest r, RoomSearch search, String order) {
-        return domain.page(r, search.from(), "p.id", KEYWORDS, order, search.args(), Map.of(),
+    private Map<String,Object> searchPage(HttpServletRequest r, RoomSearch search, String order,
+                                          RoomSearchProfiles.Criteria criteria, Integer size) {
+        HttpServletRequest request = new jakarta.servlet.http.HttpServletRequestWrapper(r) {
+            @Override public String getParameter(String name) {
+                if ("pageSize".equals(name) && size != null) return size.toString();
+                if ("q".equals(name) && criteria instanceof RoomSearchProfiles.SavedSearch saved) return saved.q();
+                return super.getParameter(name);
+            }
+        };
+        return domain.page(request, search.from(), "p.id", keywordSearch(criteria) ? KEYWORDS : "", order, search.args(), Map.of(),
             id -> searchPost(posts.findById(id).orElseThrow(), search));
+    }
+
+    private static boolean keywordSearch(RoomSearchProfiles.Criteria criteria) {
+        return criteria == null || criteria instanceof RoomSearchProfiles.SavedSearch saved && !saved.q().isBlank();
     }
 
     private Map<String,Object> searchPost(Post p, RoomSearch search) {
@@ -153,21 +168,21 @@ public class PostService {
         return dto;
     }
 
-    private RoomSearch roomSearch(HttpServletRequest r) {
-        BigDecimal minArea=decimalParam(r,"minArea"),maxArea=decimalParam(r,"maxArea"),minRent=decimalParam(r,"minRent"),maxRent=decimalParam(r,"maxRent"),lat=decimalParam(r,"lat"),lng=decimalParam(r,"lng"),radius=decimalParam(r,"radiusKm");
+    private RoomSearch roomSearch(Function<String,String> parameter) {
+        BigDecimal minArea=decimalParam(parameter,"minArea"),maxArea=decimalParam(parameter,"maxArea"),minRent=decimalParam(parameter,"minRent"),maxRent=decimalParam(parameter,"maxRent"),lat=decimalParam(parameter,"lat"),lng=decimalParam(parameter,"lng"),radius=decimalParam(parameter,"radiusKm");
         for(BigDecimal value:Arrays.asList(minArea,maxArea,minRent,maxRent,radius))if(value!=null&&value.signum()<0)throw bad("Giá, diện tích và bán kính không được âm");
         if((lat==null)!=(lng==null)||radius!=null&&(lat==null||radius.signum()<=0)||lat!=null&&(lat.abs().compareTo(BigDecimal.valueOf(90))>0||lng.abs().compareTo(BigDecimal.valueOf(180))>0))throw bad("Tọa độ hoặc bán kính không hợp lệ");
         if (minArea != null && maxArea != null && minArea.compareTo(maxArea) > 0
                 || minRent != null && maxRent != null && minRent.compareTo(maxRent) > 0) throw bad("Khoảng giá hoặc diện tích không hợp lệ");
         StringBuilder from=new StringBuilder(AVAILABLE_ROOMS);List<Object> args=new ArrayList<>();
         if(minArea!=null){from.append(" AND r.area>=?");args.add(minArea);}if(maxArea!=null){from.append(" AND r.area<=?");args.add(maxArea);}if(minRent!=null){from.append(" AND r.rent_price>=?");args.add(minRent);}if(maxRent!=null){from.append(" AND r.rent_price<=?");args.add(maxRent);}
-        for(String amenity:csv(r.getParameter("amenities"))){from.append(" AND EXISTS(SELECT id FROM post_amenities a WHERE a.post_id=p.id AND a.amenity=?)");args.add(amenity);}
+        for(String amenity:csv(parameter.apply("amenities"))){from.append(" AND EXISTS(SELECT id FROM post_amenities a WHERE a.post_id=p.id AND a.amenity=?)");args.add(amenity);}
         if(radius!=null){from.append(" AND ").append(distanceExpression(lat, lng)).append("<=?");args.add(radius);}
         Map.of("provinceCode","h.province_code","houseId","h.id","roomId","r.id", "localityCode","h.locality_code").forEach((key, field) -> {
-            String value = r.getParameter(key);
+            String value = parameter.apply(key);
             if (value != null && !value.isBlank()) { from.append(" AND ").append(field).append("=?"); args.add(value); }
         });
-        BigDecimal capacity = decimalParam(r, "minCapacity");
+        BigDecimal capacity = decimalParam(parameter, "minCapacity");
         if (capacity != null) {
             if (capacity.signum() <= 0 || capacity.stripTrailingZeros().scale() > 0) throw bad("Sức chứa tối thiểu phải là số nguyên dương");
             from.append(" AND r.max_occupants>=?");
@@ -184,9 +199,11 @@ public class PostService {
     }
 
     public ApiResponseDto<?> recommendations(HttpServletRequest r) {
-        RoomSearch search = roomSearch(r);
-        String query = RoomVectors.clean(r.getParameter("q"));
-        if (query.isBlank() || query.length() > 1000) throw bad("Nhập nhu cầu tìm phòng từ 1 đến 1.000 ký tự");
+        RoomSearchProfiles.Criteria criteria = roomSearchProfiles.forSearch(r);
+        Function<String,String> parameter = criteria == null ? r::getParameter : criteria::filter;
+        RoomSearch search = roomSearch(parameter);
+        String query = criteria == null ? RoomVectors.clean(r.getParameter("q")) : criteria.embeddingText();
+        if (criteria == null && (query.isBlank() || query.length() > 1000)) throw bad("Nhập nhu cầu tìm phòng từ 1 đến 1.000 ký tự");
         int page = com.troday.api.web.ApiAdvice.positive(r, "page", 1, Integer.MAX_VALUE);
         int size = com.troday.api.web.ApiAdvice.positive(r, "pageSize", 10, 10);
         List<RoomVectors.Candidate> candidates = roomVectors.enabled() ? vectorCandidates(search, " ORDER BY " + NEWEST) : List.of();
@@ -194,14 +211,9 @@ public class PostService {
         if (ranking.isEmpty()) {
             long total = domain.jdbc.queryForObject("SELECT COUNT(*) " + search.from(), Long.class, search.args().toArray());
             var fallback = total == 0 ? Map.<String,Object>of("items", List.of(), "page", page, "pageSize", size,
-                "totalItems", 0, "totalPages", 0, "hasNext", false) : searchPage(
-                    new jakarta.servlet.http.HttpServletRequestWrapper(r) {
-                        @Override public String getParameter(String name) {
-                            return "pageSize".equals(name) ? String.valueOf(size) : super.getParameter(name);
-                        }
-                    }, search, NEWEST);
+                "totalItems", 0, "totalPages", 0, "hasNext", false) : searchPage(r, search, NEWEST, criteria, size);
             Map<String,Object> result = new LinkedHashMap<>(fallback);
-            result.put("method", total == 0 ? "filters-only" : "keyword-fallback");
+            result.put("method", total > 0 && keywordSearch(criteria) ? "keyword-fallback" : "filters-only");
             result.put("modelVersion", null);
             return ok("GET", result);
         }
@@ -212,9 +224,9 @@ public class PostService {
             posts.findById(row.candidate().id()).filter(this::isPublic).stream().map(post -> {
                 var dto = searchPost(post, search);
                 var reasons = new ArrayList<String>();
-                if (decimalParam(r, "maxRent") != null || decimalParam(r, "minRent") != null) reasons.add("Trong khoảng giá đã chọn");
-                if (!csv(r.getParameter("amenities")).isEmpty()) reasons.add("Có đủ tiện ích đã chọn");
-                if (decimalParam(r, "radiusKm") != null) reasons.add("Trong bán kính đã chọn");
+                if (decimalParam(parameter, "maxRent") != null || decimalParam(parameter, "minRent") != null) reasons.add("Trong khoảng giá đã chọn");
+                if (!csv(parameter.apply("amenities")).isEmpty()) reasons.add("Có đủ tiện ích đã chọn");
+                if (decimalParam(parameter, "radiusKm") != null) reasons.add("Trong bán kính đã chọn");
                 dto.put("recommendation", Map.of("score", row.score(), "method", "embedding-cosine",
                     "modelVersion", InferenceClient.EMBEDDING_VERSION, "explanations", reasons));
                 return dto;
@@ -323,7 +335,7 @@ return domain.exists("SELECT id FROM v_effective_house_verifications WHERE house
     private void replaceImages(Post p,JsonNode b){if(!b.has("imageFileIds"))return;if(!b.get("imageFileIds").isArray()||b.get("imageFileIds").size()>12)throw bad("Chỉ chọn tối đa 12 ảnh");Set<Long> seen=new HashSet<>();for(JsonNode id:b.get("imageFileIds")){if(!seen.add(id.asLong()))throw bad("Ảnh bị trùng");domain.activeFile(id.asLong(),p.getLandlordId(),"POST_IMAGE");}domain.jdbc.update("DELETE FROM post_images WHERE post_id=?",p.getId());int position=0;for(Long id:seen)domain.jdbc.update("INSERT INTO post_images(post_id,file_id,position) VALUES (?,?,?)",p.getId(),id,position++);}
     private void replaceAmenities(Post p, JsonNode b) { if (!b.has("amenities") || !b.get("amenities").isArray()) return; postAmenities.deleteByPostId(p.getId());postAmenities.flush(); for (JsonNode value : b.get("amenities")) { String amenity = value.asText().trim(); if (!amenity.isBlank()) { PostAmenity a = new PostAmenity(); a.setPostId(p.getId()); a.setAmenity(amenity); postAmenities.save(a); } } }
     private Set<String> csv(String value) { return value == null || value.isBlank() ? Set.of() : Arrays.stream(value.split(",")).map(String::trim).filter(s -> !s.isBlank()).collect(Collectors.toSet()); }
-    private BigDecimal decimalParam(HttpServletRequest r, String key) { String v = r.getParameter(key); if (v == null || v.isBlank()) return null; try { return new BigDecimal(v); } catch (NumberFormatException e) { throw bad(key + " không hợp lệ"); } }
+    private BigDecimal decimalParam(Function<String,String> parameter, String key) { String v = parameter.apply(key); if (v == null || v.isBlank()) return null; try { return new BigDecimal(v); } catch (NumberFormatException e) { throw bad(key + " không hợp lệ"); } }
     private double distanceKm(BigDecimal a, BigDecimal b, BigDecimal c, BigDecimal d) { double x = Math.toRadians(c.doubleValue() - a.doubleValue()), y = Math.toRadians(d.doubleValue() - b.doubleValue()), z = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(Math.toRadians(a.doubleValue())) * Math.cos(Math.toRadians(c.doubleValue())) * Math.sin(y / 2) * Math.sin(y / 2); return 6371 * 2 * Math.atan2(Math.sqrt(z), Math.sqrt(1 - z)); }
     private double number(Object v) { try { return v == null || String.valueOf(v).isBlank() ? Double.MAX_VALUE : Double.parseDouble(String.valueOf(v)); } catch (NumberFormatException e) { return Double.MAX_VALUE; } }
     private ApiResponseDto<?> ok(String method, Object data) { return ApiResponseDto.ok("/api/v1", method, data); }

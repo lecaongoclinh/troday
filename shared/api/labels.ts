@@ -292,3 +292,30 @@ export const displayValue = (value: unknown) =>
               ? values[value]
               : value
           : String(value ?? "Chưa có");
+
+const enumFields = new Set([
+    "status", "effectiveStatus", "role", "roles", "type", "kind", "action", "decision", "outcome",
+    "availabilityStatus", "source", "intakeSource", "eventType", "resourceType", "rightType", "documentType",
+    "housingStatus", "scenario", "valueType", "rentalDecision", "tenantDecision", "purpose", "gender", "preferredGender",
+    "calculationMethod", "defaultCalculationMethod", "calculationMethodOverride", "calculationMethodSnapshot",
+]);
+
+const rentalDecisionValues = { WAITING: "Chưa quyết định", AGREED: "Đồng ý thuê", DECLINED: "Không thuê", WITHDRAWN: "Đã rút quyết định" };
+
+const fieldValues: Record<string, Record<string, string>> = {
+    availabilityStatus: { OPEN: "Còn phòng", FULL: "Đã hết phòng", STALE: "Chưa xác nhận còn phòng" },
+    rentalDecision: rentalDecisionValues,
+    tenantDecision: rentalDecisionValues,
+    source: { NEW_RENTAL: "Thuê mới", PAPER_IMPORT: "Nhập hợp đồng giấy", REPLACEMENT: "Hợp đồng thay thế" },
+    intakeSource: { INITIAL_CONTRACT: "Thành viên ban đầu", APPROVED_JOIN: "Yêu cầu vào ở đã duyệt", PAPER_IMPORT: "Nhập hợp đồng giấy" },
+    kind: { INITIAL: "Điều khoản ban đầu", REPLACEMENT: "Thay thế hợp đồng", PAPER_IMPORT: "Nhập hợp đồng giấy" },
+    eventType: { APPOINTED: "Chỉ định đại diện", INITIAL: "Đại diện ban đầu", REPLACEMENT: "Thay đổi đại diện", REPLACED: "Thay đổi đại diện" },
+    action: { POST_APPROVE: "Duyệt tin đăng", POST_REJECT: "Từ chối tin đăng", POST_HIDE: "Ẩn tin đăng", POST_RESTORE: "Khôi phục tin đăng" },
+};
+
+export function displayFieldValue(field: string, value: unknown): string {
+    if (typeof value !== "string") return displayValue(value);
+    if (!enumFields.has(field)) return value;
+    const labelsForField = Object.hasOwn(fieldValues, field) ? fieldValues[field] : undefined;
+    return labelsForField && Object.hasOwn(labelsForField, value) ? labelsForField[value] : displayValue(value);
+}

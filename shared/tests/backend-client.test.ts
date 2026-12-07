@@ -12,6 +12,7 @@ import {
     safeHttpUrl,
 } from "../api/client.ts";
 import { residentsCsv } from "../api/csv.ts";
+import { roomSearchDraft, roomSearchProfileBody } from "../api/room-search-profile.ts";
 import type { Endpoint } from "../api/types.ts";
 const catalog = JSON.parse(
     readFileSync(new URL("../api/contract.json", import.meta.url), "utf8"),
@@ -31,6 +32,32 @@ const client = (
         fetch: ((url: unknown, init?: RequestInit) =>
             handler(String(url), init || {})) as typeof fetch,
     });
+
+test("a saved room profile can be read, written and applied by the Mobile transport", async () => {
+    const requests: { url: string; init: RequestInit }[] = [];
+    const api = client((url, init) => {
+        requests.push({ url, init });
+        return Response.json(success(url.includes("recommendations") ? [] : null));
+    });
+    await assert.rejects(api.request(e(180), { query: { useProfile: true } }), (error) => error instanceof ApiError && error.code === "LOGIN_REQUIRED");
+    assert.equal(requests.length, 0);
+    api.token = "test-tenant";
+    assert.equal((await api.request(e(182))).data, null);
+    const body = roomSearchProfileBody(roomSearchDraft({ minArea: "20,5", maxRent: "3500000", amenities: "Wifi, Chỗ để xe, Wifi" }));
+    await api.request(e(183), { body });
+    await api.request(e(180), { query: { useProfile: true } });
+    await api.request(e(180), { query: { q: "Phòng gần trường" } });
+    await api.request(e(184));
+    await api.request(e(185), { body: { q: "Phòng gần trường", maxRent: "3500000" } });
+    await api.request(e(180), { query: { useSavedSearch: true } });
+    assert.equal(JSON.parse(String(requests[1].init.body)).minArea, "20.5");
+    assert.deepEqual(body.amenities, ["Wifi", "Chỗ để xe"]);
+    assert.equal(new Headers(requests[2].init.headers).get("Authorization"), "Bearer test-tenant");
+    assert.match(requests[2].url, /useProfile=true/);
+    assert.equal(new Headers(requests[3].init.headers).has("Authorization"), false);
+    assert.match(requests[6].url, /useSavedSearch=true/);
+    assert.equal(new Headers(requests[6].init.headers).get("Authorization"), "Bearer test-tenant");
+});
 
 test("default browser transport retains the global fetch receiver", async () => {
     const original = globalThis.fetch;
