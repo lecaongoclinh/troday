@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { NAV } from '../data/navigation';
 import { defaultListQuery, emptyData, id, loadData, patchRecord, personData, request, saveRecord, send, storedSession, storeSession, userRoles } from '../data/api';
+import { roomSearchParams, savedRoomSearchPath, validateQuickRoomSearch } from '../../../shared/api/room-saved-search.ts';
 
 const Context = createContext(null);
 export const AUTH_VIEWS = ['login', 'register', 'forgot-password'];
@@ -11,6 +12,21 @@ function readRoute() {
   return { role, view, id: p.get('id') || null, listQuery: defaultListQuery(view) };
 }
 const homeView = role => role === 'tenant' ? 'discover' : 'dashboard';
+async function quickSearchParams(filters) {
+  const params = validateQuickRoomSearch(roomSearchParams({
+    q: filters.query, provinceCode: filters.area === 'all' ? '' : filters.area, maxRent: filters.maxPrice,
+    minArea: filters.minArea, amenities: filters.amenity, radiusKm: filters.distance, lat: filters.lat, lng: filters.lng,
+  }));
+  if (params.radiusKm && (!params.lat || !params.lng)) {
+    const coords = await new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('Thiết bị chưa hỗ trợ định vị.'));
+      navigator.geolocation.getCurrentPosition(p => resolve(p.coords), () => reject(new Error('Cần cho phép vị trí để tìm trong bán kính.')), { timeout: 10000 });
+    });
+    params.lat = String(coords.latitude);
+    params.lng = String(coords.longitude);
+  }
+  return params;
+}
 function writeRoute(route, replace = false) {
   const url = new URL(location.href);
   url.searchParams.set('role', route.role); url.searchParams.set('view', route.view);
@@ -115,11 +131,16 @@ export function AppProvider({ children }) {
     document.body.classList.toggle('auth-open', AUTH_VIEWS.includes(route.view));
     document.title = `${NAV[route.role].find(([key]) => key === route.view)?.[1] || ({ detail: 'Chi tiết tin', 'room-detail': 'Chi tiết phòng', login: 'Đăng nhập', register: 'Đăng ký', 'forgot-password': 'Quên mật khẩu' })[route.view] || 'Trọday'} · Trọday`;
   }, [route]);
-  const execute = async action => {
+  const execute = async (action, { refreshInBackground = false } = {}) => {
     if (!sessionRef.current) { navigate('login'); throw new Error('Vui lòng đăng nhập để tiếp tục.'); }
     if (mutation.current) throw new Error('Đang xử lý thao tác trước. Vui lòng chờ.');
     mutation.current = true; setBusy(true);
-    try { const result = await action(); await reload({ background: true }); return result; }
+    try {
+      const result = await action();
+      const refresh = reload({ background: true });
+      if (!refreshInBackground) await refresh;
+      return result;
+    }
     finally { mutation.current = false; setBusy(false); }
   };
   const run = async (action, message = 'Đã cập nhật.') => { try { const result = await action(); if (message) notify(message); return result; } catch (error) { notify(error.message); return null; } };
@@ -150,19 +171,23 @@ export function AppProvider({ children }) {
     if (s.isCurrent) { clearSession(); navigate('login'); } else await reload({ background: true });
   }, 'Đã thu hồi phiên đăng nhập.');
   const toggleFavorite = postId => run(() => execute(() => request(`/me/favorites/${postId}`, { method: data.favorites.includes(postId) ? 'DELETE' : 'PUT' })));
+  const saveRoomSearch = async filters => {
+    const params = await quickSearchParams(filters);
+    if (!Object.keys(params).length) throw new Error('Nhập mô tả hoặc chọn ít nhất một bộ lọc để lưu.');
+    return execute(() => send(savedRoomSearchPath, params, 'PUT'));
+  };
   const searchPosts = async (filters, sort) => {
     const currentGeneration = ++generation.current;
-    const semantic = sort === 'recommended' && Boolean(filters.query.trim());
+    const flag = filters.useSavedSearch ? 'useSavedSearch' : filters.useProfile ? 'useProfile' : null;
+    const semantic = sort === 'recommended' && (flag !== null || Boolean(filters.query.trim()));
     const params = new URLSearchParams({ sort: ({ recommended: 'newest', 'price-asc': 'rentAsc', 'price-desc': 'rentDesc', area: 'areaDesc' })[sort] || 'newest' });
-    for (const [key, value] of Object.entries({ q: filters.query, provinceCode: filters.area === 'all' ? '' : filters.area, maxRent: filters.maxPrice, minArea: filters.minArea, amenities: filters.amenity })) if (value) params.set(key, value);
-    if (filters.distance) {
-      const coords = await new Promise((resolve, reject) => { if (!navigator.geolocation) return reject(new Error('Thiết bị chưa hỗ trợ định vị.')); navigator.geolocation.getCurrentPosition(p => resolve(p.coords), () => reject(new Error('Cần cho phép vị trí để tìm trong bán kính.')), { timeout: 10000 }); });
-      params.set('lat', coords.latitude); params.set('lng', coords.longitude); params.set('radiusKm', filters.distance);
-    }
+    const values = flag ? { [flag]: 'true' } : await quickSearchParams(filters);
+    for (const [key, value] of Object.entries(values)) params.set(key, value);
     if (currentGeneration !== generation.current || routeRef.current.view !== 'discover') return;
     setLoading(true);
     setRoute(previous => ({ ...previous, exploreQuery: params.toString(), semanticExplore: semantic,
       listQuery: { ...previous.listQuery, page: 1 } }));
+    return flag ? null : values;
   };
   const startChat = postId => run(async () => { const c = await execute(() => send('/conversations/room-inquiries', { postId })); if (c.participants?.length !== 2) throw new Error('Cuộc trò chuyện chưa tách riêng cho hai bên. Vui lòng chờ xử lý quyền truy cập.'); navigate('chats', c.id); }, '');
   const openRoommateChat = inviteId => run(async () => { const c = await execute(() => send(`/roommate-requests/${inviteId}/conversation`)); navigate('chats', c.id); }, '');
@@ -173,6 +198,6 @@ export function AppProvider({ children }) {
     window.__troday = { getState: () => structuredClone({ ...data, ...route, me, loading, booting, authenticated: !!session }), navigate, navigation: NAV };
     return () => { delete window.__troday; };
   }, [data, route, me, loading, booting, session, navigate]);
-  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
 }
 export const useApp = () => useContext(Context);

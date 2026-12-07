@@ -187,7 +187,9 @@ export class ApiClient {
         if (endpoint.blockedReason)
             throw new ApiError(endpoint.blockedReason, { code: "UNAVAILABLE" });
         const isRefresh = endpoint.id === "API-018";
-        const protectedRoute = endpoint.access !== "PUBLIC";
+        const profileSearch = (endpoint.id === "API-057" || endpoint.id === "API-180")
+            && (String(options.query?.useProfile) === "true" || String(options.query?.useSavedSearch) === "true");
+        const protectedRoute = endpoint.access !== "PUBLIC" || profileSearch;
         if (
             (isRefresh && !this.refreshToken) ||
             (!isRefresh && protectedRoute && !this.token)

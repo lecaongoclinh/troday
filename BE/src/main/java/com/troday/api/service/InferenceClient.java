@@ -20,7 +20,7 @@ import java.util.Optional;
 public class InferenceClient {
     static final int DIMENSION = 384;
     static final String EMBEDDING_VERSION = "multilingual-e5-small:fd1525a9fd15316a2d503bf26ab031a61d056e98";
-    static final String FEATURE_VERSION = "roommate-pair-v1";
+    static final String FEATURE_VERSION = "roommate-pair-v2";
     record Scores(String version, List<Double> values) {}
 
     private final ObjectMapper mapper;

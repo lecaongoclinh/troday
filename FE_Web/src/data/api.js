@@ -1,6 +1,9 @@
 import { displayFieldValue } from '../../../shared/api/labels.ts';
 import { localizeNotification, snapshotText, userFacingError } from '../../../shared/api/presentation.ts';
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
+import { roomSearchProfilePath } from '../../../shared/api/room-search-profile.ts';
+import { savedRoomSearchPath } from '../../../shared/api/room-saved-search.ts';
+
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const SESSION_KEY = 'troday-session-v1';
 export const id = value => value == null ? null : String(value);
@@ -52,7 +55,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
 export const send = (path, body = {}, method = 'POST') => request(path, { method, body });
 export function userRoles(user) { return (user?.roles || [user?.role]).filter(Boolean).map(r => r.toLowerCase()).filter(r => ['tenant', 'landlord', 'admin'].includes(r)); }
 export function emptyData() {
-  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], serviceCatalog: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
+  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], serviceCatalog: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
 }
 export function personData(u) {
   const name = u.fullName || `Người dùng #${u.id}`;
@@ -130,6 +133,17 @@ export async function loadData(user, route, signal) {
     if (p.house) merge(data.houses, houseData(p.house, p.landlordId));
     if (p.room) merge(data.rooms, { ...roomData(p.room), amenities: p.amenities || [] });
   };
+  if (user && role === 'tenant' && route.view === 'discover') {
+    [data.roomSearchProfile, data.savedRoomSearch] = await Promise.all([
+      get(roomSearchProfilePath, null), get(savedRoomSearchPath, null),
+    ]);
+    if (!route.exploreQuery) {
+      const flag = data.savedRoomSearch ? 'useSavedSearch' : data.roomSearchProfile ? 'useProfile' : null;
+      if (flag) route = { ...route, exploreQuery: `${flag}=true`, semanticExplore: true };
+    }
+    const params = new URLSearchParams(route.exploreQuery);
+    data.discoveryMode = params.has('useSavedSearch') ? 'saved' : params.has('useProfile') ? 'profile' : null;
+  }
   if (!['profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) {
     const path = route.view === 'discover' ? primaryEndpoint(route) : '/posts';
     const rows = list(await get(`${path}${route.view === 'discover' && route.exploreQuery ? `?${route.exploreQuery}` : ''}`));
@@ -205,19 +219,28 @@ export async function loadData(user, route, signal) {
       data.houseVerifications.push(...list(await get(`/houses/${h.id}/verifications`)).map(v => ({ ...v, id: id(v.id), houseId: id(v.houseId), scope: v.scopeDescription, applicantId: me })));
       data.services.push(...list(await get(`/houses/${h.id}/services`)).map(s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod })));
     }));
-    if (role === 'tenant' && data.roommateProfile && route.view === 'roommates') {
-      list(await get('/roommate-matches')).forEach((m, rank) => {
-        const p = roommateData(m.profile);
-        data.roommateProfiles[p.id] = { ...p, rank, explanations: m.explanations, feedbackRevision: m.feedbackRevision };
+    if (role === 'tenant' && route.view === 'roommates') {
+      const loadMatches = async (path, liked) => list(await get(path)).forEach((match, rank) => {
+        const p = roommateData(match.profile);
+        data.roommateProfiles[p.id] = { ...p, rank, liked, explanations: match.explanations, feedbackRevision: match.feedbackRevision };
       });
-      data.criteria = list(await get('/lifestyle-criteria'));
-      data.lifestyles = list(await get('/me/roommate-profile/lifestyles'));
+      await Promise.all([
+        get('/lifestyle-criteria').then(value => { data.criteria = list(value); }),
+        ...(data.roommateProfile ? [
+          get('/me/roommate-profile/lifestyles').then(value => { data.lifestyles = list(value); }),
+          loadMatches('/roommate-matches', false),
+          loadMatches('/roommate-matches?reviewed=liked', true),
+        ] : []),
+      ]);
     }
     const current = data.conversations.find(c => c.id === route.id) || (route.view === 'chats' && window.matchMedia('(min-width: 651px)').matches ? data.conversations[0] : null);
     if (current && current.users.length === 2 && route.view === 'chats') {
       current.messages = list(await get(`/conversations/${current.id}/messages`)).map(m => messageData(m, current.roomId));
-      // A share can reference a post outside the current discovery result.
-      await Promise.all([...new Set(current.messages.map(m => m.sharedPostId).filter(p => p && !data.posts.some(x => x.id === p)))].map(async p => { const post = await get(`/posts/${p}`, null, true); if (post) addPost(post); }));
+      const postIds = new Set([current.postId, ...current.messages.map(m => m.sharedPostId)]);
+      await Promise.all([...postIds].filter(p => p && !data.posts.some(x => x.id === p)).map(async p => {
+        const post = await get(`/posts/${p}`, null, true);
+        if (post) addPost(post);
+      }));
     }
     if (role === 'landlord' && ['services', 'room-detail', 'detail', 'invoices'].includes(route.view)) await Promise.all(data.rooms.filter(r => data.houses.some(h => h.id === r.houseId && h.ownerId === me)).map(async r => {
       data.roomServices.push(...list(await get(`/rooms/${r.id}/service-settings`)).map(s => ({ ...s, id: id(s.id), roomId: id(s.roomId), serviceId: id(s.houseServiceId), override: num(s.unitPriceOverride) })));

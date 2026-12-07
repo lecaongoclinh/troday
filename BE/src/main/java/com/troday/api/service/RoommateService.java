@@ -13,68 +13,172 @@ import java.math.BigDecimal; import java.time.LocalDate; import java.time.LocalD
 
 @Service
 public class RoommateService {
+    private static final int RERANK_WINDOW = 100;
  @org.springframework.beans.factory.annotation.Autowired private DomainSupport domain;
     @org.springframework.beans.factory.annotation.Autowired private InferenceClient inference;
+    @org.springframework.beans.factory.annotation.Autowired private RoommateVectors vectors;
     @org.springframework.beans.factory.annotation.Autowired private com.fasterxml.jackson.databind.ObjectMapper mapper;
     @org.springframework.beans.factory.annotation.Autowired private MessagingService messaging;
     private final AccountService accounts; private final RoommateProfileRepository profiles; private final LifestyleCriterionRepository criteria;
     private final ProfileLifestyleRepository lifestyles; private final RoommateRequestRepository requests;
     public RoommateService(AccountService a, RoommateProfileRepository p, LifestyleCriterionRepository c, ProfileLifestyleRepository l, RoommateRequestRepository q){accounts=a;profiles=p;criteria=c;lifestyles=l;requests=q;}
     public ApiResponseDto<?> myProfile(HttpServletRequest r){return ok("GET",profileData(my(r)));}
-    @Transactional public ApiResponseDto<?> saveProfile(HttpServletRequest r,JsonNode b){Long tenant=accounts.authenticatedUserId(r);if(b==null||!b.isObject())throw bad("JSON request là bắt buộc");domain.jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE",tenant);RoommateProfile p=profiles.findByTenantId(tenant).orElseGet(RoommateProfile::new);if(p.getId()!=null)domain.expectedVersion(r,b,"profileVersion",p.getProfileVersion());if(b.hasNonNull("profileVersion")&&!Objects.equals(p.getProfileVersion(),b.get("profileVersion").asLong()))throw conflict("Phiên bản hồ sơ đã thay đổi");applyProfile(p,b,tenant);p.setProfileVersion(Optional.ofNullable(p.getProfileVersion()).orElse(1L)+(p.getId()==null?0:1));return ok("PUT",profileData(profiles.save(p)));}
+    @Transactional
+    public ApiResponseDto<?> saveProfile(HttpServletRequest r, JsonNode body) {
+        Long tenant = accounts.authenticatedUserId(r);
+        if (body == null || !body.isObject()) throw bad("JSON request là bắt buộc");
+        lockProfileOwners(tenant, tenant);
+        RoommateProfile profile = profiles.findByTenantId(tenant).orElseGet(RoommateProfile::new);
+        boolean existing = profile.getId() != null;
+        if (existing) domain.expectedVersion(r, body, "profileVersion", profile.getProfileVersion());
+        if (body.hasNonNull("profileVersion") && !Objects.equals(profile.getProfileVersion(), body.get("profileVersion").asLong()))
+            throw conflict("Phiên bản hồ sơ đã thay đổi");
+        List<ProfileLifestyle> changes = body.has("criteria") ? parseLifestyles(body.get("criteria")) : null;
+        applyProfile(profile, body, tenant);
+        if (existing) profile.setProfileVersion(profile.getProfileVersion() + 1);
+        profile = profiles.saveAndFlush(profile);
+        if (changes != null) replaceLifestyles(profile.getId(), changes);
+        return ok("PUT", profileData(profile));
+    }
     public ApiResponseDto<?> publicProfile(HttpServletRequest r,Long id){accounts.authenticatedUserId(r);return ok("GET",publicProfileData(profiles.findById(id).filter(p->p.isActive()||p.getTenantId().equals(accounts.authenticatedUserId(r))||domain.exists("SELECT id FROM roommate_requests WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?)",p.getTenantId(),accounts.authenticatedUserId(r),accounts.authenticatedUserId(r),p.getTenantId())).orElseThrow(()->notFound("Không tìm thấy hồ sơ"))));}
     public ApiResponseDto<?> criterionList(HttpServletRequest r){accounts.authenticatedUserId(r);return ok("GET",criteria.findByActiveTrue().stream().map(this::criterionData).toList());}
     public ApiResponseDto<?> myLifestyles(HttpServletRequest r){return ok("GET",lifestyles.findByProfileId(my(r).getId()).stream().map(this::lifestyleData).toList());}
-    @Transactional public ApiResponseDto<?> saveLifestyles(HttpServletRequest r,JsonNode b){RoommateProfile p=my(r);if(b==null||!b.has("criteria")||!b.get("criteria").isArray())throw bad("criteria là bắt buộc");lifestyles.deleteByProfileId(p.getId());lifestyles.flush();Set<Long> seen=new HashSet<>();List<ProfileLifestyle> out=new ArrayList<>();for(JsonNode n:b.get("criteria")){Long cid=longValue(n,"criterionId");LifestyleCriterion c=criteria.findById(cid).filter(LifestyleCriterion::isActive).orElseThrow(()->bad("criterionId không hợp lệ"));if(!seen.add(cid))throw bad("Tiêu chí bị trùng");JsonNode self=n.get("selfValue"),pref=n.get("preferredValue");validateValue(c,self);validateValue(c,pref);if((self==null||self.isNull())&&(pref==null||pref.isNull()))throw bad("Mỗi tiêu chí cần selfValue hoặc preferredValue");int imp=n.path("importance").asInt(1);if(imp<0||imp>5)throw bad("importance phải từ 0 đến 5");ProfileLifestyle x=new ProfileLifestyle();x.setProfileId(p.getId());x.setCriterionId(c.getId());x.setSelfValue(self==null||self.isNull()?null:self.toString());x.setPreferredValue(pref==null||pref.isNull()?null:pref.toString());x.setMandatory(n.path("isMandatory").asBoolean(false));x.setImportance(imp);out.add(lifestyles.save(x));}p.setProfileVersion(Optional.ofNullable(p.getProfileVersion()).orElse(1L)+1);profiles.save(p);return ok("PUT",Map.of("profileVersion",p.getProfileVersion(),"items",out.stream().map(this::lifestyleData).toList()));}
-    private record Match(RoommateProfile profile, RoommateFeatures.Pair pair, int previewScore) {}
+    @Transactional
+    public ApiResponseDto<?> saveLifestyles(HttpServletRequest r, JsonNode body) {
+        Long tenant = accounts.authenticatedUserId(r);
+        lockProfileOwners(tenant, tenant);
+        RoommateProfile profile = my(r);
+        if (body != null && body.hasNonNull("profileVersion"))
+            domain.expectedVersion(r, body, "profileVersion", profile.getProfileVersion());
+        List<ProfileLifestyle> changes = parseLifestyles(body == null ? null : body.get("criteria"));
+        List<ProfileLifestyle> saved = replaceLifestyles(profile.getId(), changes);
+        profile.setProfileVersion(profile.getProfileVersion() + 1);
+        profiles.save(profile);
+        return ok("PUT", Map.of("profileVersion", profile.getProfileVersion(), "items", saved.stream().map(this::lifestyleData).toList()));
+    }
+
+    private List<ProfileLifestyle> parseLifestyles(JsonNode rows) {
+        if (rows == null || !rows.isArray()) throw bad("criteria là bắt buộc");
+        Set<Long> seen = new HashSet<>();
+        List<ProfileLifestyle> values = new ArrayList<>();
+        for (JsonNode row : rows) {
+            Long id = longValue(row, "criterionId");
+            LifestyleCriterion criterion = criteria.findById(id).filter(LifestyleCriterion::isActive)
+                .orElseThrow(() -> bad("criterionId không hợp lệ"));
+            if (!seen.add(id)) throw bad("Tiêu chí bị trùng");
+            JsonNode self = row.hasNonNull("selfValue") ? row.get("selfValue") : null;
+            JsonNode preferred = row.hasNonNull("preferredValue") ? row.get("preferredValue") : null;
+            if (self == null && preferred == null) throw bad("Mỗi tiêu chí cần giá trị bản thân hoặc mong muốn");
+            validateValue(criterion, self, true);
+            validateValue(criterion, preferred, false);
+            int importance = row.path("importance").asInt(1);
+            if (importance < 0 || importance > 5) throw bad("Mức độ quan trọng phải từ 0 đến 5");
+            boolean mandatory = row.path("isMandatory").asBoolean(false);
+            if (mandatory && preferred == null) throw bad("Tiêu chí bắt buộc cần có giá trị mong muốn");
+            ProfileLifestyle value = new ProfileLifestyle();
+            value.setCriterionId(id);
+            value.setSelfValue(self == null ? null : self.toString());
+            value.setPreferredValue(preferred == null ? null : preferred.toString());
+            value.setMandatory(mandatory);
+            value.setImportance(importance);
+            values.add(value);
+        }
+        return values;
+    }
+
+    private List<ProfileLifestyle> replaceLifestyles(Long profileId, List<ProfileLifestyle> values) {
+        lifestyles.deleteByProfileId(profileId);
+        lifestyles.flush();
+        values.forEach(value -> value.setProfileId(profileId));
+        return lifestyles.saveAll(values);
+    }
+
+    private void lockProfileOwners(Long first, Long second) {
+        domain.jdbc.queryForList("SELECT id FROM users WHERE id IN (?,?) ORDER BY id FOR UPDATE", first, second);
+    }
+
+    private record ActiveProfile(long version, String displayName, String gender) {}
+    private record Match(RoommateProfile profile, RoommateFeatures.Pair pair, String revision,
+                         Map<Long, RoommateFeatures.Preference> preferences, RoommateVectors.ProfileVectors vectors) {}
 
     public ApiResponseDto<?> matches(HttpServletRequest r) {
         RoommateProfile mine = my(r);
         if (!mine.isActive()) return ok("GET", List.of());
         var candidates = profiles.findByActiveTrue().stream().filter(p -> !p.getId().equals(mine.getId())).toList();
         var inputs = preferences();
-        var versions = activeVersions();
-        if (!Objects.equals(versions.get(mine.getId()), mine.getProfileVersion())) return ok("GET", List.of());
+        var active = activeProfiles();
+        if (!current(active, mine)) return ok("GET", List.of());
         var first = inputs.getOrDefault(mine.getId(), Map.of());
+        var viewer = RoommateVectors.profile(mine, first, active.get(mine.getId()).gender());
+        var reviewed = reviewsBy(mine);
+        boolean onlyLiked = "liked".equals(r.getParameter("reviewed"));
         List<Match> matches = new ArrayList<>();
         for (var candidate : candidates) {
-            if (!Objects.equals(versions.get(candidate.getId()), candidate.getProfileVersion())) continue;
+            if (!current(active, candidate)) continue;
             var second = inputs.getOrDefault(candidate.getId(), Map.of());
             if (RoommateFeatures.compatible(first, second) && RoommateFeatures.compatible(second, first)) {
-                matches.add(new Match(candidate, RoommateFeatures.build(mine, candidate, first, second), score(mine, candidate)));
+                var pair = RoommateFeatures.build(mine, candidate, first, second);
+                String revision = feedbackRevision(mine, candidate, pair);
+                Boolean vote = reviewed.get(revision);
+                if (onlyLiked ? Boolean.TRUE.equals(vote) : vote == null) {
+                    matches.add(new Match(candidate, pair, revision, second,
+                        RoommateVectors.profile(candidate, second, active.get(candidate.getId()).gender())));
+                }
             }
         }
-        var prediction = inference.scoreRoommates(matches.stream().map(match -> match.pair().values()).toList());
-        var latest = activeVersions();
-        if (!Objects.equals(latest.get(mine.getId()), mine.getProfileVersion())) return ok("GET", List.of());
+        var similarity = vectors.compare(viewer, matches.stream().map(Match::vectors).toList());
+        var shortlisted = java.util.stream.IntStream.range(0, matches.size()).boxed()
+            .sorted(Comparator.<Integer>comparingDouble(index -> similarity.scores().get(index)).reversed()
+                .thenComparingLong(index -> matches.get(index).profile().getId()))
+            .limit(onlyLiked ? matches.size() : RERANK_WINDOW).toList();
+        var prediction = onlyLiked ? Optional.<InferenceClient.Scores>empty()
+            : inference.scoreRoommates(shortlisted.stream().map(index -> matches.get(index).pair().values()).toList());
+        var latest = activeProfiles();
+        if (!current(latest, mine)) return ok("GET", List.of());
         var responses = new ArrayList<Map<String,Object>>();
-        for (int i = 0; i < matches.size(); i++) {
-            Match match = matches.get(i);
+        for (int i = 0; i < shortlisted.size(); i++) {
+            int index = shortlisted.get(i);
+            Match match = matches.get(index);
             RoommateProfile candidate = match.profile();
-            if (!Objects.equals(latest.get(candidate.getId()), candidate.getProfileVersion())) continue;
+            if (!current(latest, candidate)) continue;
             Map<String,Object> item = new LinkedHashMap<>();
-            item.put("profile", publicProfileData(candidate));
-            item.put("score", prediction.isPresent() ? prediction.get().values().get(i) : match.previewScore());
-            item.put("algorithmVersion", prediction.map(InferenceClient.Scores::version).orElse("preview-v1"));
-            item.put("method", prediction.isPresent() ? "logistic-regression" : "rules");
+            Map<String,Object> summary = publicProfileData(candidate);
+            summary.put("displayName", latest.get(candidate.getId()).displayName());
+            summary.put("lifestyles", match.preferences().values().stream().filter(p -> p.self() != null && !p.self().isNull())
+                .map(p -> Map.of("code", p.code(), "label", p.name(), "value", p.self())).toList());
+            item.put("profile", summary);
+            item.put("score", prediction.isPresent() ? prediction.get().values().get(i) : similarity.scores().get(index));
+            item.put("similarity", similarity.scores().get(index));
+            item.put("embeddingVersion", similarity.version());
+            item.put("algorithmVersion", prediction.map(InferenceClient.Scores::version).orElse(similarity.version()));
+            item.put("method", prediction.isPresent() ? "logistic-regression" : "embedding-cosine");
             item.put("explanations", match.pair().explanations());
-            item.put("feedbackRevision", feedbackRevision(mine, candidate, match.pair()));
+            item.put("feedbackRevision", match.revision());
             responses.add(item);
         }
         responses.sort(Comparator.<Map<String,Object>>comparingDouble(item -> ((Number)item.get("score")).doubleValue())
-            .reversed().thenComparingLong(item -> ((Number)((Map<?,?>)item.get("profile")).get("id")).longValue()));
+            .reversed().thenComparing(Comparator.comparingDouble((Map<String,Object> item) -> ((Number)item.get("similarity")).doubleValue()).reversed())
+            .thenComparingLong(item -> ((Number)((Map<?,?>)item.get("profile")).get("id")).longValue()));
         return ok("GET", responses);
     }
 
     @Transactional
     public ApiResponseDto<?> feedback(HttpServletRequest r, Long profileId, JsonNode body) {
         if (body == null || !body.path("suitable").isBoolean()) throw bad("Chọn phù hợp hoặc không phù hợp");
+        boolean suitable = body.path("suitable").asBoolean();
+        if (body.has("sendInvitation") && !body.path("sendInvitation").isBoolean())
+            throw bad("sendInvitation phải là true hoặc false");
+        boolean sendInvitation = body.path("sendInvitation").asBoolean(false);
+        if (sendInvitation && !suitable) throw bad("Chỉ hồ sơ được chọn phù hợp mới gửi lời mời");
+        Long actor = accounts.authenticatedUserId(r);
+        Long peerOwner = domain.jdbc.queryForList("SELECT tenant_id FROM roommate_profiles WHERE id=?", Long.class, profileId)
+            .stream().findFirst().orElseThrow(() -> notFound("Không tìm thấy hồ sơ"));
+        if (actor.equals(peerOwner)) throw bad("Chọn hồ sơ của người khác");
+        lockProfileOwners(actor, peerOwner);
         RoommateProfile mine = my(r);
-        if (mine.getId().equals(profileId)) throw bad("Chọn hồ sơ của người khác");
         RoommateProfile peer = profiles.findById(profileId).orElseThrow(() -> notFound("Không tìm thấy hồ sơ"));
-        var current = activeVersions();
-        if (!Objects.equals(current.get(mine.getId()), mine.getProfileVersion())
-                || !Objects.equals(current.get(peer.getId()), peer.getProfileVersion())) throw conflict("Hồ sơ không còn khả dụng");
+        var active = activeProfiles();
+        if (!current(active, mine) || !current(active, peer)) throw conflict("Hồ sơ không còn khả dụng");
         var inputs = preferences();
         var first = inputs.getOrDefault(mine.getId(), Map.of());
         var second = inputs.getOrDefault(peer.getId(), Map.of());
@@ -85,7 +189,10 @@ public class RoommateService {
         if (!revision.equals(body.path("feedbackRevision").asText())) throw conflict("Hồ sơ đã thay đổi. Hãy tải lại gợi ý.");
         boolean isLow = mine.getId() < peer.getId();
         RoommateProfile low = isLow ? mine : peer, high = isLow ? peer : mine;
-        boolean suitable = body.path("suitable").asBoolean();
+        boolean alreadyLiked = sendInvitation && Boolean.TRUE.equals(reviewsBy(mine).get(revision));
+        int baseline = (int) Math.round(100 * RoommateVectors.structured(
+            RoommateVectors.profile(mine, first, active.get(mine.getId()).gender()),
+            RoommateVectors.profile(peer, second, active.get(peer.getId()).gender())));
         domain.jdbc.update("""
             INSERT INTO roommate_pair_feedback (low_profile_id,high_profile_id,low_profile_version,high_profile_version,
                 feature_version,feature_hash,features,preview_score,low_suitable,high_suitable)
@@ -93,8 +200,32 @@ public class RoommateService {
             ON DUPLICATE KEY UPDATE low_suitable=COALESCE(VALUES(low_suitable),low_suitable),
                 high_suitable=COALESCE(VALUES(high_suitable),high_suitable),updated_at=UTC_TIMESTAMP(6)
             """, low.getId(), high.getId(), low.getProfileVersion(), high.getProfileVersion(), InferenceClient.FEATURE_VERSION,
-            revision, domain.json(pair.values()), score(low, high), isLow ? suitable : null, isLow ? null : suitable);
-        return ok("PUT", Map.of("recorded", true));
+            revision, domain.json(pair.values()), baseline, isLow ? suitable : null, isLow ? null : suitable);
+        if (!sendInvitation) return ok("PUT", Map.of("recorded", true));
+        Optional<RoommateRequest> existing = openRequest(actor, peerOwner);
+        if (existing.isPresent())
+            return ok("PUT", Map.of("recorded", true, "invitationStatus", "ALREADY_OPEN", "invitationId", existing.get().getId()));
+        if (alreadyLiked) return ok("PUT", Map.of("recorded", true));
+        RoommateRequest invitation = inviteFromSwipe(mine, peer);
+        return ok("PUT", Map.of("recorded", true, "invitationStatus", "SENT", "invitationId", invitation.getId()));
+    }
+
+    private RoommateRequest inviteFromSwipe(RoommateProfile mine, RoommateProfile peer) {
+        Long contractId = representativeContract(peer).or(() -> representativeContract(mine)).orElse(null);
+        boolean external = "EXTERNAL".equals(peer.getHousingStatus()) || "EXTERNAL".equals(mine.getHousingStatus());
+        String scenario = contractId != null ? "JOIN_SYSTEM_ROOM" : external ? "JOIN_EXTERNAL_HOME" : "SEARCH_TOGETHER";
+        return saveRequest(mine.getTenantId(), peer.getTenantId(), scenario, contractId,
+            "Chào bạn, mình thấy hồ sơ của bạn phù hợp và muốn trao đổi thêm về việc ở ghép.");
+    }
+
+    private Optional<Long> representativeContract(RoommateProfile profile) {
+        if (!"IN_SYSTEM".equals(profile.getHousingStatus()) || profile.getCurrentRoomTenantId() == null)
+            return Optional.empty();
+        return domain.jdbc.queryForList("""
+            SELECT c.id FROM contracts c JOIN room_tenants rt
+                ON c.representative_room_tenant_id=rt.id AND rt.contract_id=c.id
+            WHERE rt.id=? AND rt.tenant_id=? AND rt.status='ACTIVE' AND c.status='ACTIVE'
+            """, Long.class, profile.getCurrentRoomTenantId(), profile.getTenantId()).stream().findFirst();
     }
 
     private String feedbackRevision(RoommateProfile a, RoommateProfile b, RoommateFeatures.Pair pair) {
@@ -103,26 +234,47 @@ public class RoommateService {
             + ":" + low.getProfileVersion() + ":" + high.getProfileVersion() + ":" + domain.json(pair.values()));
     }
 
-    private Map<Long,Long> activeVersions() {
+    private Map<String, Boolean> reviewsBy(RoommateProfile viewer) {
         return domain.jdbc.query("""
-            SELECT p.id,p.profile_version FROM roommate_profiles p JOIN users u ON u.id=p.tenant_id
+            SELECT feature_hash, low_suitable AS suitable FROM roommate_pair_feedback
+            WHERE low_profile_id=? AND low_profile_version=? AND low_suitable IS NOT NULL AND feature_version=?
+            UNION ALL
+            SELECT feature_hash, high_suitable AS suitable FROM roommate_pair_feedback
+            WHERE high_profile_id=? AND high_profile_version=? AND high_suitable IS NOT NULL AND feature_version=?
+            """, rs -> {
+                Map<String, Boolean> reviews = new HashMap<>();
+                while (rs.next()) reviews.put(rs.getString(1), rs.getBoolean(2));
+                return reviews;
+            }, viewer.getId(), viewer.getProfileVersion(), InferenceClient.FEATURE_VERSION,
+               viewer.getId(), viewer.getProfileVersion(), InferenceClient.FEATURE_VERSION);
+    }
+
+    private boolean current(Map<Long, ActiveProfile> active, RoommateProfile profile) {
+        ActiveProfile value = active.get(profile.getId());
+        return value != null && value.version() == profile.getProfileVersion();
+    }
+
+    private Map<Long, ActiveProfile> activeProfiles() {
+        return domain.jdbc.query("""
+            SELECT p.id,p.profile_version,u.full_name,person.gender FROM roommate_profiles p JOIN users u ON u.id=p.tenant_id
+            LEFT JOIN personal_profiles person ON person.user_id=u.id
             WHERE p.active=TRUE AND u.status='ACTIVE'
             """, rs -> {
-                Map<Long,Long> values = new HashMap<>();
-                while (rs.next()) values.put(rs.getLong(1), rs.getLong(2));
+                Map<Long, ActiveProfile> values = new HashMap<>();
+                while (rs.next()) values.put(rs.getLong(1), new ActiveProfile(rs.getLong(2), rs.getString(3), rs.getString(4)));
                 return values;
             });
     }
 
     private Map<Long,Map<Long,RoommateFeatures.Preference>> preferences() {
         return domain.jdbc.query("""
-            SELECT l.*,c.value_type FROM profile_lifestyles l JOIN lifestyle_criteria c ON c.id=l.criterion_id
+            SELECT l.*,c.value_type,c.code,c.name FROM profile_lifestyles l JOIN lifestyle_criteria c ON c.id=l.criterion_id
             JOIN roommate_profiles p ON p.id=l.profile_id WHERE c.active=TRUE AND p.active=TRUE
             ORDER BY l.profile_id,l.criterion_id
             """, rs -> {
                 Map<Long,Map<Long,RoommateFeatures.Preference>> values = new HashMap<>();
                 while (rs.next()) {
-                    var pref = new RoommateFeatures.Preference(rs.getString("value_type"), parsePreference(rs.getString("self_value")),
+                    var pref = new RoommateFeatures.Preference(rs.getString("code"), rs.getString("name"), rs.getString("value_type"), parsePreference(rs.getString("self_value")),
                         parsePreference(rs.getString("preferred_value")), rs.getBoolean("is_mandatory"), rs.getInt("importance"));
                     values.computeIfAbsent(rs.getLong("profile_id"), ignored -> new LinkedHashMap<>())
                         .put(rs.getLong("criterion_id"), pref);
@@ -139,17 +291,69 @@ public class RoommateService {
     @Transactional public ApiResponseDto<?> adminCreateCriterion(HttpServletRequest r,JsonNode b){accounts.requireAdminId(r);LifestyleCriterion c=new LifestyleCriterion();applyCriterion(c,b);return ok("POST",criterionData(criteria.save(c)));}
     @Transactional public ApiResponseDto<?> adminUpdateCriterion(HttpServletRequest r,Long id,JsonNode b){accounts.requireAdminId(r);LifestyleCriterion c=criteria.findById(id).orElseThrow(()->notFound("Không tìm thấy tiêu chí"));if(b.hasNonNull("valueType")&&!b.get("valueType").asText().equals(c.getValueType())&&domain.exists("SELECT id FROM profile_lifestyles WHERE criterion_id=?",id))throw conflict("Tạo tiêu chí mới để giữ nghĩa lịch sử");com.fasterxml.jackson.databind.node.ObjectNode merged=new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(criterionData(c));b.fields().forEachRemaining(e->merged.set(e.getKey(),e.getValue()));applyCriterion(c,merged);return ok("PATCH",criterionData(criteria.save(c)));}
     public ApiResponseDto<?> requestList(HttpServletRequest r){Long me=accounts.authenticatedUserId(r);String direction=r.getParameter("direction"),status=r.getParameter("status");List<RoommateRequest> all=requests.findBySenderIdOrReceiverIdOrderByIdDesc(me,me);List<RoommateRequest> f=all.stream().filter(x->status==null||status.equals(x.getStatus())).filter(x->direction==null||(direction.equals("incoming")?x.getReceiverId().equals(me):x.getSenderId().equals(me))).toList();long incoming=all.stream().filter(x->x.getReceiverId().equals(me)).count(),outgoing=all.stream().filter(x->x.getSenderId().equals(me)).count();return ok("GET",Map.of("items",f.stream().map(this::requestData).toList(),"counts",Map.of("incoming",incoming,"outgoing",outgoing)));}
-    @Transactional public ApiResponseDto<?> sendRequest(HttpServletRequest r,JsonNode b){Long sender=accounts.authenticatedUserId(r);if(b==null||!b.hasNonNull("receiverId"))throw bad("receiverId là bắt buộc");Long receiver=b.get("receiverId").asLong();if(sender.equals(receiver))throw bad("Không thể gửi lời mời cho chính mình");String scenario=text(b,"scenario");if(!Set.of("SEARCH_TOGETHER","JOIN_SYSTEM_ROOM","JOIN_EXTERNAL_HOME").contains(scenario))throw bad("scenario không hợp lệ");requireActiveProfile(sender);requireActiveProfile(receiver);if(openPair(sender,receiver))throw conflict("Hai người đã có kết nối đang mở");RoommateRequest x=new RoommateRequest();x.setSenderId(sender);x.setReceiverId(receiver);x.setScenario(scenario);if(b.hasNonNull("targetContractId")){Long cid=b.get("targetContractId").asLong();if(!domain.representative(cid,sender)&&!domain.representative(cid,receiver))throw forbidden("Một trong hai bên phải là đại diện phòng");x.setTargetContractId(cid);}x.setMessage(text(b,"message"));return ok("POST",requestData(requests.save(x)));}
+    @Transactional
+    public ApiResponseDto<?> sendRequest(HttpServletRequest r, JsonNode body) {
+        Long sender = accounts.authenticatedUserId(r);
+        Long receiver = longValue(body, "receiverId");
+        if (sender.equals(receiver)) throw bad("Không thể gửi lời mời cho chính mình");
+        String scenario = text(body, "scenario");
+        if (!Set.of("SEARCH_TOGETHER", "JOIN_SYSTEM_ROOM", "JOIN_EXTERNAL_HOME").contains(scenario))
+            throw bad("scenario không hợp lệ");
+        lockProfileOwners(sender, receiver);
+        requireActiveProfile(sender);
+        requireActiveProfile(receiver);
+        if (openRequest(sender, receiver).isPresent()) throw conflict("Hai người đã có kết nối đang mở");
+        Long contractId = body.hasNonNull("targetContractId") ? body.get("targetContractId").asLong() : null;
+        if (contractId != null && !domain.representative(contractId, sender) && !domain.representative(contractId, receiver))
+            throw forbidden("Một trong hai bên phải là đại diện phòng");
+        return ok("POST", requestData(saveRequest(sender, receiver, scenario, contractId, text(body, "message"))));
+    }
+
+    private RoommateRequest saveRequest(Long sender, Long receiver, String scenario, Long contractId, String message) {
+        RoommateRequest invitation = new RoommateRequest();
+        invitation.setSenderId(sender);
+        invitation.setReceiverId(receiver);
+        invitation.setScenario(scenario);
+        invitation.setTargetContractId(contractId);
+        invitation.setMessage(message);
+        return requests.save(invitation);
+    }
     @Transactional public ApiResponseDto<?> respond(HttpServletRequest r,Long id,JsonNode b){Long me=accounts.authenticatedUserId(r);domain.jdbc.queryForList("SELECT id FROM roommate_requests WHERE id=? FOR UPDATE",id);RoommateRequest x=request(id);if(!x.getReceiverId().equals(me))throw forbidden("Chỉ người nhận mới được phản hồi");if(!"PENDING".equals(x.getStatus()))throw conflict("Lời mời không còn chờ xử lý");String d=text(b,"decision");if(!Set.of("ACCEPT","REJECT").contains(d))throw bad("decision phải là ACCEPT hoặc REJECT");x.setStatus("ACCEPT".equals(d)?"ACCEPTED":"REJECTED");x.setRespondedAt(LocalDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS));Map<String,Object> result=new LinkedHashMap<>();result.put("request",requestData(requests.save(x)));result.put("conversationId","ACCEPTED".equals(x.getStatus())?((Map<?,?>)messaging.roommateConversation(r,id).data()).get("id"):null);return ok("POST",result);}
     @Transactional public ApiResponseDto<?> cancel(HttpServletRequest r,Long id,JsonNode b){Long me=accounts.authenticatedUserId(r);RoommateRequest x=request(id);if(!x.getSenderId().equals(me))throw forbidden("Chỉ người gửi mới được hủy");if(!"PENDING".equals(x.getStatus()))throw conflict("Lời mời không còn chờ xử lý");x.setStatus("CANCELLED");return ok("POST",requestData(requests.save(x)));}
     @Transactional public ApiResponseDto<?> end(HttpServletRequest r,Long id,JsonNode b){Long me=accounts.authenticatedUserId(r);domain.jdbc.queryForList("SELECT id FROM roommate_requests WHERE id=? FOR UPDATE",id);RoommateRequest x=request(id);if(!x.getSenderId().equals(me)&&!x.getReceiverId().equals(me))throw forbidden("Không có quyền kết thúc kết nối");if(!"ACCEPTED".equals(x.getStatus())||x.getEndedAt()!=null)throw conflict("Kết nối đã kết thúc hoặc chưa được chấp nhận");x.setEndedAt(LocalDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS));x.setEndReason(text(b,"reason"));return ok("POST",requestData(requests.save(x)));}
     private RoommateProfile my(HttpServletRequest r){Long id=accounts.authenticatedUserId(r);return profiles.findByTenantId(id).orElseThrow(()->notFound("Chưa tạo hồ sơ ở ghép"));}
     private void applyProfile(RoommateProfile p,JsonNode b,Long tenant){String h=text(b,"housingStatus");if(!Set.of("NO_ACCOMMODATION","IN_SYSTEM","EXTERNAL").contains(h))throw bad("housingStatus không hợp lệ");if(!b.hasNonNull("availableFrom"))throw bad("availableFrom là bắt buộc");try{p.setAvailableFrom(LocalDate.parse(text(b,"availableFrom")));}catch(Exception e){throw bad("availableFrom không hợp lệ");}p.setTenantId(tenant);p.setHousingStatus(h);List<Long> active=domain.jdbc.queryForList("SELECT id FROM room_tenants WHERE tenant_id=? AND status='ACTIVE'",Long.class,tenant);if(!active.isEmpty()){h="IN_SYSTEM";p.setHousingStatus(h);p.setCurrentRoomTenantId(active.get(0));}else{if("IN_SYSTEM".equals(h))throw bad("Không có lượt cư trú ACTIVE của bạn");p.setCurrentRoomTenantId(null);}p.setExternalContext("EXTERNAL".equals(h)?text(b,"externalContext"):null);p.setBudgetMin(decimal(b,"budgetMin"));p.setBudgetMax(decimal(b,"budgetMax"));p.setPreferredLocation(text(b,"preferredLocation"));p.setPreferredGender(text(b,"preferredGender"));p.setActive(b.path("active").asBoolean(false));if("IN_SYSTEM".equals(h)&&p.getCurrentRoomTenantId()==null)throw bad("IN_SYSTEM cần currentRoomTenantId");if(!"IN_SYSTEM".equals(h)&&p.getCurrentRoomTenantId()!=null)throw bad("Chỉ IN_SYSTEM mới có currentRoomTenantId");if(p.getBudgetMin()!=null&&p.getBudgetMin().signum()<0||p.getBudgetMax()!=null&&p.getBudgetMax().signum()<0)throw bad("Ngân sách không được âm");if(p.getBudgetMin()!=null&&p.getBudgetMax()!=null&&p.getBudgetMax().compareTo(p.getBudgetMin())<0)throw bad("budgetMax phải lớn hơn budgetMin");}
-    private void validateValue(LifestyleCriterion c,JsonNode value){if(value==null||value.isNull())return;boolean valid=switch(c.getValueType()){case "BOOLEAN"->value.isBoolean();case "NUMBER"->value.isNumber();case "TIME"->value.isTextual()&&value.asText().matches("([01][0-9]|2[0-3]):[0-5][0-9]");case "RANGE"->value.isArray()&&value.size()==2&&value.get(0).isNumber()&&value.get(1).isNumber()&&value.get(0).decimalValue().compareTo(value.get(1).decimalValue())<=0;case "CATEGORY"->value.isTextual();default->false;};if(!valid)throw bad("Giá trị không đúng kiểu tiêu chí "+c.getCode());if("CATEGORY".equals(c.getValueType())&&c.getAllowedValues()!=null){try{JsonNode allowed=new com.fasterxml.jackson.databind.ObjectMapper().readTree(c.getAllowedValues());boolean found=false;for(JsonNode v:allowed)if(v.equals(value))found=true;if(!found)throw bad("Giá trị ngoài danh mục cho phép");}catch(com.fasterxml.jackson.core.JsonProcessingException e){throw bad("Danh mục tiêu chí không hợp lệ");}}}
+    private void validateValue(LifestyleCriterion criterion, JsonNode value, boolean self) {
+        if (value == null) return;
+        boolean valid = switch (criterion.getValueType()) {
+            case "BOOLEAN" -> value.isBoolean();
+            case "NUMBER" -> value.isNumber() && Double.isFinite(value.asDouble());
+            case "TIME" -> value.isTextual() && value.asText().matches("([01][0-9]|2[0-3]):[0-5][0-9]");
+            case "RANGE" -> (self && value.isNumber() && Double.isFinite(value.asDouble()))
+                || value.isArray() && value.size() == 2 && value.get(0).isNumber() && value.get(1).isNumber()
+                && Double.isFinite(value.get(0).asDouble()) && Double.isFinite(value.get(1).asDouble())
+                && value.get(0).decimalValue().compareTo(value.get(1).decimalValue()) <= 0;
+            case "CATEGORY" -> value.isTextual();
+            default -> false;
+        };
+        if (!valid) throw bad("Giá trị không đúng kiểu tiêu chí " + criterion.getName());
+        if (Set.of("CLEANLINESS", "NOISE_LEVEL").contains(criterion.getCode()) && "NUMBER".equals(criterion.getValueType())
+                && (value.asDouble() != value.asInt() || value.asInt() < 1 || value.asInt() > 5))
+            throw bad(criterion.getName() + " cần chọn mức từ 1 đến 5");
+        if ("CATEGORY".equals(criterion.getValueType()) && criterion.getAllowedValues() != null) {
+            JsonNode allowed = parsePreference(criterion.getAllowedValues());
+            if (allowed == null || !allowed.isArray()) throw bad("Danh mục tiêu chí không hợp lệ");
+            for (JsonNode option : allowed) if (option.equals(value)) return;
+            throw bad("Giá trị ngoài danh mục của " + criterion.getName());
+        }
+    }
     private void applyCriterion(LifestyleCriterion c,JsonNode b){String code=text(b,"code"),name=text(b,"name"),cat=text(b,"category"),type=text(b,"valueType");if(code.isBlank()||name.isBlank()||cat.isBlank()||!Set.of("BOOLEAN","NUMBER","CATEGORY","TIME","RANGE").contains(type))throw bad("Thông tin tiêu chí không hợp lệ");c.setCode(code);c.setName(name);c.setCategory(cat);c.setValueType(type);if(b.has("allowedValues"))c.setAllowedValues(b.get("allowedValues").toString());if(b.has("active"))c.setActive(b.get("active").asBoolean());}
-    private int score(RoommateProfile a,RoommateProfile b){int s=0;if(Objects.equals(a.getHousingStatus(),b.getHousingStatus()))s+=30;if(overlap(a.getBudgetMin(),a.getBudgetMax(),b.getBudgetMin(),b.getBudgetMax()))s+=40;if(a.getPreferredLocation()!=null&&a.getPreferredLocation().equalsIgnoreCase(b.getPreferredLocation()))s+=30;return s;}
-    private boolean overlap(BigDecimal a,BigDecimal b,BigDecimal c,BigDecimal d){return a==null||b==null||c==null||d==null||a.compareTo(d)<=0&&c.compareTo(b)<=0;}
-    private boolean openPair(Long a,Long b){return requests.findBySenderIdOrReceiverIdOrderByIdDesc(a,a).stream().anyMatch(x->(x.getSenderId().equals(b)||x.getReceiverId().equals(b))&&("PENDING".equals(x.getStatus())||"ACCEPTED".equals(x.getStatus())&&x.getEndedAt()==null));}
+    private Optional<RoommateRequest> openRequest(Long first, Long second) {
+        return requests.findBySenderIdOrReceiverIdOrderByIdDesc(first, first).stream()
+            .filter(request -> (request.getSenderId().equals(second) || request.getReceiverId().equals(second))
+                && ("PENDING".equals(request.getStatus()) || "ACCEPTED".equals(request.getStatus()) && request.getEndedAt() == null))
+            .findFirst();
+    }
     private void requireActiveProfile(Long id){profiles.findByTenantId(id).filter(RoommateProfile::isActive).orElseThrow(()->bad("Hai bên phải có hồ sơ ở ghép đang hoạt động"));}
     private RoommateRequest request(Long id){return requests.findById(id).orElseThrow(()->notFound("Không tìm thấy lời mời"));}
     private Map<String,Object> profileData(RoommateProfile p){Map<String,Object> m=new LinkedHashMap<>(publicProfileData(p));m.put("tenantId",p.getTenantId());m.put("profileVersion",p.getProfileVersion());m.put("currentRoomTenantId",p.getCurrentRoomTenantId());m.put("externalContext",p.getExternalContext());return m;}

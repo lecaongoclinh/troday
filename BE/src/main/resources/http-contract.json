@@ -903,5 +903,25 @@
     "method": "PUT",
     "path": "/api/v1/roommate-matches/{profileId}/feedback",
     "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/room-search-profile",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/room-search-profile",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/room-saved-search",
+    "status": 200
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/room-saved-search",
+    "status": 200
   }
 ]

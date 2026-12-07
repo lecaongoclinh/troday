@@ -55,14 +55,15 @@
 .chat-contacts, .chat-pane, .chat-context { min-height: 0; overflow: hidden; }
 .chat-contacts { display: flex; flex-direction: column; }
 .chat-contact-head { display: block; }
-.chat-contact-head > strong { font-size: 12px; display: block; margin-bottom: 14px; }
+.chat-contact-head > strong { font-size: 14px; display: block; margin-bottom: 12px; }
 .chat-search { display: flex; gap: 7px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .chat-search svg { width: 15px; height: 15px; color: var(--muted); }
-.chat-search input { border: 0; min-width: 0; width: 100%; outline: none; font-size: 10px; }
+.chat-search input { border: 0; min-width: 0; width: 100%; background: transparent; font-size: 12px; }
 .contact-list { overflow-y: auto; }
 .contact { display: flex; width: 100%; text-align: left; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); background: none; gap: 10px; align-items: center; }
 .contact-copy { min-width: 0; flex: 1; }
 .contact-name { display: block; font-size: 10px; }
+.contact-copy > small { color: var(--muted); font-size: 10px; }
 .contact-preview { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; font-size: 9px; }
 .contact-time { font-size: 7px; color: var(--muted); align-self: flex-start; margin-top: 3px; }
 .chat-pane { display: flex; flex-direction: column; }
@@ -71,13 +72,12 @@
 .chat-person-name > strong { display: block; font-size: 11px; }
 .chat-person-name > small { display: block; font-size: 8px; color: var(--muted); margin-top: 3px; }
 .chat-pane-body { flex: 1; overflow-y: auto; padding: 20px; }
-.chat-day-divider { font-size: 8px; color: #9aa794; text-align: center; margin: 0 0 25px; }
+.chat-day-divider { font-size: 11px; color: var(--muted); text-align: center; margin: 16px 0; }
 .message-row { display: flex; gap: 8px; align-items: flex-end; margin: 0 0 16px; }
 .message-row .avatar { width: 27px; height: 29px; font-size: 8px; border-radius: 10px; }
 .message-row.mine { justify-content: flex-end; }
 .message-bubble { max-width: 82%; font-size: 11px; }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.message-room { display: block; font-size: 8px; margin-bottom: 5px; color: var(--teal); }
 .message-meta { display: block; color: #a1ad9d; font-size: 7px; margin-top: 6px; text-align: right; }
 .chat-composer { flex-shrink: 0; background: white; padding: 14px; border-top: 1px solid var(--line); }
 .chat-compose-row { display: flex; gap: 9px; }
@@ -90,10 +90,24 @@
 .chat-context-card img { border-radius: 7px; height: 100px; width: 100%; object-fit: cover; }
 .chat-context-card strong { display: block; font-size: 9px; margin: 9px 3px 5px; }
 .chat-context-card small { display: block; font-size: 8px; color: var(--muted); margin: 0 3px 4px; }
-.chat-viewing-card { display: flex; align-items: center; gap: 13px; max-width: 340px; margin: 20px auto; padding: 16px; border: 1px solid var(--line); background: #fff; }
-.chat-viewing-card strong { font-size: 10px; font-weight: 500; }
-.chat-viewing-card p { font-size: 9px; color: var(--muted); margin: 4px 0 8px; }
-.chat-viewing-card .quick-icon { width: 35px; height: 35px; border-radius: 10px; }
+.chat-room-picker, .viewing-room-summary, .chat-peer-context { display: flex; align-items: center; gap: 8px; }
+.chat-room-picker { background: #f1f6ef; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin-bottom: 10px; color: var(--teal); font-size: 11px; }
+.chat-room-picker span { white-space: nowrap; }
+.chat-room-picker strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-room-picker svg, .viewing-room-summary svg, .chat-viewing-heading svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.viewing-room-summary { border: 1px solid var(--line); background: #f5f8f2; border-radius: 11px; padding: 12px; margin-bottom: 16px; }
+.viewing-room-summary small { display: block; color: var(--muted); margin-top: 4px; }
+.chat-pane-body .chat-room-event { max-width: 420px; margin: 0 auto 16px; }
+.chat-connection-note { font-size: 12px; color: var(--muted); text-align: center; }
+.chat-viewings { max-width: 450px; margin: 20px auto 0; }
+.chat-viewings h3 { font-size: 12px; margin: 0 0 8px; }
+.chat-viewing-card { margin-bottom: 9px; padding: 13px; border: 1px solid var(--line); background: #fff; }
+.chat-viewing-heading, .chat-viewing-heading strong, .chat-viewing-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chat-viewing-heading { justify-content: space-between; }
+.chat-viewing-heading strong { font-size: 12px; }
+.chat-viewing-card p { font-size: 11px; color: var(--muted); margin: 5px 0; overflow-wrap: anywhere; }
+.chat-viewing-card .chat-viewing-time { color: var(--ink); font-weight: 600; }
+.chat-viewing-actions { margin-top: 7px; }
 .shared-post-card { border: 1px solid var(--line); background: #f5f8f2; color: var(--ink); padding: 8px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
 .shared-post-card img { width: 70px; height: 70px; border-radius: 9px; object-fit: cover; }
 .shared-post-card strong { font-size: 10px; }
@@ -117,6 +131,25 @@
 .roommate-tags { display: flex; gap: 5px; flex-wrap: wrap; min-height: 50px; align-content: flex-start; }
 .roommate-tags span { font-size: 8px; padding: 5px 7px; background: #f3f6ef; color: #869779; border-radius: 6px; }
 .roommate-card > .button { width: 100%; margin-top: 10px; font-size: 10px; }
+.roommate-deck { display: grid; gap: 16px; width: min(100%, 460px); margin: 24px auto; }
+.roommate-swipe-card { touch-action: pan-y; user-select: none; cursor: grab; background: linear-gradient(155deg, #eef7ee, white 56%); }
+.roommate-swipe-card:active { cursor: grabbing; }
+.roommate-swipe-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.roommate-swipe-guide { width: min(390px, calc(100vw - 32px)); border: 0; border-radius: 20px; padding: 24px; color: var(--ink); background: #fff; box-shadow: 0 20px 56px #142f3255; }
+.roommate-swipe-guide::backdrop { background: #16372e66; backdrop-filter: blur(3px); }
+.roommate-swipe-guide h2 { margin: 0 0 16px; font-size: 21px; }
+.roommate-swipe-guide p { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+.roommate-swipe-guide p svg { width: 18px; color: var(--teal); flex: none; }
+.roommate-swipe-guide small { color: var(--muted); }
+.roommate-swipe-guide > .button { display: flex; width: 100%; margin-top: 18px; }
+.roommate-initials { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 18px; background: #dbeedb; color: var(--teal); font-size: 19px; font-weight: 700; }
+.roommate-deck .roommate-card h2 { font-size: 24px; }
+.roommate-deck .roommate-card > p, .roommate-deck .roommate-tags span, .roommate-editor label { font-size: 12px; }
+.roommate-deck .roommate-budget small { font-size: 11px; }
+.roommate-habit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 10px 0 16px; }
+.roommate-habit { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.roommate-habit legend { font-size: 13px; font-weight: 600; }
+.roommate-habit .form-grid { grid-template-columns: minmax(0, 1fr); }
 .invite-card { display: flex; align-items: center; gap: 17px; padding: 24px; }
 .invite-card > div:nth-child(2) { flex: 1; }
 .invite-card h3 { font-size: 12px; margin: 0; font-weight: 600; }

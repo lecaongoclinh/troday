@@ -564,16 +564,93 @@ class Regressions(unittest.TestCase):
                         if match['profile']['id'] == target['id'])
                    for user, target in [(first, right), (second, left)]]
         revision = matches[0]['feedbackRevision']
+        self.assertTrue(all(match['method'] in {'embedding-cosine', 'logistic-regression'} for match in matches))
+        self.assertTrue(all(-1 <= match['similarity'] <= 1 for match in matches))
         self.assertEqual(revision, matches[1]['feedbackRevision'])
         path = f"/roommate-matches/{right['id']}/feedback"
         self.assertEqual(401, call(path, body={'feedbackRevision': revision, 'suitable': True}, method='PUT')[0])
         self.assertEqual(409, call(path, first['accessToken'], {'feedbackRevision': 'old', 'suitable': True}, 'PUT')[0])
-        self.assertTrue(data(path, first['accessToken'], {'feedbackRevision': revision, 'suitable': True}, 'PUT')['recorded'])
+        right_swipe = {'feedbackRevision': revision, 'suitable': True, 'sendInvitation': True}
+        sent = data(path, first['accessToken'], right_swipe, 'PUT')
+        self.assertTrue(sent['recorded'])
+        self.assertEqual('SENT', sent['invitationStatus'])
+        self.assertEqual('ALREADY_OPEN', data(path, first['accessToken'], right_swipe, 'PUT')['invitationStatus'])
+        invitations = rows(data('/roommate-requests?direction=incoming', second['accessToken']))
+        self.assertEqual([(sent['invitationId'], 'PENDING')], [(item['id'], item['status']) for item in invitations])
+        self.assertNotIn(right['id'], [match['profile']['id'] for match in rows(data('/roommate-matches', first['accessToken']))])
+        self.assertIn(right['id'], [match['profile']['id'] for match in rows(data('/roommate-matches?reviewed=liked', first['accessToken']))])
         query = f"SELECT low_suitable,high_suitable FROM roommate_pair_feedback WHERE low_profile_id={left['id']} AND high_profile_id={right['id']}"
         self.assertEqual('1\tNULL', sql(query))
         data(f"/roommate-matches/{left['id']}/feedback", second['accessToken'], {
             'feedbackRevision': revision, 'suitable': False,
         }, 'PUT')
         self.assertEqual('1\t0', sql(query))
+        self.assertEqual([], rows(data('/roommate-requests?direction=outgoing', second['accessToken'])))
+        data(f"/roommate-requests/{sent['invitationId']}/cancel", first['accessToken'], {}, 'POST')
+        self.assertNotIn('invitationId', data(path, first['accessToken'], right_swipe, 'PUT'))
+        invitations = rows(data('/roommate-requests?direction=outgoing', first['accessToken']))
+        self.assertEqual([(sent['invitationId'], 'CANCELLED')], [(item['id'], item['status']) for item in invitations])
+
+    def test_28_room_search_profile_is_private_and_applies_filters_without_keywords(self):
+        tenant = self.a['accessToken']
+        other = self.b['accessToken']
+        profile_path = '/me/room-search-profile'
+        results_path = '/recommendations/rooms?useProfile=true'
+        example = data('/posts?pageSize=1')['items'][0]
+        self.assertIsNone(data(profile_path, tenant))
+        self.assertEqual(401, call(results_path)[0])
+        self.assertEqual(403, call(profile_path, self.admin['accessToken'])[0])
+        self.assertEqual(404, call(results_path, other)[0])
+        self.assertEqual(422, call(profile_path, tenant, {'minArea': 35, 'maxArea': 20}, 'PUT')[0])
+        body = {'title': '  Phòng   studio ', 'address': 'Gần ga Metro',
+                'description': 'Một mô tả không xuất hiện nguyên văn trong tin đăng',
+                'provinceCode': example['house']['provinceCode'], 'minArea': example['room']['area'],
+                'maxRent': example['rentAmount'], 'amenities': example['amenities'][:1]}
+        stored = data(profile_path, tenant, body, 'PUT')
+        self.assertEqual('Phòng studio', stored['title'])
+        self.assertEqual(stored, data(profile_path, tenant))
+        self.assertIsNone(data(profile_path, other))
+        result = data(results_path, tenant)
+        self.assertIn(result['method'], {'embedding-cosine', 'filters-only'})
+        self.assertTrue(result['items'])
+        for item in result['items']:
+            self.assertEqual(stored['provinceCode'], item['house']['provinceCode'])
+            self.assertGreaterEqual(Decimal(str(item['room']['area'])), Decimal(str(stored['minArea'])))
+            self.assertLessEqual(Decimal(item['rentAmount']), Decimal(str(stored['maxRent'])))
+            self.assertTrue(set(stored['amenities']).issubset(item['amenities']))
+        sorted_result = data('/posts?useProfile=true&sort=rentAsc', tenant)
+        self.assertEqual(result['totalItems'], sorted_result['totalItems'])
+
+    def test_29_saved_room_search_restores_filters_and_stays_separate_from_profile(self):
+        tenant = self.a['accessToken']
+        other = self.b['accessToken']
+        saved_path = '/me/room-saved-search'
+        result_path = '/recommendations/rooms?useSavedSearch=true'
+        example = data('/posts?pageSize=1')['items'][0]
+        profile = data('/me/room-search-profile', tenant, {'description': 'Hồ sơ riêng'}, 'PUT')
+        self.assertIsNone(data(saved_path, tenant))
+        self.assertEqual(401, call(result_path)[0])
+        self.assertEqual(422, call(saved_path, tenant, {'radiusKm': 3}, 'PUT')[0])
+        self.assertEqual(422, call(saved_path, tenant, {}, 'PUT')[0])
+        body = {'provinceCode': example['house']['provinceCode'], 'maxRent': example['rentAmount'],
+                'minArea': example['area'], 'amenities': ','.join(example['amenities'][:1])}
+        stored = data(saved_path, tenant, body, 'PUT')
+        self.assertEqual(stored, data(saved_path, tenant))
+        self.assertEqual(profile, data('/me/room-search-profile', tenant))
+        self.assertIsNone(data(saved_path, other))
+        self.assertEqual(404, call(result_path, other)[0])
+        self.assertEqual(422, call(result_path + '&useProfile=true', tenant)[0])
+        first = data(result_path, tenant)
+        self.assertIn(first['method'], {'embedding-cosine', 'filters-only'})
+        self.assertTrue(first['items'])
+        for item in first['items']:
+            self.assertEqual(body['provinceCode'], item['house']['provinceCode'])
+            self.assertGreaterEqual(Decimal(item['area']), Decimal(body['minArea']))
+            self.assertLessEqual(Decimal(item['rentAmount']), Decimal(body['maxRent']))
+        self.assertEqual([], data('/posts?maxRent=0', tenant)['items'])
+        self.assertEqual(stored, data(saved_path, tenant))
+        updated = data(saved_path, tenant, {'maxRent': 0}, 'PUT')
+        self.assertEqual(0, updated['maxRent'])
+        self.assertEqual([], data(result_path, tenant)['items'])
 
 if __name__=='__main__':unittest.main(verbosity=2)

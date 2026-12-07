@@ -12,6 +12,11 @@ export const labels: Record<string, string> = {
     id: "Mã",
     name: "Tên",
     fullName: "Họ và tên",
+    displayName: "Tên hiển thị",
+    sendInvitation: "Gửi lời mời kết nối",
+    lifestyles: "Nếp sinh hoạt",
+    similarity: "Mức độ phù hợp",
+    embeddingVersion: "Phiên bản gợi ý nội dung",
     email: "Email",
     phoneNumber: "Số điện thoại",
     identifier: "Email hoặc số điện thoại",
@@ -585,6 +590,7 @@ const enumFields = new Set([
     "type",
     "kind",
     "source",
+    "intakeSource",
     "visibility",
     "role",
     "roles",
@@ -609,11 +615,26 @@ const enumFields = new Set([
     "beforeStatus",
     "afterStatus",
 ]);
+const rentalDecisionValues = { WAITING: "Chưa quyết định", AGREED: "Đồng ý thuê", DECLINED: "Không thuê", WITHDRAWN: "Đã rút" };
+
+const fieldValues: Record<string, Record<string, string>> = {
+    availabilityStatus: { OPEN: "Còn phòng", FULL: "Đã hết phòng", STALE: "Chưa xác nhận còn phòng" },
+    rentalDecision: rentalDecisionValues,
+    tenantDecision: rentalDecisionValues,
+    source: { NEW_RENTAL: "Thuê mới", PAPER_IMPORT: "Nhập hợp đồng giấy", REPLACEMENT: "Hợp đồng thay thế" },
+    intakeSource: { INITIAL_CONTRACT: "Thành viên ban đầu", APPROVED_JOIN: "Yêu cầu vào ở đã duyệt", PAPER_IMPORT: "Nhập hợp đồng giấy" },
+    kind: { INITIAL: "Điều khoản ban đầu", REPLACEMENT: "Thay thế hợp đồng", PAPER_IMPORT: "Nhập hợp đồng giấy" },
+    eventType: { APPOINTED: "Chỉ định đại diện", INITIAL: "Đại diện ban đầu", REPLACEMENT: "Thay đổi đại diện", REPLACED: "Thay đổi đại diện" },
+    action: { POST_APPROVE: "Duyệt tin đăng", POST_REJECT: "Từ chối tin đăng", POST_HIDE: "Ẩn tin đăng", POST_RESTORE: "Khôi phục tin đăng" },
+};
+
 export function displayFieldValue(key: string, value: unknown): string {
     if (typeof value !== "string") return displayValue(value);
     if (!enumFields.has(key)) return value;
     const code = value.trim();
-    const translated = values[code] ?? values[code.toUpperCase()];
+    const fieldLabels = Object.hasOwn(fieldValues, key) ? fieldValues[key] : undefined;
+    const translated = (fieldLabels && Object.hasOwn(fieldLabels, code) ? fieldLabels[code] : undefined)
+        ?? values[code] ?? values[code.toUpperCase()];
     return typeof translated === "string"
         ? translated
         : /^[A-Z][A-Z_]+$/.test(code)

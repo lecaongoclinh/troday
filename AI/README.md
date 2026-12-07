@@ -1,0 +1,44 @@
+# Dịch vụ gợi ý TroDay
+
+`room_recommendation/` tạo embedding của tin phòng và nhu cầu tìm phòng. `roommate_recommendation/` huấn luyện và chạy Logistic Regression trên đặc trưng cặp hồ sơ. `service.py` phục vụ hai chức năng qua HTTP nội bộ. Spring Boot lọc ứng viên, chuẩn hóa văn bản hoặc tạo đặc trưng, rồi xếp hạng và trả kết quả cho ứng dụng.
+
+## Chạy tại máy phát triển
+
+Từ thư mục gốc repo, dùng Python 3.12 có pip. Lần đầu chạy cần tải trọng số E5 từ Hugging Face. Sau khi tải đủ tệp mô hình, có thể dùng `HF_HUB_OFFLINE=1` để chạy từ cache.
+
+```powershell
+python -m pip install -r AI/requirements.txt
+python -m uvicorn AI.service:app --host 127.0.0.1 --port 8083
+```
+
+Kiểm tra `GET http://127.0.0.1:8083/health` để xem phiên bản từng mô hình đã nạp. Để Spring Boot gọi dịch vụ đang chạy cục bộ, đặt `AI_SERVICE_URL=http://127.0.0.1:8083` trong `BE/.env` trước khi khởi động backend.
+
+| Endpoint | Đầu vào | Kết quả |
+| --- | --- | --- |
+| `POST /embed` | `texts` chứa từ 1 đến 17 văn bản có tiền tố `query: ` hoặc `passage: ` | `modelVersion` và `vectors`, mỗi vector có 384 chiều và chuẩn L2 bằng 1 |
+| `POST /roommates/score` | `featureVersion` là `roommate-pair-v2` và `features` chứa từ 1 đến 256 cặp, mỗi cặp có 11 đặc trưng | `modelVersion` và `scores` trong khoảng 0–1, giữ nguyên thứ tự đầu vào |
+
+### Gợi ý ở ghép
+
+1. Áp dụng các tiêu chí bắt buộc theo hai chiều, rồi lấy trung bình cosine giữa vector mong muốn của mỗi người và vector hồ sơ của đối phương. Dịch vụ AI dùng multilingual E5. Backend có vector đặc trưng cục bộ dựa trên khu vực, ngân sách, thời điểm, chỗ ở và thói quen để vẫn dùng cosine khi E5 chưa sẵn sàng. Web và Mobile hiển thị từng hồ sơ với thao tác quẹt và hai nút đánh giá tương ứng.
+2. Khi có mô hình tương thích, Logistic Regression xếp hạng lại tối đa 100 ứng viên có cosine cao nhất. Mô hình dùng độ giao trên hợp ngân sách, mức tương ứng khu vực, chênh lệch thời điểm, khả năng ghép theo trạng thái chỗ ở, mức đáp ứng sinh hoạt hai chiều và độ đầy đủ dữ liệu. Với ngân sách, mẫu số là `max(bu, bv) - min(au, av)`. Hai điểm ngân sách bằng nhau có độ giao bằng 1. Giá trị thiếu có cờ riêng.
+3. Vuốt trái ghi phản hồi không phù hợp. Vuốt phải ghi phản hồi phù hợp, đưa hồ sơ vào mục **Bạn quan tâm** và gửi lời mời ở ghép trong cùng giao dịch. Hai bên đánh giá độc lập trên đúng phiên bản hồ sơ đã xem. Phản hồi từ thao tác vuốt được dùng để gán nhãn huấn luyện. Người nhận xử lý lời mời trong mục **Lời mời**.
+
+## Huấn luyện và nạp mô hình ở ghép
+
+Xuất phản hồi bằng `roommate_recommendation/export_feedback.sql` với tài khoản MySQL có quyền đọc tương ứng. `-B -r -N` cho kết quả JSONL gồm một đối tượng trên mỗi dòng. Dùng đường dẫn `.cache` để giữ tệp phản hồi và mô hình cục bộ.
+
+```powershell
+New-Item -ItemType Directory -Force .cache | Out-Null
+Get-Content AI/roommate_recommendation/export_feedback.sql -Raw |
+  mysql -B -r -N -u YOUR_USER -p troday |
+  Set-Content -Encoding utf8 .cache/roommate-feedback.jsonl
+
+python -m AI.roommate_recommendation.train .cache/roommate-feedback.jsonl .cache/roommate-model.json
+$env:AI_ROOMMATE_MODEL = (Resolve-Path .cache/roommate-model.json).Path
+python -m uvicorn AI.service:app --host 127.0.0.1 --port 8083
+```
+
+Hai phản hồi phù hợp tạo nhãn 1. Một phản hồi không phù hợp tạo nhãn 0. Cặp chỉ có một phản hồi phù hợp tiếp tục chờ. Tệp xuất chỉ lấy các cặp đủ nhãn và đặc trưng v2, theo đúng phiên bản hồ sơ. Dữ liệu v1 vẫn có thể tra cứu trong bảng phản hồi.
+
+Chương trình chia hồ sơ theo tỷ lệ 70/15/15, chỉ giữ các cặp thuộc cùng một tập và yêu cầu cả hai lớp ở mỗi tập. Chuẩn hóa học trên tập huấn luyện và được lưu cùng mô hình để tái sử dụng khi dự đoán. Huấn luyện dùng L2, thử `C` là `0.1`, `1`, `10` và so sánh trọng số lớp trên tập xác thực. Tập kiểm tra báo Average Precision, F1 và đối chứng cosine cục bộ. Đặt `AI_ROOMMATE_MODEL` trỏ đến tệp JSON trước khi khởi động dịch vụ.

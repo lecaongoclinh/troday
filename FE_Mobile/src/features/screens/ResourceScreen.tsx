@@ -1,23 +1,18 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect } from "react";
 import {
     ScrollView,
     View,
     Text,
-    TextInput,
     Pressable,
-    AppState,
     RefreshControl,
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { randomUUID } from "expo-crypto";
 import type { RootStackParamList } from "../../navigation/types";
 import { useApi } from "../../hooks/useApi";
 import { useApp } from "../../contexts/AppContext";
 import { endpoint, allowed } from "../../api/catalog";
 import { isRecord, resourceEtag } from "../../api/types";
 import type { RecordValue } from "../../api/types";
-import { ApiError } from "../../api/client";
-import { MutationAttempt } from "../forms/attempt";
 import {
     PostDetails,
     RecordDetails,
@@ -32,7 +27,8 @@ import {
     Loading,
 } from "../../components/common";
 import { colors, fonts, ui } from "../../theme";
-import { dateTime, dateVN } from "../../utils/format";
+import { dateVN } from "../../utils/format";
+import { Chat, canViewPost, postRoomLabel } from "./ConversationThread";
 import { RentalDetails } from "../../components/RentalDetails";
 import { useListPreviews } from "../../hooks/useListPreviews";
 import { relatedActionIds, resourceActionTitle } from "../resource-actions";
@@ -191,9 +187,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                               ]
                             : []),
                     ]
-                  : kind === "conversation"
-                    ? [{ id: 83, title: "Lịch xem liên quan" }]
-                    : [];
+                  : [];
     const scoped = {
         ...params,
         ...(typeof data.houseId === "string" ? { houseId: data.houseId } : {}),
@@ -535,6 +529,15 @@ export function ResourceScreen({ route, navigation }: Props) {
             etag: state.result?.etag ?? resourceEtag(data),
         });
     }
+    if (kind === "conversation" && state.result && !state.error)
+        return (
+            <Chat
+                key={params.conversationId}
+                conversationId={params.conversationId}
+                conversation={data}
+                navigation={navigation}
+            />
+        );
     return (
         <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -603,9 +606,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                 <>
                     {tab === 0 ? (
                         <>
-                            {kind === "conversation" ? (
-                                <Chat conversationId={params.conversationId} />
-                            ) : kind === "post" ? (
+                            {kind === "post" ? (
                                 <PostDetails data={data} />
                             ) : kind === "contract" || kind === "viewing" ? (
                                 <RentalDetails
@@ -746,6 +747,32 @@ export function ResourceScreen({ route, navigation }: Props) {
                                             }
                                         />
                                     ),
+                                )}
+                            {kind === "post" &&
+                                role === "tenant" &&
+                                user &&
+                                typeof data.roomId === "string" &&
+                                canViewPost(data) && (
+                                    <Button
+                                        secondary
+                                        title="Đề nghị lịch xem"
+                                        icon="calendar"
+                                        onPress={() =>
+                                            navigation.navigate("Operation", {
+                                                endpointId: 92,
+                                                initial: {
+                                                    roomId: data.roomId,
+                                                    durationMinutes: 60,
+                                                },
+                                                viewingContext: {
+                                                    postId: params.postId,
+                                                    roomLabel:
+                                                        postRoomLabel(data),
+                                                },
+                                                title: "Đề nghị lịch xem phòng",
+                                            })
+                                        }
+                                    />
                                 )}
                             {kind === "post" && favorites.error && (
                                 <ErrorState
@@ -1037,172 +1064,6 @@ function RelatedList({
                     description="Thông tin liên quan sẽ hiển thị tại đây."
                 />
             )}
-        </View>
-    );
-}
-function Chat({ conversationId }: { conversationId: string }) {
-    const app = useApp(),
-        messages = useApi(79, {
-            params: { conversationId },
-            query: { limit: 100 },
-        });
-    const [text, setText] = useState(""),
-        [error, setError] = useState(""),
-        [busy, setBusy] = useState(false);
-    const attempt = useRef(new MutationAttempt(randomUUID));
-    const messageKey = useRef(randomUUID());
-    useEffect(() => {
-        const timer = setInterval(() => {
-            if (
-                AppState.currentState === "active" ||
-                AppState.currentState === null
-            )
-                messages.refresh();
-        }, 15000);
-        return () => clearInterval(timer);
-    }, [messages.refresh]);
-    async function send() {
-        if (busy || !text.trim()) return;
-        if (text.trim().length > 2000) {
-            setError("Tin nhắn tối đa 2.000 ký tự.");
-            return;
-        }
-        setBusy(true);
-        setError("");
-        try {
-            const body = {
-                clientMessageKey: messageKey.current,
-                type: "TEXT",
-                content: text.trim(),
-            };
-            const key = attempt.current.begin(body);
-            await app.client.request(endpoint(80), {
-                params: { conversationId },
-                body,
-                idempotencyKey: key,
-            });
-            attempt.current = new MutationAttempt(randomUUID);
-            messageKey.current = randomUUID();
-            setText("");
-            messages.refresh();
-            app.invalidate();
-        } catch (caught) {
-            const e =
-                caught instanceof ApiError
-                    ? caught
-                    : new ApiError("Không thể gửi tin.");
-            attempt.current.finish(e.ambiguous);
-            setError(
-                e.message +
-                    (e.ambiguous ? " Giữ nguyên nội dung và thử lại." : ""),
-            );
-        } finally {
-            setBusy(false);
-        }
-    }
-    return (
-        <View style={{ gap: 12 }}>
-            {messages.loading && !messages.result ? (
-                <Loading />
-            ) : messages.error ? (
-                <ErrorState error={messages.error} retry={messages.refresh} />
-            ) : Array.isArray(messages.result?.data) &&
-              messages.result.data.length ? (
-                messages.result.data.map((item, index) => {
-                    if (!isRecord(item)) return null;
-                    const mine = item.senderId === app.user?.id;
-                    return (
-                        <View
-                            key={typeof item.id === "string" ? item.id : index}
-                            style={{
-                                maxWidth: "87%",
-                                alignSelf: mine ? "flex-end" : "flex-start",
-                                backgroundColor: mine
-                                    ? colors.teal
-                                    : colors.white,
-                                padding: 14,
-                                borderRadius: 15,
-                                ...(mine
-                                    ? { borderBottomRightRadius: 4 }
-                                    : { borderBottomLeftRadius: 4 }),
-                                gap: 7,
-                            }}
-                        >
-                            <Text
-                                style={[
-                                    ui.text,
-                                    { color: mine ? colors.white : colors.ink },
-                                ]}
-                            >
-                                {typeof item.content === "string"
-                                    ? item.content
-                                    : item.type === "POST_SHARE"
-                                      ? "Tin phòng được chia sẻ"
-                                      : item.type === "IMAGE"
-                                        ? "Ảnh đính kèm"
-                                        : "Thông báo hệ thống"}
-                            </Text>
-                            {typeof item.sentAt === "string" && (
-                                <Text
-                                    style={[
-                                        ui.muted,
-                                        {
-                                            fontSize: 10,
-                                            color: mine
-                                                ? "#BDD1C2"
-                                                : colors.muted,
-                                        },
-                                    ]}
-                                >
-                                    {dateTime(item.sentAt)}
-                                </Text>
-                            )}
-                        </View>
-                    );
-                })
-            ) : (
-                <EmptyState
-                    icon="message-circle"
-                    title="Bắt đầu cuộc trò chuyện"
-                    description="Trao đổi về phòng và hẹn thời gian xem phù hợp."
-                />
-            )}
-            <View style={[ui.card, { padding: 10, gap: 10 }]}>
-                <TextInput
-                    accessibilityLabel="Nội dung tin nhắn"
-                    editable={!busy && !attempt.current.uncertain}
-                    style={[
-                        ui.input,
-                        {
-                            minHeight: 58,
-                            maxHeight: 150,
-                            textAlignVertical: "top",
-                            borderWidth: 0,
-                        },
-                    ]}
-                    multiline
-                    value={text}
-                    onChangeText={setText}
-                    placeholder="Viết lời nhắn của bạn…"
-                    maxLength={2000}
-                />
-                {error && (
-                    <Text accessibilityRole="alert" style={ui.error}>
-                        {error}
-                    </Text>
-                )}
-                <Button
-                    title={
-                        attempt.current.uncertain
-                            ? "Thử gửi lại"
-                            : "Gửi tin nhắn"
-                    }
-                    icon="send"
-                    loading={busy}
-                    disabled={!text.trim()}
-                    onPress={() => void send()}
-                />
-            </View>
         </View>
     );
 }

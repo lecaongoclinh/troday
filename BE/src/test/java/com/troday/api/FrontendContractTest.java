@@ -30,6 +30,7 @@ class FrontendContractTest {
     @Autowired ObjectMapper mapper;
     @MockitoBean AccountService accounts;
     @MockitoBean PostService posts;
+    @MockitoBean RoomSearchProfiles roomSearchProfiles;
     @MockitoBean ViewingService viewings;
     @MockitoBean BillingService billing;
     @MockitoBean org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -85,6 +86,17 @@ class FrontendContractTest {
                     .header("Access-Control-Request-Headers", "content-type,authorization,refresh-token"))
                     .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", origin));
         }
+    }
+
+    @Test void mobileWebCanReadRegistrationErrorsReturnedBeforeTheController() throws Exception {
+        String origin = "http://localhost:8082";
+        mvc.perform(post("/api/v1/auth/register").header("Origin", origin)
+                .header("Idempotency-Key", "x".repeat(101))
+                .contentType("application/json").content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(jsonPath("$.error.message").value("Idempotency-Key không hợp lệ"));
+        verify(accounts, never()).register(any());
     }
 
     @Test void unknownBrowserOriginsAreRejected() throws Exception {

@@ -87,6 +87,14 @@ async function mockBackend() {
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
   const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null;
+  const roommateVotes = new Map();
+  const roommateMatches = [[1801, 4, 'Phạm Gia Hân'], [1802, 5, 'Nguyễn Ngọc Mai'], [1803, 6, 'Lê Minh Phương']]
+    .map(([id, tenantId, displayName]) => ({
+      profile: { id, tenantId, displayName, housingStatus: 'NO_ACCOMMODATION', availableFrom: '2026-12-01', preferredLocation: 'Hà Nội', budgetMin: 2000000, budgetMax: 4000000, active: true },
+      score: 0.75, feedbackRevision: `pair-v${id - 1800}`,
+    }));
+  const roomSearchProfiles = new Map();
+  const savedRoomSearches = new Map();
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local'), route = url.pathname.replace(/^\/api\/v1/, ''), method = req.method;
     let raw = ''; for await (const chunk of req) raw += chunk;
@@ -128,9 +136,34 @@ async function mockBackend() {
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
     if (route === '/me/favorites') return reply([...favorites].map(postId => ({ postId, post: posts.some(p => p.id === postId) ? post(posts.find(p => p.id === postId)) : null })));
     if (route.startsWith('/me/favorites/')) { method === 'PUT' ? favorites.add(suffixId) : favorites.delete(suffixId); return reply({ postId: suffixId, saved: method === 'PUT' }); }
-    if (route === '/me/roommate-profile') { if (method === 'GET') return roommateProfile ? reply(roommateProfile) : reply('Chưa có hồ sơ', 404); roommateProfile = { id: 1801, tenantId: user.id, ...body, profileVersion: (roommateProfile?.profileVersion || 0) + 1 }; return reply(roommateProfile); }
-    if (route === '/roommate-matches') return reply([{ profile: { id: 1802, housingStatus: 'NO_ACCOMMODATION', availableFrom: '2026-12-01', preferredLocation: 'Hà Nội', budgetMin: 2000000, budgetMax: 4000000, active: true }, score: 75 }]);
-    if (route === '/lifestyle-criteria') return reply([{ id: 1, name: 'Hút thuốc', valueType: 'BOOLEAN', allowedValues: '[true,false]', active: true }]);
+    if (route === '/me/roommate-profile') {
+      if (method === 'GET') return roommateProfile ? reply(roommateProfile) : reply('Chưa có hồ sơ', 404);
+      if (body.criteria) lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) })));
+      roommateProfile = { id: 1801, tenantId: user.id, ...body, profileVersion: (roommateProfile?.profileVersion || 0) + 1 };
+      return reply(roommateProfile);
+    }
+    if (route === '/me/room-search-profile') {
+      if (method === 'PUT') roomSearchProfiles.set(user.id, body);
+      return reply(roomSearchProfiles.get(user.id) ?? null);
+    }
+    if (route === '/me/room-saved-search') {
+      if (method === 'PUT') savedRoomSearches.set(user.id, body);
+      return reply(savedRoomSearches.get(user.id) ?? null);
+    }
+    if (route === '/roommate-matches') return reply(roommateMatches.filter(({ profile }) => url.searchParams.get('reviewed') === 'liked'
+      ? roommateVotes.get(profile.id) === true : !roommateVotes.has(profile.id)));
+    if (/^\/roommate-matches\/\d+\/feedback$/.test(route) && method === 'PUT') {
+      const profileId = Number(route.split('/')[2]);
+      roommateVotes.set(profileId, body.suitable);
+      if (!body.sendInvitation) return reply({ recorded: true });
+      invites.push({ id: 1602, senderId: user.id, receiverId: roommateMatches.find(m => m.profile.id === profileId).profile.tenantId, status: 'PENDING', message: 'Lời mời ở ghép từ thao tác vuốt phải' });
+      return reply({ recorded: true, invitationStatus: 'SENT', invitationId: 1602 });
+    }
+    if (route === '/lifestyle-criteria') return reply([
+      { id: 1, code: 'SMOKING', name: 'Hút thuốc', valueType: 'BOOLEAN', allowedValues: '[true,false]', active: true },
+      { id: 2, code: 'CLEANLINESS', name: 'Mức độ gọn gàng (1–5)', valueType: 'NUMBER', active: true },
+      { id: 3, code: 'NOISE_LEVEL', name: 'Mức độ tiếng ồn (1 yên tĩnh, 5 náo nhiệt)', valueType: 'NUMBER', active: true },
+    ]);
     if (route === '/me/roommate-profile/lifestyles') { if (method === 'GET') return reply(lifestyles); lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) }))); return reply({ profileVersion: 2, items: lifestyles }); }
     if (route === '/roommate-requests') return reply({ items: invites, counts: { incoming: 1, outgoing: 0 } });
     if (/^\/roommate-requests\/\d+\/response$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = body.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED'; return reply({ request: i, conversationId: null }); }
@@ -350,6 +383,37 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await evaluate('document.querySelector(".discovery-search").requestSubmit()');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && document.querySelectorAll(".property-card").length === 1');
   fixture.posts.splice(-discoveryPosts.length);
+  await click('Tạo hồ sơ tìm trọ');
+  await setInput('dialog input[name=maxRent]', '3500000');
+  await setInput('dialog input[name=minArea]', '20,5');
+  await setInput('dialog input[name=amenities]', 'Wi-Fi, Ban công');
+  await setInput('dialog textarea[name=description]', 'Phòng yên tĩnh, nhiều ánh sáng');
+  await clickText('Lưu và tìm phòng');
+  await waitFor('!document.querySelector("dialog") && !__troday.getState().loading && __troday.getState().exploreQuery.includes("useProfile=true")');
+  const savedSearch = fixture.calls.findLast(c => c.route === '/me/room-search-profile' && c.method === 'PUT');
+  assert.equal(savedSearch.body.maxRent, '3500000');
+  assert.equal(savedSearch.body.minArea, '20.5');
+  assert.deepEqual(savedSearch.body.amenities, ['Wi-Fi', 'Ban công']);
+  assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useProfile === 'true' && !c.query.q && c.authorization));
+  await click('Sửa hồ sơ tìm trọ');
+  assert.equal(await evaluate('document.querySelector("dialog textarea[name=description]").value'), 'Phòng yên tĩnh, nhiều ánh sáng');
+  await clickText('Hủy');
+  await navigate('profile'); await navigate('discover');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === "profile"');
+  await setInput('input[name=query]', 'Tin từ API');
+  await selectValue('select[name=maxPrice]', '3500000');
+  await click('Lưu tìm kiếm');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === "saved"');
+  assert.deepEqual(fixture.calls.findLast(c => c.route === '/me/room-saved-search' && c.method === 'PUT').body, { q: 'Tin từ API', maxRent: '3500000' });
+  await setInput('input[name=query]', 'missing');
+  await evaluate('document.querySelector(".discovery-search").requestSubmit()');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === null && __troday.getState().pagination.totalItems === 0');
+  assert.equal(fixture.calls.filter(c => c.route === '/me/room-saved-search' && c.method === 'PUT').length, 1);
+  await navigate('profile'); await navigate('discover');
+  await waitFor('!__troday.getState().loading && __troday.getState().discoveryMode === "saved"');
+  assert.equal(await evaluate('document.querySelector("input[name=query]").value'), 'Tin từ API');
+  assert.equal(await evaluate('document.querySelector("select[name=maxPrice]").value'), '3500000');
+  assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useSavedSearch === 'true' && c.authorization));
   const profileReadsStart = fixture.calls.length;await navigate('profile');assert.ok(fixture.calls.slice(profileReadsStart).filter(c => c.method === 'GET' && c.route !== '/events').length <= 6, 'FE-05: profile does not load rental datasets'); await setInput('input[name=fullName]', 'Tên đã cập nhật API'); await evaluate('document.querySelector("main form").requestSubmit()');
   await waitFor('document.querySelector(".profile-identity h2").textContent === "Tên đã cập nhật API"');
   await navigate('chats', '501'); await setInput('.chat-composer textarea', 'Tin nhắn qua API'); await evaluate('document.querySelector(".chat-composer").requestSubmit()');
@@ -361,15 +425,95 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const mobileReads = fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length;
   await navigate('chats');await new Promise(resolve => setTimeout(resolve,100));assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length,mobileReads,'FE-02: closed mobile pane never marks read');
   await navigate('chats', '501');await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await navigate('detail', '201'); await click('Đề nghị lịch xem'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit();
-  await waitFor('__troday.getState().viewingProposals.length === 1'); const proposed = fixture.calls.find(c => c.method === 'POST' && c.route === '/viewing-proposals'); assert.equal(proposed.body.durationMinutes, 60); assert.ok(proposed.body.startsAt.endsWith('+07:00')); assert.ok(proposed.body.conversationId);
+  const otherPost = fixture.posts.find(p => p.id === 203);
+  otherPost.status = 'APPROVED';
+  fixture.conversations.push({ ...fixture.conversations[0], id: 509, postId: 203, roomId: 103 });
+  await navigate('detail', '201'); await click('Đề nghị lịch xem');
+  await waitFor('document.querySelector(".viewing-room-summary")?.textContent.includes("Tin từ API 201")');
+  assert.equal(await evaluate('!!document.querySelector("dialog select[name=contextId]")'), false);
+  await submit();
+  await waitFor('__troday.getState().viewingProposals.length === 1');
+  const proposed = fixture.calls.find(c => c.method === 'POST' && c.route === '/viewing-proposals');
+  assert.equal(proposed.body.durationMinutes, 60);
+  assert.ok(proposed.body.startsAt.endsWith('+07:00'));
+  assert.equal(String(proposed.body.conversationId), '501');
+  assert.equal(String(proposed.body.roomId), '101');
+  assert.equal(String(fixture.calls.findLast(c => c.route === '/conversations/room-inquiries').body.postId), '201');
+  await navigate('chats', '501');
+  assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id]").length'), 1);
+  assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-viewing-id]").length'), 1);
+  await navigate('chats', '509');
+  assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id], .chat-pane [data-viewing-id]").length'), 0);
+  assert.ok(await evaluate('document.querySelector(".chat-context").textContent.includes("Tin từ API 203")'));
+  await click('Đề nghị lịch xem');
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("dialog select[name=contextId] option")).map(o => o.value)'), ['509']);
+  const inquiries = fixture.calls.filter(c => c.route === '/conversations/room-inquiries').length;
+  await submit();
+  await waitFor('__troday.getState().viewingProposals.length === 2');
+  const chatProposal = fixture.calls.findLast(c => c.method === 'POST' && c.route === '/viewing-proposals');
+  assert.equal(String(chatProposal.body.conversationId), '509');
+  assert.equal(String(chatProposal.body.roomId), '103');
+  assert.equal(fixture.calls.filter(c => c.route === '/conversations/room-inquiries').length, inquiries);
+  fixture.proposals.pop();
+  fixture.conversations.pop();
+  otherPost.status = 'PENDING_REVIEW';
   await navigate('viewings'); await click('Đồng ý thuê'); await waitFor('__troday.getState().viewings[0].decision === "AGREED"');
-  await navigate('roommates'); await click('Tạo hồ sơ ở ghép'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=location]', 'Hà Nội'); await submit(); await waitFor('Boolean(__troday.getState().roommateProfile)');
-  await click('Thói quen & mong muốn'); await waitFor('Boolean(document.querySelector("dialog form"))');
-  await evaluate(`document.querySelector('dialog select[name="1-selfValue"]').value = 'false'; document.querySelector('dialog select[name="1-preferredValue"]').value = 'true'`); await submit();
-  const lifestyle = fixture.calls.find(c => c.method === 'PUT' && c.route === '/me/roommate-profile/lifestyles'); assert.equal(lifestyle.body.criteria[0].selfValue, false); assert.equal(lifestyle.body.criteria[0].preferredValue, true);
-  await click('Tìm hiểu thêm'); await waitFor('Boolean(document.querySelector("dialog[open]"))'); assert.ok(await evaluate('document.querySelector("dialog").textContent.includes("Chưa có thông tin tài khoản")')); await evaluate('document.querySelector("dialog .dialog-header button").click()');
-  await click('Lời mời dành cho bạn (1)'); await click('Chấp nhận'); await waitFor('__troday.getState().roommateInvites[0].status === "ACCEPTED"');
+  await navigate('roommates');
+  await waitFor('document.querySelector(".roommate-swipe-guide[open]")?.textContent.includes("Vuốt phải để gửi lời mời ở ghép")');
+  await click('Đã hiểu'); await waitFor('!document.querySelector(".roommate-swipe-guide[open]")');
+  await navigate('discover'); await navigate('roommates');
+  assert.ok(await evaluate('!document.querySelector(".roommate-swipe-guide[open]")'));
+  await click('Tạo hồ sơ ở ghép'); await waitFor('Boolean(document.querySelector("dialog form"))');
+  await setInput('dialog input[name=preferredLocation]', 'Hà Nội');
+  await evaluate(`for (const [name, value] of [['selfValue', 'false'], ['preferredValue', 'true']]) {
+    const field = document.querySelector('dialog select[name="1-' + name + '"]');
+    field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
+  }`);
+  const chooseHabit = async (name, label) => evaluate(`(() => {
+    const field = document.querySelector('dialog select[name="' + ${JSON.stringify(name)} + '"]');
+    const option = [...field.options].find(item => item.text === ${JSON.stringify(label)});
+    if (!option) throw Error('Missing lifestyle label');
+    field.value = option.value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  assert.deepEqual(await evaluate(`[...document.querySelector('dialog select[name="2-selfValue"]').options].slice(1).map(option => option.text)`),
+    ['Thường bừa bộn', 'Hơi bừa bộn', 'Gọn gàng vừa phải', 'Khá gọn gàng', 'Rất gọn gàng']);
+  await chooseHabit('2-selfValue', 'Khá gọn gàng');
+  await chooseHabit('2-preferredValue', 'Rất gọn gàng');
+  await chooseHabit('2-importance', 'Khá quan trọng');
+  await chooseHabit('3-preferredValue', 'Rất yên tĩnh');
+  await submit(); await waitFor('Boolean(__troday.getState().roommateProfile && document.querySelector(".roommate-swipe-card")) && !document.querySelector("dialog[open]")');
+  const lifestyle = fixture.calls.find(c => c.method === 'PUT' && c.route === '/me/roommate-profile');
+  assert.equal(lifestyle.body.criteria[0].selfValue, false); assert.equal(lifestyle.body.criteria[0].preferredValue, true);
+  assert.deepEqual(lifestyle.body.criteria[1], { criterionId: '2', selfValue: 4, preferredValue: 5, isMandatory: false, importance: 4 });
+  assert.equal(lifestyle.body.criteria[2].preferredValue, 1);
+  await click('Sửa hồ sơ ở ghép');
+  await waitFor(`document.querySelector('dialog select[name="2-selfValue"] option:checked')?.textContent === 'Khá gọn gàng'`);
+  await click('Hủy', 'dialog');
+  const swipeRoommate = (start, end) => evaluate(`(() => {
+    const card = document.querySelector('.roommate-swipe-card');
+    for (const [type, clientX] of [['pointerdown', ${start}], ['pointermove', ${end}], ['pointerup', ${end}]]) {
+      card.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX, clientY: 32, bubbles: true }));
+    }
+  })()`);
+  const releaseRoommateRefresh = fixture.delayNextPosts();
+  try {
+    await swipeRoommate(192, 80);
+    await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Nguyễn Ngọc Mai")');
+    const skipped = fixture.calls.find(c => c.route === '/roommate-matches/1801/feedback');
+    assert.deepEqual(skipped.body, { suitable: false, feedbackRevision: 'pair-v1' });
+    assert.ok(await evaluate('!document.querySelector(".toast").textContent.includes("phản hồi không phù hợp")'));
+    await swipeRoommate(80, 192);
+    await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Lê Minh Phương") && document.querySelector(".toast").textContent.includes("Đã gửi lời mời ở ghép")');
+  } finally {
+    releaseRoommateRefresh();
+  }
+  await waitFor('__troday.getState().roommateProfiles["1802"]?.liked === true');
+  const feedback = fixture.calls.find(c => c.route === '/roommate-matches/1802/feedback');
+  assert.deepEqual(feedback.body, { suitable: true, feedbackRevision: 'pair-v2', sendInvitation: true });
+  await click('Bạn quan tâm'); await click('Xem lời mời');
+  await waitFor('__troday.getState().id === "outgoing" && document.body.innerText.includes("Lời mời ở ghép từ thao tác vuốt phải")');
+  await click('Lời mời đã nhận (1)'); await click('Chấp nhận'); await waitFor('__troday.getState().roommateInvites[0].status === "ACCEPTED"');
   await click('Nhắn tin'); await waitFor('__troday.getState().view === "chats" && __troday.getState().id === "502" && !__troday.getState().loading');
   await navigate('detail', '201'); await click('Chia sẻ cho bạn ghép'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await navigate('chats', '502'); await waitFor('Boolean(document.querySelector(".shared-post-card"))');
   const readsBefore = fixture.calls.filter(c => c.route === '/conversations/501/messages' && c.method === 'GET').length;
