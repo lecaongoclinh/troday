@@ -15,7 +15,8 @@ import {
     resourceActions,
     relatedResources,
 } from "../../../shared/api/workflows.ts";
-import { labels, label, displayValue } from "../../../shared/api/labels.ts";
+import { label, displayValue, displayFieldValue } from "../../../shared/api/labels.ts";
+import { localizeNotification, localizeSystemText, snapshotText } from "../../../shared/api/presentation.ts";
 import {
     validate,
     enumOptions,
@@ -76,7 +77,7 @@ export function ApiState({ state, children }) {
 }
 const privateKey =
     /(password|token|secret|storageKey|sha256|uploadUrl|downloadUrl|resetGrant)/i;
-export function RecordDetails({ data, depth = 0 }) {
+export function RecordDetails({ data, depth = 0, fieldName = "" }) {
     if (data == null) return <p className="muted">Chưa có thông tin.</p>;
     if (depth > 4)
         return <p className="muted">Xem thông tin trong mục liên quan.</p>;
@@ -84,26 +85,24 @@ export function RecordDetails({ data, depth = 0 }) {
         return data.length ? (
             <div className="api-stack">
                 {data.map((v, i) => (
-                    <RecordDetails key={i} data={v} depth={depth + 1} />
+                    <RecordDetails key={i} data={v} depth={depth + 1} fieldName={fieldName} />
                 ))}
             </div>
         ) : (
             <p className="muted">Chưa có dữ liệu.</p>
         );
-    if (!isRecord(data)) return <span>{displayValue(data)}</span>;
+    if (!isRecord(data)) return <span>{displayFieldValue(fieldName, data)}</span>;
+    if ("isRead" in data) data = localizeNotification(data);
     return (
         <dl className="api-details">
             {Object.entries(data)
                 .filter(([k]) => !privateKey.test(k))
                 .map(([key, value]) => (
                     <div key={key}>
-                        <dt>
-                            {labels[key] ||
-                                key.replace(/([a-z])([A-Z])/g, "$1 $2")}
-                        </dt>
+                        <dt>{label(key)}</dt>
                         <dd>
                             {isRecord(value) || Array.isArray(value) ? (
-                                <RecordDetails data={value} depth={depth + 1} />
+                                <RecordDetails data={value} depth={depth + 1} fieldName={key} />
                             ) : key === "status" ? (
                                 <Badge status={value} />
                             ) : /(Amount|Price|total|budgetMin|budgetMax)$/.test(
@@ -113,7 +112,10 @@ export function RecordDetails({ data, depth = 0 }) {
                             ) : /At$/.test(key) && typeof value === "string" ? (
                                 dateTime(value)
                             ) : (
-                                displayValue(value)
+                                /Snapshot$/.test(key) ? snapshotText(value)
+                                : key === "endReason" && typeof value === "string"
+                                    ? localizeSystemText(value)
+                                    : displayFieldValue(key, value)
                             )}
                         </dd>
                     </div>
@@ -164,7 +166,8 @@ function ResourceList({ read, data, params = {} }) {
                 if (!isRecord(value))
                     return <div key={index}>{displayValue(value)}</div>;
                 const item =
-                    read === 59 && isRecord(value.post) ? value.post : value;
+                    read === 59 && isRecord(value.post) ? value.post
+                        : read === 86 ? localizeNotification(value) : value;
                 const target = resourceTarget(
                     read,
                     read === 59 ? { ...item, postId: value.postId } : item,
@@ -358,7 +361,7 @@ export default function LivePage() {
                     }}
                 >
                     {queryFields.map((key) => (
-                        <Field label={labels[key] || key} key={key}>
+                        <Field label={label(key)} key={key}>
                             <input
                                 name={key}
                                 value={draft[key] || ""}
@@ -1295,7 +1298,7 @@ function ReferenceField({ field, value, update, scope }) {
         <>
             {source && field.type === "id" && (
                 <select
-                    aria-label={`Chọn ${label(field.name)}`}
+                    aria-label={`Chọn ${label(field.name).toLocaleLowerCase("vi-VN")}`}
                     value={value || ""}
                     onChange={(e) => update(e.target.value)}
                 >

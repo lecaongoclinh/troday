@@ -1,3 +1,5 @@
+import { displayFieldValue } from '../../../shared/api/labels.ts';
+import { localizeNotification, snapshotText, userFacingError } from '../../../shared/api/presentation.ts';
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const SESSION_KEY = 'troday-session-v1';
@@ -41,7 +43,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
     if (response.status < 500 && payload?.error?.code !== 'REQUEST_IN_PROGRESS') pendingCommands.delete(commandScope);
     if (response.status === 401 && access) window.dispatchEvent(new CustomEvent('troday:unauthorized', { detail: access }));
     const fallback = ({ 400: 'Thông tin gửi lên không hợp lệ.', 401: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.', 403: 'Tài khoản không có quyền thực hiện thao tác này.', 404: 'Không tìm thấy dữ liệu yêu cầu.', 409: 'Dữ liệu đã thay đổi hoặc không còn đủ điều kiện.', 500: 'Máy chủ gặp lỗi khi xử lý. Vui lòng thử lại.' })[response.status];
-    throw new ApiError(payload?.detail || payload?.message || fallback || `Yêu cầu thất bại (HTTP ${response.status}).`, response.status, path);
+    throw new ApiError(userFacingError(payload?.detail || payload?.message, fallback || 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.'), response.status, path);
   }
   if (response.status === 204) { pendingCommands.delete(commandScope);return null; }
   if (payload?.success !== true || !Object.hasOwn(payload, 'data')) throw new ApiError('Máy chủ trả dữ liệu không đúng định dạng.', response.status, path);
@@ -137,14 +139,14 @@ export async function loadData(user, route, signal) {
   if (user) {
     data.profiles[me] = personData(user);
     const common = [
-      ['/me/notifications', rows => { data.notifications = list(rows).map(n => ({ ...n, id: id(n.id), userId: me, text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead })); }],
+      ['/me/notifications', rows => { data.notifications = list(rows).map(raw => { const n = localizeNotification(raw); return { ...n, id: id(n.id), userId: me, text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead }; }); }],
       ['/me/sessions', rows => { data.sessions = list(rows).map(s => ({ ...s, id: id(s.id) })); }],
     ];
     if (role === 'admin') common.push(
       ['/admin/posts', rows => list(rows).forEach(addPost)],
       ['/admin/users', rows => { data.users = list(rows).map(personData); data.users.forEach(u => { data.profiles[u.id] = u; }); data.lockedUsers = data.users.filter(u => u.status === 'LOCKED').map(u => u.id); }],
       ['/admin/reports', rows => { data.reports = list(rows); }],
-      ['/admin/moderation-actions', rows => { data.audit = list(rows).map(a => ({ ...a, id: id(a.id), actorId: id(a.actorUserId), date: a.occurredAt, target: a.afterSnapshot })); }],
+      ['/admin/moderation-actions', rows => { data.audit = list(rows).map(a => ({ ...a, id: id(a.id), action: displayFieldValue('action', a.action), actorId: id(a.actorUserId), date: a.occurredAt, target: snapshotText(a.afterSnapshot, 'status') })); }],
       ['/admin/identity-verifications', rows => { data.verifications.push(...list(rows).map(v => verificationData(v, 'identity'))); }],
       ['/admin/landlord-verifications', rows => { data.verifications.push(...list(rows).map(v => verificationData(v, 'landlord'))); }],
       ['/admin/house-verifications', rows => { data.houseVerifications = list(rows).map(v => ({ ...v, id: id(v.id), houseId: id(v.houseId), applicantId: id(v.applicantLandlordId), scope: v.scopeDescription })); }],

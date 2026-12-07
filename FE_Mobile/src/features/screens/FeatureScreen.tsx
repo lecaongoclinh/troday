@@ -789,7 +789,7 @@ export function FeatureScreen({
                     compact={route.name === "Feature"}
                     accessory={refreshAction}
                     action={
-                        createAllowed ? (
+                        createAllowed && feature !== "roommates" ? (
                             <Button
                                 compact
                                 title={
@@ -797,18 +797,10 @@ export function FeatureScreen({
                                         ? app.role === "landlord"
                                             ? "Hẹn xem phòng"
                                             : "Đề nghị xem"
-                                        : feature === "roommates"
-                                          ? "Hồ sơ của tôi"
-                                          : actionTitle(endpoint(create))
+                                        : actionTitle(endpoint(create))
                                 }
                                 icon="plus"
                                 onPress={() => {
-                                    if (feature === "roommates") {
-                                        setTab(62);
-                                        setPage(1);
-                                        setFilters({});
-                                        return;
-                                    }
                                     operation(
                                         create as number,
                                         {},
@@ -1014,18 +1006,19 @@ export function FeatureScreen({
             )}
             {state.loading && !state.result ? (
                 <Loading />
+            ) : feature === "roommates" &&
+              read === 62 &&
+              state.error?.status === 404 ? (
+                <Button
+                    compact
+                    title="Hồ sơ của tôi"
+                    icon="plus"
+                    onPress={() => operation(63, {}, {}, undefined, true)}
+                />
             ) : state.error ? (
                 <>
                     <ErrorState error={state.error} retry={state.refresh} />
                     {state.error.code === "LOGIN_REQUIRED" && loginAction}
-                    {read === 62 && state.error.status === 404 && (
-                        <Button
-                            title="Tạo hồ sơ ở ghép"
-                            onPress={() =>
-                                operation(63, {}, {}, undefined, true)
-                            }
-                        />
-                    )}
                 </>
             ) : feature === "dashboard" && isRecord(data) ? (
                 <DashboardOverview

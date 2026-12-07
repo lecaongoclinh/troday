@@ -83,7 +83,7 @@ async function mockBackend() {
   const viewings = [{ id: 701, roomId: 101, houseId: 11, tenantId: 1, createdById: 2, conversationId: 501, startsAt: '2026-11-12T10:00:00', endsAt: '2026-11-12T11:00:00', status: 'COMPLETED', rentalDecision: 'WAITING' }], proposals = [], invoices = [], changes = [], joins = [];
   const conversations = [{ id: 501, type: 'ROOM_INQUIRY', roomId: 101, postId: 201, participants: [{ userId: 1, joinedAt: '2026-11-01T10:00:00' }, { userId: 2, joinedAt: '2026-11-01T10:00:00' }] }], messages = [{ id: 1101, senderId: 2, content: 'Chào bạn từ API', type: 'TEXT', sentAt: '2026-11-12T10:00:00' }];
   const services = [{ id: 1201, houseId: 11, name: 'Điện API', unit: 'kWh', unitPrice: 4000, calculationMethod: 'METERED', active: true }], settings = [], favorites = new Set(), templates = [{ id: 1301, name: 'Mẫu từ API', version: 1, content: 'Điều khoản API', active: true }, { id: 1302, name: 'Mẫu thuê theo tháng', version: 2, content: 'Điều khoản thuê theo tháng', active: true }];
-  const notifications = [{ id: 1501, title: 'Thông báo API', content: 'Nội dung máy chủ', isRead: false, resourceType: 'CONVERSATION', resourceId: 501 }];
+  const notifications = [{ id: 1501, type: 'CONTRACT_SENT', title: 'Contract confirmation requested', content: 'Nội dung máy chủ', isRead: false, resourceType: 'CONVERSATION', resourceId: 501 }];
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
   const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null;
@@ -283,7 +283,7 @@ async function mockBackend() {
     if (route === '/admin/reports') return reply(reports);
     if (/^\/admin\/reports\/\d+\/decision$/.test(route)) { const r = reports.find(r => r.id === suffixId); r.status = body.decision === 'INVESTIGATE' ? 'INVESTIGATING' : body.decision === 'RESOLVE' ? 'RESOLVED' : 'DISMISSED'; r.resolution = body.resolution; return reply(r); }
     if (route === '/admin/users') return reply(users);
-    if (/^\/admin\/users\/\d+\/(?:lock|unlock)$/.test(route)) { const u = users.find(u => u.id === suffixId); u.status = route.endsWith('/unlock') ? 'ACTIVE' : 'LOCKED'; audit.push({ id: ++sequence, actorUserId: user.id, action: 'USER_LOCK', reason: body?.reason || 'Mở khóa', occurredAt: '2026-11-13T12:00:00' }); return reply(u); }
+    if (/^\/admin\/users\/\d+\/(?:lock|unlock)$/.test(route)) { const u = users.find(u => u.id === suffixId); u.status = route.endsWith('/unlock') ? 'ACTIVE' : 'LOCKED'; audit.push({ id: ++sequence, actorUserId: user.id, action: 'USER_LOCK', beforeSnapshot: JSON.stringify({ status: 'ACTIVE' }), afterSnapshot: JSON.stringify({ status: u.status }), reason: body?.reason || 'Mở khóa', occurredAt: '2026-11-13T12:00:00' }); return reply(u); }
     if (route === '/admin/moderation-actions') return reply(audit);
     if (route === '/admin/dashboard' || route === '/landlord/dashboard') return reply({ userCount: users.length, roomCount: rooms.length });
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
@@ -318,6 +318,10 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await setInput('input[name=identifier]', 'tenant@test.example'); await setInput('input[name=password]', 'wrong'); await evaluate('document.querySelector(".auth-form").requestSubmit()');
   await waitFor('Boolean(document.querySelector(".auth-error"))'); assert.equal(await evaluate('__troday.getState().authenticated'), false);
   await login('tenant');
+  await evaluate('document.querySelector(".notification-button").click()');
+  await waitFor('document.querySelector("dialog")?.textContent.includes("Yêu cầu xác nhận hợp đồng")');
+  assert.ok(await evaluate('!document.querySelector("dialog").textContent.includes("Contract confirmation requested")'));
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
   await navigate('discover'); fixture.fail('PUT', '/me/favorites/201'); await evaluate('document.querySelector(".save-room").click()');
   await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(fixture.favorites.size, 0);
   await evaluate('document.querySelector(".save-room").click()'); await waitFor('__troday.getState().favorites.includes("201")');
@@ -544,6 +548,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
       await login(role); const nav = await evaluate(`__troday.navigation[${JSON.stringify(role)}]`);
       for (const [view] of nav) {
         await navigate(view); assert.ok(await evaluate('Boolean(document.querySelector("main h1"))'), `${role}/${view}`);
+        const text = await evaluate('document.querySelector("main").innerText');
+        assert.doesNotMatch(text, /\b(?:AGREED|DECLINED|WAITING|PENDING_CONFIRMATION|PENDING_REVIEW|USER_LOCK|LOCKED|ROOM_INQUIRY|SUPERSEDED|EXPIRED)\b|ends At|attendance Confirmed At/, `${role}/${view} has untranslated system text`);
         const bounds = await evaluate('({ scroll: document.documentElement.scrollWidth, width: innerWidth })'); assert.ok(bounds.scroll <= bounds.width + 1, `${width}px ${role}/${view} overflow: ${JSON.stringify(bounds)}`); screens++;
       }
       if (width === 1440 || width === 390) { await navigate(role === 'tenant' ? 'discover' : 'dashboard'); await shot(`${role}-api-${width}`); }
