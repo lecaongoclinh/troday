@@ -131,10 +131,38 @@
 .roommate-tags { display: flex; gap: 5px; flex-wrap: wrap; min-height: 50px; align-content: flex-start; }
 .roommate-tags span { font-size: 8px; padding: 5px 7px; background: #f3f6ef; color: #869779; border-radius: 6px; }
 .roommate-card > .button { width: 100%; margin-top: 10px; font-size: 10px; }
-.roommate-deck { display: grid; gap: 16px; width: min(100%, 460px); margin: 24px auto; }
-.roommate-swipe-card { touch-action: pan-y; user-select: none; cursor: grab; background: linear-gradient(155deg, #eef7ee, white 56%); }
-.roommate-swipe-card:active { cursor: grabbing; }
+.roommate-deck { display: grid; gap: 12px; width: min(100%, 460px); margin: 24px auto; }
+.roommate-swipe-stage { position: relative; isolation: isolate; overflow: clip; margin-inline: -12px; padding: 5px 12px 15px; }
+.roommate-swipe-stage.has-more { padding-bottom: 24px; }
+.roommate-swipe-stage.has-more::before, .roommate-swipe-stage.has-more::after {
+  content: ''; position: absolute; z-index: -1; border: 1px solid #dce9e0; border-radius: 21px; pointer-events: none;
+}
+.roommate-swipe-stage.has-more::before { inset: 30px 33px 7px; background: #e5eee6; }
+.roommate-swipe-stage.has-more::after { inset: 17px 24px 15px; background: #f1f7f2; }
+.roommate-swipe-entry { animation: roommate-card-enter 210ms ease-out both; }
+@keyframes roommate-card-enter {
+  from { opacity: .65; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.roommate-swipe-card {
+  position: relative; touch-action: pan-y; user-select: none; cursor: grab;
+  border-color: #dce9e0; border-radius: 23px; background: linear-gradient(155deg, #edf7ee, white 62%);
+  box-shadow: 0 6px 16px #17423513; transform-origin: center 85%;
+  transform: translateX(var(--swipe-x)) rotate(var(--swipe-angle));
+  transition: transform 250ms cubic-bezier(.2, 1.26, .42, 1), opacity 180ms ease-out;
+}
+.roommate-swipe-card.is-dragging { cursor: grabbing; transition: none; }
+.roommate-swipe-card.is-leaving { opacity: 0; transition: transform var(--swipe-duration) ease-in, opacity var(--swipe-duration) ease-in; }
+.roommate-swipe-label {
+  position: absolute; top: 83px; display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border: 1px solid currentColor; border-radius: 10px; font-size: 13px; font-weight: 700;
+  box-shadow: 0 4px 12px #20352d1a; pointer-events: none;
+}
+.roommate-swipe-label svg { width: 16px; height: 16px; }
+.roommate-swipe-label.skip { right: 20px; background: #fff1ed; color: #9b423a; opacity: var(--swipe-left); transform: rotate(9deg); }
+.roommate-swipe-label.invite { left: 20px; background: #e6f4e7; color: var(--teal); opacity: var(--swipe-right); transform: rotate(-9deg); }
 .roommate-swipe-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.roommate-swipe-hint { margin: 0; color: var(--muted); font-size: 11px; text-align: center; }
 .roommate-swipe-guide { width: min(390px, calc(100vw - 32px)); border: 0; border-radius: 20px; padding: 24px; color: var(--ink); background: #fff; box-shadow: 0 20px 56px #142f3255; }
 .roommate-swipe-guide::backdrop { background: #16372e66; backdrop-filter: blur(3px); }
 .roommate-swipe-guide h2 { margin: 0 0 16px; font-size: 21px; }
