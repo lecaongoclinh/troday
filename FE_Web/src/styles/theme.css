@@ -32,6 +32,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .nav-link.active::before { display: none; }
 .nav-count { margin-left: auto; min-width: 19px; height: 19px; border-radius: 6px; display: grid; place-items: center; background: #dfebe3; font-size: 9px; color: var(--teal); }
 .nav-indicator { width: 6px; height: 6px; background: var(--coral); margin-left: auto; border-radius: 50%; }
+.chat-unread-badge { position: absolute; top: 4px; right: 7px; min-width: 19px; height: 19px; padding: 0 4px; display: grid; place-items: center; border-radius: 10px; background: var(--coral); color: #fff; font-size: 9px; font-weight: 700; line-height: 1; }
 .sidebar-note { margin: auto 8px 18px; padding: 16px; border-radius: 15px; background: #f0f4eb; position: relative; color: var(--teal); }
 .note-spark { display: block; color: var(--coral); font-size: 24px; line-height: 1; margin-bottom: 9px; }
 .sidebar-note strong { font-size: 11px; display: block; }

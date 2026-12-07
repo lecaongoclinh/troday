@@ -164,6 +164,7 @@ export function AppProvider({ children }) {
     const item = data[collection].find(row => row.id === target); if (!item) throw new Error('Dữ liệu không còn khả dụng.');
     return patchRecord(collection, item, values);
   }));
+  const markConversationRead = useCallback(() => reload({ background: true }), [reload]);
   const decide = (collection, target, values) => execute(() => {
     const item = data[collection].find(row => row.id === target); if (!item) throw new Error('Dữ liệu không còn khả dụng.');
     return patchRecord(collection, item, values);
@@ -213,6 +214,6 @@ export function AppProvider({ children }) {
     window.__troday = { getState: () => structuredClone({ ...data, ...route, me, loading, booting, authenticated: !!session }), navigate, navigation: NAV };
     return () => { delete window.__troday; };
   }, [data, route, me, loading, booting, session, navigate]);
-  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, markConversationRead, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
 }
 export const useApp = () => useContext(Context);

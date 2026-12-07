@@ -53,7 +53,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
 export const send = (path, body = {}, method = 'POST') => request(path, { method, body });
 export function userRoles(user) { return (user?.roles || [user?.role]).filter(Boolean).map(r => r.toLowerCase()).filter(r => ['tenant', 'landlord', 'admin'].includes(r)); }
 export function emptyData() {
-  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], serviceCatalog: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
+  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], serviceCatalog: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], messageUnreadCount: 0, roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
 }
 export function personData(u) {
   const name = u.fullName || `Người dùng #${u.id}`;
@@ -66,7 +66,7 @@ export function viewingData(v, proposal = false) { return { ...v, id: id(v.id), 
 export function memberData(m) { return { ...m, id: id(m.id), tenantId: id(m.tenantId), contractId: id(m.contractId), roomId: id(m.roomId), name: m.fullName, moveIn: m.moveInDate, moveOut: m.moveOutDate, identity: m.identityNumber || '' }; }
 export function contractData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), houseId: id(c.houseId), ownerId: id(c.landlordId), tenantId: id(c.representativeTenantId ?? c.viewingTenantId), viewingId: id(c.viewingId), number: c.contractNumber, start: c.startDate, end: c.endDate, rent: num(c.rentAmount), deposit: num(c.depositAmount), members: (c.members || []).map(memberData), revisions: [] }; }
 export function invoiceData(i) { return { ...i, id: id(i.id), contractId: id(i.contractId), roomId: id(i.roomId), payerMemberId: id(i.payerId), code: i.invoiceNumber || `HĐ-${i.id}`, due: i.dueDate, items: (i.items || []).map(x => ({ ...x, price: num(x.unitPrice), quantity: num(x.quantity) })) }; }
-export function conversationData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), postId: id(c.postId), users: (c.participants || []).map(p => id(p.userId)), messages: [] }; }
+export function conversationData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), postId: id(c.postId), lastMessageSenderId: id(c.lastMessageSenderId), unreadCount: Number(c.unreadCount || 0), users: (c.participants || []).map(p => id(p.userId)), messages: [] }; }
 function localMessageTime(value) {
   if (!value) return '';
   const source = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
@@ -158,6 +158,7 @@ export async function loadData(user, route, signal) {
     data.profiles[me] = personData(user);
     const common = [
       ['/me/notifications', rows => { data.notifications = list(rows).map(n => ({ ...n, id: id(n.id), userId: me, text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead })); }],
+      ['/me/notification-counts', counts => { data.messageUnreadCount = Number(counts?.messagesUnread || 0); }],
       ['/me/sessions', rows => { data.sessions = list(rows).map(s => ({ ...s, id: id(s.id) })); }],
     ];
     if (role === 'admin') common.push(
@@ -175,7 +176,7 @@ export async function loadData(user, route, signal) {
       ['/invoices', rows => { data.invoices = list(rows).map(invoiceData); }],
       ['/viewings', rows => { data.viewings = list(rows).map(v => viewingData(v)); }],
       ['/viewing-proposals', rows => { data.viewingProposals = list(rows).map(v => viewingData(v, true)); }],
-      ['/conversations', rows => { data.conversations = list(rows).map(conversationData); }],
+      ['/conversations', rows => { data.conversations = list(rows).map(raw => { const conversation = conversationData(raw); (raw.participants || []).forEach(participant => { if (participant.fullName) data.profiles[id(participant.userId)] = personData(participant); }); return conversation; }); }],
       ['/occupant-join-requests', rows => { data.joinRequests = list(rows).map(j => ({ ...j, id: id(j.id), contractId: id(j.contractId), landlordId: id(j.landlordId), applicantId: id(j.applicantId), requestedBy: id(j.requestedById) })); }],
       ['/me/identity-verifications', rows => data.verifications.push(...list(rows).map(v => verificationData(v, 'identity', me)))],
       ['/me/landlord-verifications', rows => data.verifications.push(...list(rows).map(v => verificationData(v, 'landlord', me)))],
@@ -194,7 +195,7 @@ export async function loadData(user, route, signal) {
     );
     if (['landlord', 'admin'].includes(role)) common.push(['/contract-templates', rows => { data.templates = list(rows).map(t => ({ ...t, id: id(t.id) })); }]);
     const needed = ({ discover: ['/me/favorites', '/me/notifications'], profile: ['/me/notifications','/me/sessions','/me/identity-verifications','/me/landlord-verifications'], users: ['/admin/users','/me/notifications'], audit: ['/admin/moderation-actions','/admin/users','/me/notifications'], reports: ['/admin/reports','/me/notifications'], templates: ['/contract-templates','/me/notifications'], moderation: ['/admin/posts','/me/notifications'], verifications: ['/admin/identity-verifications','/admin/landlord-verifications','/admin/house-verifications','/me/notifications'] })[route.view];
-    await Promise.all(common.filter(([path]) => !needed || needed.includes(path)).map(async ([path, apply, fallback, optional]) => apply(await get(path, fallback, optional))));
+    await Promise.all(common.filter(([path]) => path === '/me/notification-counts' || !needed || needed.includes(path)).map(async ([path, apply, fallback, optional]) => apply(await get(path, fallback, optional))));
     if (role === 'tenant' && route.view === 'contracts' && !data.contracts.some(c => c.status === 'ACTIVE' && c.tenantId === me)) {
       try {
         const active = list(await allPages('/contracts?status=ACTIVE', { signal }));

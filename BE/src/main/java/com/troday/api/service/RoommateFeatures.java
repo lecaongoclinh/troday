@@ -13,7 +13,14 @@ import java.util.Map;
 import java.util.Objects;
 
 final class RoommateFeatures {
-    record Preference(String code, String name, String type, JsonNode self, JsonNode preferred, boolean mandatory, int importance) {}
+    record Preference(String code, String name, String type, JsonNode self, JsonNode preferred, boolean mandatory, int importance) {
+        Preference {
+            // Matching compares each person's own habits, including legacy profiles.
+            preferred = self;
+            mandatory = false;
+            importance = 3;
+        }
+    }
     record Direction(double score, double coverage, int compared) {}
     record Pair(double[] values, List<String> explanations) {}
     record Area(String full, String city) {}
@@ -61,6 +68,17 @@ final class RoommateFeatures {
         return new Pair(new double[]{budget, budgetMissing ? 1 : 0, locationMatch, locationMissing ? 1 : 0,
             date, dateMissing ? 1 : 0, housing ? 1 : 0, (ab.score()+ba.score())/2, Math.min(ab.score(), ba.score()),
             (ab.coverage()+ba.coverage())/2, ab.compared()+ba.compared()}, explanations);
+    }
+
+    static Area area(String raw) {
+        String full = Normalizer.normalize(RoomVectors.clean(raw), Normalizer.Form.NFD)
+            .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replace('đ', 'd')
+            .replaceAll("[^a-z0-9]+", " ").strip()
+            .replaceAll("\\b(?:thanh pho|tp)\\s+", "")
+            .replaceAll("\\b(?:tphcm|hcm|sai gon)\\b", "ho chi minh");
+        String city = List.of("ha noi", "da nang", "ho chi minh").stream()
+            .filter(name -> (" " + full + " ").contains(" " + name + " ")).findFirst().orElse("");
+        return new Area(full, city);
     }
 
     /** Convert the shared features to the documented fallback rule score (0..100). */
@@ -120,6 +138,10 @@ final class RoommateFeatures {
                 } catch (java.time.DateTimeException e) { yield 0; }
             }
             case "RANGE" -> {
+                if (wanted.isNumber() && actual.isNumber()) {
+                    double difference = Math.abs(wanted.asDouble() - actual.asDouble());
+                    yield 1 / (1 + difference / Math.max(1, Math.max(Math.abs(wanted.asDouble()), Math.abs(actual.asDouble()))));
+                }
                 if (!wanted.isArray() || wanted.size() != 2 || !wanted.get(0).isNumber() || !wanted.get(1).isNumber()) yield 0;
                 double lower = wanted.get(0).asDouble(), upper = wanted.get(1).asDouble();
                 if (!Double.isFinite(lower) || !Double.isFinite(upper)) yield 0;

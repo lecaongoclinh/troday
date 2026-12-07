@@ -67,13 +67,12 @@ public class RoommateService {
                 .orElseThrow(() -> bad("criterionId không hợp lệ"));
             if (!seen.add(id)) throw bad("Tiêu chí bị trùng");
             JsonNode self = row.hasNonNull("selfValue") ? row.get("selfValue") : null;
-            JsonNode preferred = row.hasNonNull("preferredValue") ? row.get("preferredValue") : null;
-            if (self == null && preferred == null) throw bad("Mỗi tiêu chí cần giá trị bản thân hoặc mong muốn");
+            JsonNode preferred = self;
+            if (self == null) throw bad("Mỗi tiêu chí cần giá trị sinh hoạt của bản thân");
             validateValue(criterion, self, true);
-            validateValue(criterion, preferred, false);
-            int importance = row.path("importance").asInt(1);
+            int importance = 3;
             if (importance < 0 || importance > 5) throw bad("Mức độ quan trọng phải từ 0 đến 5");
-            boolean mandatory = row.path("isMandatory").asBoolean(false);
+            boolean mandatory = false;
             if (mandatory && preferred == null) throw bad("Tiêu chí bắt buộc cần có giá trị mong muốn");
             ProfileLifestyle value = new ProfileLifestyle();
             value.setCriterionId(id);
@@ -118,7 +117,12 @@ public class RoommateService {
             var second = inputs.getOrDefault(candidate.getId(), Map.of());
             if (RoommateFeatures.compatible(first, second) && RoommateFeatures.compatible(second, first)) {
                 var pair = RoommateFeatures.build(mine, candidate, first, second);
-                matches.add(new Match(candidate, pair, RoommateFeatures.ruleScore(pair)));
+                String revision = feedbackRevision(mine, candidate, pair);
+                Boolean vote = reviewed.get(revision);
+                if (onlyLiked ? Boolean.TRUE.equals(vote) : vote == null) {
+                    matches.add(new Match(candidate, pair, revision, second,
+                        RoommateVectors.profile(candidate, second, active.get(candidate.getId()).gender())));
+                }
             }
         }
         var similarity = vectors.compare(viewer, matches.stream().map(Match::vectors).toList());
@@ -273,7 +277,7 @@ public class RoommateService {
         lockProfileOwners(sender, receiver);
         requireActiveProfile(sender);
         requireActiveProfile(receiver);
-        if (openRequest(sender, receiver).isPresent()) throw conflict("Hai người đã có kết nối đang mở");
+        if (openPair(sender, receiver)) throw conflict("Hai người đã có kết nối đang mở");
         Long contractId = body.hasNonNull("targetContractId") ? body.get("targetContractId").asLong() : null;
         if (contractId != null && !domain.representative(contractId, sender) && !domain.representative(contractId, receiver))
             throw forbidden("Một trong hai bên phải là đại diện phòng");
@@ -294,13 +298,15 @@ public class RoommateService {
     @Transactional public ApiResponseDto<?> end(HttpServletRequest r,Long id,JsonNode b){Long me=accounts.authenticatedUserId(r);domain.jdbc.queryForList("SELECT id FROM roommate_requests WHERE id=? FOR UPDATE",id);RoommateRequest x=request(id);if(!x.getSenderId().equals(me)&&!x.getReceiverId().equals(me))throw forbidden("Không có quyền kết thúc kết nối");if(!"ACCEPTED".equals(x.getStatus())||x.getEndedAt()!=null)throw conflict("Kết nối đã kết thúc hoặc chưa được chấp nhận");x.setEndedAt(LocalDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS));x.setEndReason(text(b,"reason"));return ok("POST",requestData(requests.save(x)));}
     private RoommateProfile my(HttpServletRequest r){Long id=accounts.authenticatedUserId(r);return profiles.findByTenantId(id).orElseThrow(()->notFound("Chưa tạo hồ sơ ở ghép"));}
     private void applyProfile(RoommateProfile p,JsonNode b,Long tenant){String h=text(b,"housingStatus");if(!Set.of("NO_ACCOMMODATION","IN_SYSTEM","EXTERNAL").contains(h))throw bad("housingStatus không hợp lệ");if(!b.hasNonNull("availableFrom"))throw bad("availableFrom là bắt buộc");try{p.setAvailableFrom(LocalDate.parse(text(b,"availableFrom")));}catch(Exception e){throw bad("availableFrom không hợp lệ");}p.setTenantId(tenant);p.setHousingStatus(h);List<Long> active=domain.jdbc.queryForList("SELECT id FROM room_tenants WHERE tenant_id=? AND status='ACTIVE'",Long.class,tenant);if(!active.isEmpty()){h="IN_SYSTEM";p.setHousingStatus(h);p.setCurrentRoomTenantId(active.get(0));}else{if("IN_SYSTEM".equals(h))throw bad("Không có lượt cư trú ACTIVE của bạn");p.setCurrentRoomTenantId(null);}p.setExternalContext("EXTERNAL".equals(h)?text(b,"externalContext"):null);p.setBudgetMin(decimal(b,"budgetMin"));p.setBudgetMax(decimal(b,"budgetMax"));p.setPreferredLocation(text(b,"preferredLocation"));p.setPreferredGender(text(b,"preferredGender"));p.setActive(b.path("active").asBoolean(false));if("IN_SYSTEM".equals(h)&&p.getCurrentRoomTenantId()==null)throw bad("IN_SYSTEM cần currentRoomTenantId");if(!"IN_SYSTEM".equals(h)&&p.getCurrentRoomTenantId()!=null)throw bad("Chỉ IN_SYSTEM mới có currentRoomTenantId");if(p.getBudgetMin()!=null&&p.getBudgetMin().signum()<0||p.getBudgetMax()!=null&&p.getBudgetMax().signum()<0)throw bad("Ngân sách không được âm");if(p.getBudgetMin()!=null&&p.getBudgetMax()!=null&&p.getBudgetMax().compareTo(p.getBudgetMin())<0)throw bad("budgetMax phải lớn hơn budgetMin");}
-    private void validateValue(LifestyleCriterion c, JsonNode value) {
+    private void validateValue(LifestyleCriterion c, JsonNode value, boolean self) {
         if (value == null || value.isNull()) return;
         boolean valid = switch (c.getValueType()) {
             case "BOOLEAN" -> value.isBoolean();
-            case "NUMBER" -> value.isNumber();
+            case "NUMBER" -> value.isNumber() && Double.isFinite(value.asDouble());
             case "TIME" -> value.isTextual() && value.asText().matches("([01][0-9]|2[0-3]):[0-5][0-9]");
-            case "RANGE" -> value.isArray() && value.size() == 2 && value.get(0).isNumber() && value.get(1).isNumber()
+            case "RANGE" -> (self && value.isNumber() && Double.isFinite(value.asDouble()))
+                || value.isArray() && value.size() == 2 && value.get(0).isNumber() && value.get(1).isNumber()
+                && Double.isFinite(value.get(0).asDouble()) && Double.isFinite(value.get(1).asDouble())
                 && value.get(0).decimalValue().compareTo(value.get(1).decimalValue()) <= 0;
             case "CATEGORY" -> value.isTextual();
             default -> false;

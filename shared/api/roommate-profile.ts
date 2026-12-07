@@ -153,12 +153,8 @@ export function roommateProfileBody(draft: RoommateDraft, criteria: LifestyleCri
     const preferences = criteria.flatMap(criterion => {
         const row = draft.habits[criterion.id] ?? blankHabit;
         const selfValue = lifestyleValue(criterion, row.self, true);
-        const preferredValue = lifestyleValue(criterion, row.preferred, false);
-        if (row.mandatory && preferredValue === null) throw new Error(`Chọn mong muốn cho tiêu chí bắt buộc ${criterion.name}.`);
-        if (selfValue === null && preferredValue === null) return [];
-        const importance = Number(row.importance);
-        if (!importanceChoices.some(([key]) => key === row.importance)) throw new Error("Chọn mức quan trọng hợp lệ.");
-        return [{ criterionId: criterion.id, selfValue, preferredValue, isMandatory: row.mandatory, importance }];
+        if (selfValue === null) return [];
+        return [{ criterionId: criterion.id, selfValue, preferredValue: selfValue, isMandatory: false, importance: 3 }];
     });
     return {
         housingStatus: draft.housingStatus,

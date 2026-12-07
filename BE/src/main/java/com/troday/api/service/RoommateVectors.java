@@ -13,8 +13,8 @@ import java.util.Map;
 
 @Component
 class RoommateVectors {
-    static final String STRUCTURED_VERSION = "roommate-structured-v1";
-    private static final String TEXT_VERSION = "roommate-text-v1";
+    static final String STRUCTURED_VERSION = "roommate-structured-v2-self";
+    private static final String TEXT_VERSION = "roommate-text-v2-self";
 
     record Vector(Map<String, Double> values, String text) {}
     record ProfileVectors(Vector query, Vector passage) {}

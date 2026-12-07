@@ -7,7 +7,7 @@ import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
 import { colors, ui } from "../../theme";
 import {
-    blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateDraft, roommateProfileBody,
+    blankHabit, criterionOptions, genderChoices, housingChoices, roommateDraft, roommateProfileBody,
     type Choice, type HabitDraft, type LifestyleCriterion, type RoommateDraft,
 } from "../../../../shared/api/roommate-profile.ts";
 
@@ -21,7 +21,7 @@ function ChoiceField({ label, value, choices, onChange, disabled }: {
     label: string; value: string; choices: Choice[]; onChange: (value: string) => void; disabled: boolean;
 }) {
     return <View accessibilityLabel={label} style={styles.field}>
-        <Text style={ui.text}>{label}</Text>
+        {label ? <Text style={ui.text}>{label}</Text> : null}
         <View style={styles.choices}>{choices.map(([key, name]) =>
             <Button key={key} compact secondary={value !== key} title={name} onPress={() => onChange(key)} disabled={disabled} />,
         )}</View>
@@ -33,26 +33,18 @@ function HabitField({ criterion, value, onChange, disabled }: {
 }) {
     return <View style={ui.card}>
         <Text style={ui.section}>{criterion.name}</Text>
-        {(["self", "preferred"] as const).map(key => {
-            const label = key === "self" ? "Bản thân" : "Mong muốn ở bạn ghép";
+        {(["self"] as const).map(key => {
+            const label = "";
             if (criterion.choices) return <ChoiceField key={key} label={label} value={value[key]}
-                choices={[["", key === "self" ? "Chưa chia sẻ" : "Không yêu cầu"], ...criterion.choices]}
+                choices={[["", "Chưa chia sẻ"], ...criterion.choices]}
                 onChange={next => onChange({ ...value, [key]: next })} disabled={disabled} />;
             return <View key={key} style={styles.field}>
-                <Text style={ui.text}>{label}</Text>
-                <TextInput accessibilityLabel={`${criterion.name} · ${label}`} style={ui.input} value={value[key]}
+                <TextInput accessibilityLabel={criterion.name} style={ui.input} value={value[key]}
                     autoCapitalize="none" keyboardType={criterion.valueType === "NUMBER" ? "decimal-pad" : "default"}
                     placeholder={criterion.valueType === "TIME" ? "HH:mm" : criterion.valueType === "RANGE" ? "Ví dụ 1, 3" : undefined}
                     editable={!disabled} onChangeText={next => onChange({ ...value, [key]: next })} />
             </View>;
         })}
-        <ChoiceField label="Mức quan trọng" value={value.importance}
-            choices={importanceChoices}
-            onChange={importance => onChange({ ...value, importance })} disabled={disabled} />
-        <View style={ui.between}><Text style={ui.text}>Bắt buộc</Text>
-            <Switch accessibilityLabel={`${criterion.name} bắt buộc`} value={value.mandatory} disabled={disabled}
-                onValueChange={mandatory => onChange({ ...value, mandatory })} />
-        </View>
     </View>;
 }
 

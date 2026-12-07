@@ -66,6 +66,12 @@
 .contact-copy > small { color: var(--muted); font-size: 10px; }
 .contact-preview { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; font-size: 9px; }
 .contact-time { font-size: 7px; color: var(--muted); align-self: flex-start; margin-top: 3px; }
+.contact.unread { background: #f1f7f2; }
+.contact.unread .contact-name { font-weight: 700; color: var(--teal); }
+.contact.unread .contact-preview { font-weight: 600; color: var(--ink); }
+.contact-preview.outgoing { font-weight: 700; color: var(--teal); }
+.contact.unread .contact-time { color: var(--teal); font-weight: 700; }
+.contact-unread-count { min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 10px; background: var(--coral); color: #fff; font-size: 8px; font-weight: 700; line-height: 1; align-self: flex-end; margin: 0 10px 12px 0; }
 .chat-pane { display: flex; flex-direction: column; }
 .chat-pane-head { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
 .chat-person-name { min-width: 0; flex: 1; }

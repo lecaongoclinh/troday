@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { send } from '../data/api';
 import { Button, Field } from './ui';
-import { blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateDraft, roommateProfileBody } from '../../../shared/api/roommate-profile.ts';
+import { blankHabit, criterionOptions, genderChoices, housingChoices, roommateDraft, roommateProfileBody } from '../../../shared/api/roommate-profile.ts';
 
 function Options({ choices, value, onChange, name }) {
   return <select name={name} value={value} onChange={event => onChange(event.target.value)}>
@@ -67,16 +67,14 @@ export default function RoommateProfileForm() {
           <textarea value={draft.externalContext} onChange={event => change('externalContext')(event.target.value)} maxLength={1000} />
         </Field>}
       </div>
-      <h3>Nếp sinh hoạt</h3>
+      <h3>Nếp sinh hoạt của bạn</h3>
+      <p className="muted">Chia sẻ thói quen của bạn để tìm người có nếp sinh hoạt tương đồng.</p>
       <div className="roommate-habit-grid">{criteria.map(criterion => {
         const row = draft.habits[criterion.id] || blankHabit;
         return <fieldset key={criterion.id} className="roommate-habit">
           <legend>{criterion.name}</legend>
           <div className="form-grid">
-            <Field label="Bản thân"><HabitInput criterion={criterion} value={row.self} onChange={value => editHabit(criterion.id, 'self', value)} /></Field>
-            <Field label="Mong muốn ở bạn ghép"><HabitInput criterion={criterion} preferred value={row.preferred} onChange={value => editHabit(criterion.id, 'preferred', value)} /></Field>
-            <Field label="Mức quan trọng"><Options name={`${criterion.id}-importance`} choices={importanceChoices} value={row.importance} onChange={value => editHabit(criterion.id, 'importance', value)} /></Field>
-            <label className="checkbox-row"><input type="checkbox" checked={row.mandatory} onChange={event => editHabit(criterion.id, 'mandatory', event.target.checked)} />Bắt buộc</label>
+            <Field aria-label={criterion.name}><HabitInput criterion={criterion} value={row.self} onChange={value => editHabit(criterion.id, 'self', value)} /></Field>
           </div>
         </fieldset>;
       })}</div>

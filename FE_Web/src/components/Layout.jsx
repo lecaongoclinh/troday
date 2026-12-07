@@ -31,6 +31,7 @@ export default function Layout({ children }) {
       ? role === 'tenant' ? 'discover' : role === 'admin' ? 'moderation' : 'listings'
       : route.view;
   const unread = data.notifications.filter(notification => notification.userId === me && !notification.read).length;
+  const unreadMessages = data.messageUnreadCount || 0;
   const mobile = role === 'tenant'
     ? ['discover', 'favorites', 'chats', 'contracts']
     : role === 'landlord'
@@ -48,6 +49,7 @@ export default function Layout({ children }) {
     >
       <Icon name={glyph} />
       <span>{label}</span>
+      {id === 'chats' && unreadMessages > 0 && <span className="chat-unread-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
     </button>
   );
 
