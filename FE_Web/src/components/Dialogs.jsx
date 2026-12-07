@@ -14,7 +14,7 @@ export default function Dialogs() {
   const { dialog, closeDialog } = useApp(), ref = useRef();
   useEffect(() => { if (dialog && ref.current && !ref.current.open) ref.current.showModal(); }, [dialog]);
   if (!dialog) return null;
-  const dialogClass = { 'contract-detail': 'contract-detail-dialog', 'invoice-batch': 'invoice-batch-dialog' }[dialog.type] || '';
+  const dialogClass = { 'contract-detail': 'contract-detail-dialog', 'invoice-batch': 'invoice-batch-dialog', 'roommate-profile': 'roommate-profile-dialog', lifestyles: 'roommate-lifestyles-dialog' }[dialog.type] || '';
   return <dialog className={`app-dialog ${dialogClass}`} aria-labelledby="app-dialog-title" ref={ref} onCancel={closeDialog} onClick={e => { if (e.target === ref.current) { const r = ref.current.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDialog(); } }}><DialogContent key={`${dialog.type}:${dialog.id || dialog.roomId || ''}`} /></dialog>;
 }
 function Frame({ title, children }) { const { closeDialog } = useApp(); return <><div className="dialog-header"><h2 id="app-dialog-title">{title}</h2><button className="icon-button" type="button" aria-label="Đóng hộp thoại" onClick={closeDialog}><Icon name="x" /></button></div><div className="dialog-content">{children}</div></>; }
@@ -34,7 +34,7 @@ function Editor({ title, fields = [], initial = {}, onSubmit, beforeFields, chil
     catch (e) { setError(e.message || 'Vui lòng kiểm tra thông tin và thử lại.'); }
     finally { submitting.current = false; setBusy(false); }
   };
-  return <Frame title={title}><form onSubmit={submit}><fieldset disabled={busy} className="form-fieldset">{beforeFields}<div className="form-grid">{fields.map(f => <Field key={f.name} label={f.label} full={f.full}>{f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial?.[f.name] ?? f.options[0]?.[0]}>{f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select> : f.type === 'textarea' ? <textarea name={f.name} {...(f.onChange ? { value: f.value, onChange: f.onChange } : { defaultValue: initial?.[f.name] || '' })} required={f.required} placeholder={f.placeholder} maxLength={f.maxLength || 10000} /> : <input type={f.type || 'text'} name={f.name} defaultValue={initial?.[f.name] ?? f.defaultValue ?? ''} required={f.required} placeholder={f.placeholder} inputMode={f.inputMode} min={f.min} max={f.max} step={f.type === 'number' ? f.step || 'any' : undefined} maxLength={f.maxLength || 500} />}</Field>)}</div>{children}{error && <p className="form-error" role="alert">{error}</p>}<div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={busy || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></div></fieldset></form></Frame>;
+  return <Frame title={title}><form onSubmit={submit}><fieldset disabled={busy} className="form-fieldset">{beforeFields}<div className="form-grid">{fields.map(f => f.type === 'heading' ? <div className="form-section-heading full" key={f.name}><strong>{f.label}</strong><small>{f.hint}</small></div> : <Field key={f.name} label={f.label} full={f.full}>{f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial?.[f.name] ?? f.options[0]?.[0]}>{f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select> : f.type === 'textarea' ? <textarea name={f.name} {...(f.onChange ? { value: f.value, onChange: f.onChange } : { defaultValue: initial?.[f.name] || '' })} required={f.required} maxLength={10000} /> : <input type={f.type || 'text'} name={f.name} defaultValue={initial?.[f.name] ?? f.defaultValue ?? ''} required={f.required} min={f.min} max={f.max} step={f.type === 'number' ? f.step || 'any' : undefined} maxLength={f.maxLength || 500} />}</Field>)}</div>{children}{error && <p className="form-error" role="alert">{error}</p>}<div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={busy || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></div></fieldset></form></Frame>;
 }
 function Unavailable({ title, children }) { return <Frame title={title}><Empty title="Chưa thể hoàn tất thao tác">{children}</Empty></Frame>; }
 
@@ -121,23 +121,14 @@ function DialogContent() {
         }));
       }} />;
     }
-    case 'room-search-profile': {
-      const fields = roomSearchFields.map(f => text(f.name, f.label, {
-        required: false,
-        type: f.kind === 'textarea' ? 'textarea' : 'text',
-        full: ['list', 'textarea'].includes(f.kind),
-        inputMode: f.kind === 'integer' ? 'numeric' : f.kind === 'decimal' ? 'decimal' : undefined,
-        placeholder: f.placeholder,
-        maxLength: f.maxLength,
-      }));
-      return <Editor title={data.roomSearchProfile ? 'Sửa hồ sơ tìm trọ' : 'Tạo hồ sơ tìm trọ'}
-        initial={roomSearchDraft(data.roomSearchProfile)} fields={fields} submitLabel="Lưu và tìm phòng"
-        beforeFields={<p className="muted">Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy.</p>}
-        onSubmit={async values => {
-          const body = roomSearchProfileBody(values);
-          await execute(() => send(roomSearchProfilePath, body, 'PUT'));
-          await d.onApply();
-        }} />;
+    case 'roommate-profile': {
+      const p = data.roommateProfile, active = data.contracts.flatMap(c => c.members).find(m => m.tenantId === me && m.status === 'ACTIVE');
+      const currentResident = active || (p?.housingStatus === 'IN_SYSTEM' && p.currentRoomTenantId ? { id: p.currentRoomTenantId } : null);
+      const profileInitial = p ? { ...p, location: p.preferredLocation || '', available: p.availableFrom || '' } : { housingStatus: currentResident ? 'IN_SYSTEM' : 'NO_ACCOMMODATION', available: day(), budgetMin: 2000000, budgetMax: 4000000 };
+      return <Editor title={p ? 'Sửa hồ sơ ở ghép' : 'Tạo hồ sơ ở ghép'} initial={profileInitial} fields={[select('housingStatus', 'Tình trạng chỗ ở', [...(currentResident ? [['IN_SYSTEM', 'Đang ở trong hệ thống']] : []), ['NO_ACCOMMODATION', 'Đang tìm chỗ ở'], ['EXTERNAL', 'Đang ở ngoài hệ thống']]), text('location', 'Khu vực mong muốn'), text('available', 'Có thể ở từ', { type: 'date' }), number('budgetMin', 'Ngân sách từ (đ)'), number('budgetMax', 'Ngân sách đến (đ)'), text('externalContext', 'Mô tả chỗ ở ngoài hệ thống', { type: 'textarea', required: false, full: true })]} onSubmit={v => {
+        if (v.budgetMax < v.budgetMin) throw new Error('Ngân sách tối đa cần lớn hơn hoặc bằng tối thiểu.');
+        return execute(() => send('/me/roommate-profile', { housingStatus: v.housingStatus, currentRoomTenantId: v.housingStatus === 'IN_SYSTEM' ? currentResident?.id : null, externalContext: v.externalContext, availableFrom: v.available, preferredLocation: v.location, preferredGender: p?.preferredGender || 'ANY', budgetMin: v.budgetMin, budgetMax: v.budgetMax, active: true, ...(p ? { profileVersion: p.profileVersion } : {}) }, 'PUT'));
+      }} />;
     }
     case 'roommate-profile':
     case 'lifestyles':
@@ -148,7 +139,7 @@ function DialogContent() {
     case 'roommate-person': {
       const p = data.roommateProfiles[d.id], receiver = p?.tenantId;
       if (!receiver) return <Unavailable title={`Hồ sơ #${d.id}`}>Chưa có thông tin tài khoản để gửi lời mời kết nối. {p?.location} · {money(p?.budgetMin)} — {money(p?.budgetMax)}.</Unavailable>;
-      return <Editor title={p.displayName || person(receiver).name} fields={[text('message', 'Lời chào', { type: 'textarea', full: true })]} onSubmit={async v => { await execute(() => send('/roommate-requests', { ...v, receiverId: receiver, ...(p.housingStatus === 'IN_SYSTEM' ? { targetContractId: p.targetContractId } : {}), scenario: p.housingStatus === 'IN_SYSTEM' ? 'JOIN_SYSTEM_ROOM' : p.housingStatus === 'EXTERNAL' ? 'JOIN_EXTERNAL_HOME' : 'SEARCH_TOGETHER' })); navigate('roommates', 'outgoing'); }} submitLabel="Gửi lời mời" beforeFields={<>
+      return <Editor title={p.name || person(receiver).name} fields={[text('message', 'Lời chào', { type: 'textarea', full: true })]} onSubmit={async v => { await execute(() => send('/roommate-requests', { ...v, receiverId: receiver, ...(p.housingStatus === 'IN_SYSTEM' ? { targetContractId: p.targetContractId } : {}), scenario: p.housingStatus === 'IN_SYSTEM' ? 'JOIN_SYSTEM_ROOM' : p.housingStatus === 'EXTERNAL' ? 'JOIN_EXTERNAL_HOME' : 'SEARCH_TOGETHER' })); navigate('roommates', 'outgoing'); }} submitLabel="Gửi lời mời" beforeFields={<>
         {p.explanations?.map(reason => <p className="muted" key={reason}>{reason}</p>)}
       </>} />;
     }
@@ -525,6 +516,69 @@ function InvoiceManualItems({ items, setItems }) {
   </>;
 }
 
+function LifestylesEditor() {
+  const { data, execute } = useApp();
+  const levelCodes = new Set(['CLEANLINESS', 'QUIETNESS', 'GUEST_FREQUENCY']);
+  const levelLabels = { 1: 'Rất thấp', 2: 'Thấp', 3: 'Trung bình', 4: 'Cao', 5: 'Rất cao' };
+  const initial = {}, fields = [];
+  data.criteria.forEach(c => {
+    let allowed; try { allowed = c.allowedValues ? JSON.parse(c.allowedValues) : null; } catch { allowed = null; }
+    if (c.valueType === 'BOOLEAN') allowed = [true, false];
+    if (c.valueType === 'NUMBER' && levelCodes.has(c.code) && !Array.isArray(allowed)) allowed = [1, 2, 3, 4, 5];
+    const row = data.lifestyles.find(x => String(x.criterionId) === String(c.id));
+    const prefix = `${c.category || 'Sinh hoạt'} · ${c.name}`;
+    fields.push({ type: 'heading', name: `${c.id}-heading`, label: prefix, hint: 'Khai báo bản thân và mong muốn ở bạn ghép' });
+    const values = Array.isArray(allowed) ? allowed.map(v => [JSON.stringify(v), typeof v === 'boolean' ? v ? 'Có' : 'Không' : levelCodes.has(c.code) ? `${v} — ${levelLabels[v] || 'Mức độ'}` : String(v)]) : null;
+    const parseStored = key => {
+      if (!row?.[key]) return null;
+      try { return JSON.parse(row[key]); } catch { return row[key]; }
+    };
+    const addValueFields = (key, label) => {
+      const stored = parseStored(key);
+      if (c.valueType === 'RANGE') {
+        const minName = `${c.id}-${key}-min`, maxName = `${c.id}-${key}-max`;
+        fields.push(number(minName, `${prefix} · ${label} — từ`, { required: false }), number(maxName, `${prefix} · ${label} — đến`, { required: false }));
+        initial[minName] = Array.isArray(stored) ? stored[0] : '';
+        initial[maxName] = Array.isArray(stored) ? stored[1] : '';
+        return;
+      }
+      const name = `${c.id}-${key}`;
+      const type = c.valueType === 'NUMBER' ? 'number' : c.valueType === 'TIME' ? 'time' : 'text';
+      fields.push(values ? select(name, `${prefix} · ${label}`, [['', 'Chưa chọn'], ...values], { required: false }) : text(name, `${prefix} · ${label}`, { required: false, type }));
+      initial[name] = values ? (stored == null ? '' : JSON.stringify(stored)) : (stored ?? '');
+    };
+    addValueFields('selfValue', 'Bản thân');
+    addValueFields('preferredValue', 'Mong muốn ở bạn ghép');
+    fields.push(number(`${c.id}-importance`, `${prefix} · Mức quan trọng (0–5)`, { min: 0, max: 5, step: 1 }), select(`${c.id}-mandatory`, `${prefix} · Yêu cầu bắt buộc`, [['false', 'Không'], ['true', 'Có']]));
+    initial[`${c.id}-importance`] = row?.importance ?? 1; initial[`${c.id}-mandatory`] = String(row?.isMandatory || false);
+  });
+  if (!fields.length) return <Unavailable title="Thói quen & mong muốn">Chưa có tiêu chí đang hoạt động.</Unavailable>;
+  return <Editor title="Thói quen & mong muốn" fields={fields} initial={initial} beforeFields={<p className="muted">Bạn có thể khai báo nhiều tiêu chí. Thuật toán sẽ ưu tiên tiêu chí có mức quan trọng cao; chỉ chọn “Bắt buộc” khi thiếu hoặc khác tiêu chí đó thì bạn không muốn được gợi ý.</p>} onSubmit={(v, form) => {
+    const raw = Object.fromEntries(new FormData(form));
+    const criteria = data.criteria.flatMap(c => {
+      const stored = key => {
+        if (c.valueType === 'RANGE') {
+          const min = raw[`${c.id}-${key}-min`], max = raw[`${c.id}-${key}-max`];
+          if (!min && !max) return null;
+          if (!min || !max || Number(min) > Number(max)) throw new Error(`${c.name}: cần nhập khoảng từ nhỏ đến lớn.`);
+          return [Number(min), Number(max)];
+        }
+        const value = raw[`${c.id}-${key}`];
+        if (!value) return null;
+        let allowed; try { allowed = c.allowedValues ? JSON.parse(c.allowedValues) : null; } catch { allowed = null; }
+        if (c.valueType === 'BOOLEAN') allowed = [true, false];
+        if (Array.isArray(allowed)) return JSON.parse(value);
+        if (c.valueType === 'NUMBER') return Number(value);
+        return value;
+      };
+      const selfValue = stored('selfValue'), preferredValue = stored('preferredValue');
+      if (selfValue == null && preferredValue == null) return [];
+      if (raw[`${c.id}-mandatory`] === 'true' && preferredValue == null) throw new Error(`${c.name}: tiêu chí bắt buộc cần có mong muốn ở bạn ghép.`);
+      return [{ criterionId: c.id, selfValue, preferredValue, importance: Number(raw[`${c.id}-importance`] || 0), isMandatory: raw[`${c.id}-mandatory`] === 'true' }];
+    });
+    return execute(() => send('/me/roommate-profile/lifestyles', { criteria }, 'PUT'));
+  }} />;
+}
 function InvoiceDetail() {
   const { data, dialog: d, role, contract, room, person, openDialog } = useApp(), i = data.invoices.find(i => i.id === d.id), c = contract(i?.contractId);
   if (!i) return <Unavailable title="Hóa đơn">Không tìm thấy hóa đơn.</Unavailable>;

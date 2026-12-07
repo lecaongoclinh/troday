@@ -137,53 +137,15 @@ function ChatViewings({ conversation, post }) {
 function SharedPost({ id }) { const { data, room, navigate } = useApp(); const p = data.posts.find(p => p.id === id), r = room(p?.roomId); return p && r && p.status === 'APPROVED' ? <button type="button" className="shared-post-card" onClick={() => navigate('detail', id)}><img src={asset(p.photo)} alt="" /><span><strong>{p.title}</strong><small>{shortMoney(r.price)} / tháng · {r.area} m²</small></span></button> : <p className="muted tiny">Tin phòng không còn hiển thị.</p>; }
 
 export function Roommates() {
-  const { data, route, me, person, execute, run, openRoommateChat, openDialog } = useApp();
-  const [tab, setTab] = useState(route.id === 'outgoing' || route.id === 'incoming' ? route.id : 'matches');
-  useEffect(() => { if (route.id === 'outgoing' || route.id === 'incoming') setTab(route.id); }, [route.id]);
-  const invites = data.roommateInvites.filter(invite => [invite.senderId, invite.receiverId].includes(me));
-  const incoming = invites.filter(invite => invite.receiverId === me);
-  const outgoing = invites.filter(invite => invite.senderId === me);
-  const visible = tab === 'incoming' ? incoming : outgoing;
-  const profiles = Object.values(data.roommateProfiles).sort((a, b) => a.rank - b.rank);
-  const current = data.contracts.find(contract => contract.status === 'ACTIVE' && contract.tenantId === me);
-  const edit = () => openDialog('roommate-profile');
-
-  return <>
-    <RoommateSwipeGuide key={me} accountId={me} />
-    <PageHeader title="Tìm bạn ở ghép">
-      <Button variant="primary" icon="user-round" onClick={edit}>{data.roommateProfile ? 'Sửa hồ sơ ở ghép' : 'Tạo hồ sơ ở ghép'}</Button>
-      {current && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}
-    </PageHeader>
-    <div className="filter-bar"><Tabs value={tab} onChange={setTab} items={[
-      ['matches', 'Gợi ý'], ['liked', 'Bạn quan tâm'], ['incoming', `Lời mời đã nhận (${incoming.length})`], ['outgoing', `Lời mời đã gửi (${outgoing.length})`],
-    ]} /></div>
-    {tab === 'matches' ? <RoommateDeck profiles={profiles.filter(profile => !profile.liked)} edit={edit} />
-      : tab === 'liked' ? <div className="roommate-grid">
-        {profiles.filter(profile => profile.liked).map(profile => <article className="roommate-card" key={profile.id}><RoommateCard profile={profile} /></article>)}
-        {!profiles.some(profile => profile.liked) && <Empty title="Chưa có hồ sơ bạn quan tâm">Vuốt phải hoặc chọn Gửi lời mời khi xem một gợi ý.</Empty>}
-      </div> : <div className="stack">
-        {visible.map(invite => {
-          const peer = invite.senderId === me ? invite.receiverId : invite.senderId;
-          const decision = value => run(() => execute(() => send(`/roommate-requests/${invite.id}/response`, { decision: value })));
-          return <div className="flat-surface invite-card" key={invite.id}>
-            <Avatar id={peer} /><div><h3>{person(peer).name}</h3><p>{invite.note}</p><Badge status={invite.status} /></div>
-            <div className="table-actions">
-              {invite.status === 'PENDING' && invite.receiverId === me && <>
-                <Button variant="primary small" onClick={() => decision('ACCEPT')}>Chấp nhận</Button>
-                <Button variant="small" onClick={() => decision('REJECT')}>Từ chối</Button>
-              </>}
-              {invite.status === 'PENDING' && invite.senderId === me && <Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${invite.id}/cancel`, {})))}>Rút lời mời</Button>}
-              {invite.status === 'ACCEPTED' && <>
-                <Button variant="primary small" icon="message-circle" onClick={() => openRoommateChat(invite.id)}>Nhắn tin</Button>
-                <Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${invite.id}/end`, { reason: 'Kết thúc kết nối' })))}>Kết thúc kết nối</Button>
-              </>}
-            </div>
-          </div>;
-        })}
-        {!visible.length && <Empty title="Chưa có lời mời" />}
-      </div>}
-    <OccupantJoinRequests />
-  </>;
+  const { data, route, me, person, execute, run, openRoommateChat, openDialog, navigate } = useApp();
+  const [tab, setTab] = useState(['incoming', 'outgoing'].includes(route.id) ? route.id : 'matches'), [location, setLocation] = useState('all');
+  const invites = data.roommateInvites.filter(i => [i.senderId, i.receiverId].includes(me));
+  const profiles = Object.entries(data.roommateProfiles)
+    .filter(([, p]) => p.tenantId !== me && (location === 'all' || p.location === location))
+    .sort(([, a], [, b]) => a.rank - b.rank);
+  const chat = invite => openRoommateChat(invite.id);
+  const current = data.contracts.find(c => c.status === 'ACTIVE' && c.tenantId === me);
+  return <><PageHeader title="Ở hợp gu, sống hợp ý" description="Tìm một người bạn cùng chia sẻ không gian sống."><Button variant="primary" icon="user-round" onClick={() => openDialog('roommate-profile')}>{data.roommateProfile ? 'Sửa hồ sơ của bạn' : 'Tạo hồ sơ ở ghép'}</Button>{data.roommateProfile && <Button onClick={() => openDialog('lifestyles')}>Thói quen & mong muốn</Button>}{current && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}</PageHeader><div className="roommate-intro"><span>✳</span><div><h2>Cùng nhà, cùng gu.</h2><p>Một vài điểm chung, nhiều câu chuyện mới. Bắt đầu bằng việc hiểu nhau.</p></div><div className="roommate-avatars">{profiles.slice(0, 3).map(([id, p]) => <Avatar key={id} id={p.tenantId} />)}</div></div><div className="filter-bar"><Tabs value={tab} onChange={setTab} items={ [['matches', 'Người phù hợp'], ['incoming', `Lời mời dành cho bạn (${invites.filter(i => i.receiverId === me).length})`], ['outgoing', `Đã mời (${invites.filter(i => i.senderId === me).length})`]] } />{tab === 'matches' && <select className="search-input" aria-label="Khu vực ở ghép" value={location} onChange={e => setLocation(e.target.value)}><option value="all">Tất cả khu vực</option><option>Cầu Giấy</option><option>Thanh Xuân</option></select>}</div>{tab === 'matches' ? <div className="roommate-grid">{profiles.map(([id, p], index) => <article className={`roommate-card tone-${index}`} key={id}><div className="roommate-card-top"><Avatar id={id} /><Badge tone="green">{p.housingStatus === 'NO_ACCOMMODATION' ? 'Cùng tìm phòng' : 'Đang có phòng'}</Badge></div><h2>{p.name}</h2><p><Icon name="map-pin" />{p.location}, Hà Nội</p><div className="roommate-budget"><small>NGÂN SÁCH MỖI THÁNG</small><strong>{shortMoney(p.budgetMin)} — {shortMoney(p.budgetMax)}</strong></div><div className="roommate-tags">{p.habits.split(' · ').map(tag => <span key={tag}>{tag}</span>)}</div><p className="muted tiny">Sẵn sàng từ {dateLabel(p.available)}</p><Button variant="primary" onClick={() => openDialog('roommate-person', { id })}>Tìm hiểu thêm <Icon name="arrow-right" /></Button></article>)}</div> : <div className="stack">{invites.filter(i => tab === 'incoming' ? i.receiverId === me : i.senderId === me).map(i => { const peer = i.senderId === me ? i.receiverId : i.senderId; return <div className="flat-surface invite-card" key={i.id}><Avatar id={peer} /><div><h3>{person(peer).name}</h3><p>{i.note}</p><Badge status={i.status} /></div><div className="table-actions">{i.status === 'PENDING' && i.receiverId === me && <><Button variant="primary small" onClick={() => run(() => execute(() => send(`/roommate-requests/${i.id}/response`, { decision: 'ACCEPT' })))}>Chấp nhận</Button><Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${i.id}/response`, { decision: 'REJECT' })))}>Từ chối</Button></>}{i.status === 'PENDING' && i.senderId === me && <Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${i.id}/cancel`, {})))}>Rút lời mời</Button>}{i.status === 'ACCEPTED' && <><Button variant="primary small" icon="message-circle" onClick={() => chat(i)}>Nhắn tin</Button><Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${i.id}/end`, { reason: 'Kết thúc kết nối' })))}>Kết thúc kết nối</Button></>}</div></div>; })}{!invites.some(i => tab === 'incoming' ? i.receiverId === me : i.senderId === me) && <Empty title={'Chưa có lời mời'}>Tìm một người bạn hợp gu và gửi lời chào.</Empty>}</div>}<OccupantJoinRequests /></>;
 }
 
 export function Profile() {

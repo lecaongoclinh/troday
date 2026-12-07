@@ -9,6 +9,17 @@ CREATE TABLE IF NOT EXISTS api_request_replays (
   KEY ix_replay_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Bộ tiêu chí mặc định cho chức năng tìm bạn ở ghép.
+-- INSERT IGNORE giúp giữ nguyên tiêu chí do quản trị viên đã chỉnh sửa.
+INSERT IGNORE INTO lifestyle_criteria (code,name,category,value_type,allowed_values,active) VALUES
+ ('SLEEP_TIME','Giờ ngủ và thức','Giờ giấc','TIME',NULL,TRUE),
+ ('CLEANLINESS','Mức độ sạch sẽ','Sinh hoạt','NUMBER','[1,2,3,4,5]',TRUE),
+ ('QUIETNESS','Mức độ yên tĩnh','Sinh hoạt','NUMBER','[1,2,3,4,5]',TRUE),
+ ('SMOKING','Hút thuốc','Lối sống','BOOLEAN','[true,false]',TRUE),
+ ('PETS','Nuôi thú cưng','Lối sống','BOOLEAN','[true,false]',TRUE),
+ ('GUEST_FREQUENCY','Tần suất có khách','Sinh hoạt','NUMBER','[1,2,3,4,5]',TRUE),
+ ('LIFESTYLE','Phong cách sống','Sở thích','CATEGORY','["YEN_TINH","CAN_BANG","NANG_DONG"]',TRUE);
+
 CREATE TABLE IF NOT EXISTS api_room_inquiries (
   post_id BIGINT NOT NULL,
   tenant_id BIGINT NOT NULL,

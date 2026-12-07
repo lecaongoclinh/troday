@@ -63,15 +63,15 @@ final class RoommateFeatures {
             (ab.coverage()+ba.coverage())/2, ab.compared()+ba.compared()}, explanations);
     }
 
-    static Area area(String raw) {
-        String full = Normalizer.normalize(RoomVectors.clean(raw), Normalizer.Form.NFD)
-            .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replace('đ', 'd')
-            .replaceAll("[^a-z0-9]+", " ").strip()
-            .replaceAll("\\b(?:thanh pho|tp)\\s+", "")
-            .replaceAll("\\b(?:tphcm|hcm|sai gon)\\b", "ho chi minh");
-        String city = List.of("ha noi", "da nang", "ho chi minh").stream()
-            .filter(name -> (" " + full + " ").contains(" " + name + " ")).findFirst().orElse("");
-        return new Area(full, city);
+    /** Convert the shared features to the documented fallback rule score (0..100). */
+    static int ruleScore(Pair pair) {
+        double[] v = pair.values();
+        double budget = v[1] == 1 ? 0 : v[0];
+        double location = v[3] == 1 ? 0 : v[2];
+        double date = v[5] == 1 ? 0 : v[4];
+        double lifestyle = v[10] == 0 ? 0 : Math.max(0, Math.min(1, v[7]));
+        double score = .25 * budget + .20 * location + .15 * date + .40 * lifestyle;
+        return (int) Math.round(Math.max(0, Math.min(1, score)) * 100);
     }
 
     static double overlap(BigDecimal a, BigDecimal b, BigDecimal c, BigDecimal d) {

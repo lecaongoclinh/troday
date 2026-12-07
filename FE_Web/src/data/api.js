@@ -67,8 +67,14 @@ export function memberData(m) { return { ...m, id: id(m.id), tenantId: id(m.tena
 export function contractData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), houseId: id(c.houseId), ownerId: id(c.landlordId), tenantId: id(c.representativeTenantId ?? c.viewingTenantId), viewingId: id(c.viewingId), number: c.contractNumber, start: c.startDate, end: c.endDate, rent: num(c.rentAmount), deposit: num(c.depositAmount), members: (c.members || []).map(memberData), revisions: [] }; }
 export function invoiceData(i) { return { ...i, id: id(i.id), contractId: id(i.contractId), roomId: id(i.roomId), payerMemberId: id(i.payerId), code: i.invoiceNumber || `HĐ-${i.id}`, due: i.dueDate, items: (i.items || []).map(x => ({ ...x, price: num(x.unitPrice), quantity: num(x.quantity) })) }; }
 export function conversationData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), postId: id(c.postId), users: (c.participants || []).map(p => id(p.userId)), messages: [] }; }
-export function messageData(m, roomId) { return { ...m, id: id(m.id), senderId: id(m.senderId), sharedPostId: id(m.sharedPostId), roomId, text: m.content || '', time: m.sentAt?.slice(11, 16) || '' }; }
-export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.tenantId), location: p.preferredLocation || '', available: p.availableFrom, habits: p.habits || '' }; }
+function localMessageTime(value) {
+  if (!value) return '';
+  const source = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
+  const date = new Date(source);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+}
+export function messageData(m, roomId) { return { ...m, id: id(m.id), conversationId: id(m.conversationId), senderId: id(m.senderId), sharedPostId: id(m.sharedPostId), roomId, text: m.content || '', time: localMessageTime(m.sentAt) }; }
+export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.tenantId), name: p.fullName || `Người dùng #${p.tenantId}`, location: p.preferredLocation || '', available: p.availableFrom, habits: p.habits || '' }; }
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
 
@@ -218,18 +224,13 @@ export async function loadData(user, route, signal) {
       data.services.push(...list(await get(`/houses/${h.id}/services`)).map(s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod })));
     }));
     if (role === 'tenant' && route.view === 'roommates') {
-      const loadMatches = async (path, liked) => list(await get(path)).forEach((match, rank) => {
-        const p = roommateData(match.profile);
-        data.roommateProfiles[p.id] = { ...p, rank, liked, explanations: match.explanations, feedbackRevision: match.feedbackRevision };
+      if (data.roommateProfile) list(await get('/roommate-matches')).forEach((m, rank) => {
+        const p = roommateData(m.profile);
+        if (p.tenantId && p.fullName) data.profiles[p.tenantId] = personData({ id: p.tenantId, fullName: p.fullName });
+        data.roommateProfiles[p.id] = { ...p, rank, explanations: m.explanations, feedbackRevision: m.feedbackRevision };
       });
-      await Promise.all([
-        get('/lifestyle-criteria').then(value => { data.criteria = list(value); }),
-        ...(data.roommateProfile ? [
-          get('/me/roommate-profile/lifestyles').then(value => { data.lifestyles = list(value); }),
-          loadMatches('/roommate-matches', false),
-          loadMatches('/roommate-matches?reviewed=liked', true),
-        ] : []),
-      ]);
+      data.criteria = list(await get('/lifestyle-criteria'));
+      data.lifestyles = data.roommateProfile ? list(await get('/me/roommate-profile/lifestyles')) : [];
     }
     const current = data.conversations.find(c => c.id === route.id) || (route.view === 'chats' && window.matchMedia('(min-width: 651px)').matches ? data.conversations[0] : null);
     if (current && current.users.length === 2 && route.view === 'chats') {

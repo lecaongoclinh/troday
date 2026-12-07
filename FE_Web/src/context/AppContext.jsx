@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { NAV } from '../data/navigation';
-import { defaultListQuery, emptyData, id, loadData, patchRecord, personData, request, saveRecord, send, storedSession, storeSession, userRoles } from '../data/api';
-import { roomSearchParams, savedRoomSearchPath, validateQuickRoomSearch } from '../../../shared/api/room-saved-search.ts';
+import { defaultListQuery, emptyData, id, loadData, messageData, patchRecord, personData, request, saveRecord, send, storedSession, storeSession, userRoles } from '../data/api';
 
 const Context = createContext(null);
 export const AUTH_VIEWS = ['login', 'register', 'forgot-password'];
@@ -116,7 +115,23 @@ export function AppProvider({ children }) {
           let end;
           while ((end = buffer.indexOf('\n\n')) >= 0) {
             const event = buffer.slice(0, end); buffer = buffer.slice(end + 2);
-            if (/event:\s*(message|notification)\b/.test(event)) {
+            const eventName = event.match(/^event:\s*(\S+)/m)?.[1];
+            const eventData = event.match(/^data:\s*(.+)$/m)?.[1];
+            if (eventName === 'message' && eventData) {
+              try {
+                const incoming = messageData(JSON.parse(eventData));
+                if (incoming.conversationId && incoming.id) {
+                  setData(previous => ({
+                    ...previous,
+                    conversations: previous.conversations.map(conversation => {
+                      if (conversation.id !== incoming.conversationId) return conversation;
+                      if (conversation.messages.some(message => message.id === incoming.id)) return conversation;
+                      return { ...conversation, messages: [...conversation.messages, incoming] };
+                    })
+                  }));
+                }
+              } catch { /* A malformed event is reconciled by the regular refresh. */ }
+            } else if (eventName === 'notification') {
               clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden && !mutation.current) reload({ background: true }); }, 200);
             }
           }

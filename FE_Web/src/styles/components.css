@@ -319,6 +319,9 @@ td.actions-cell { text-align: right; }
 .dialog-content { padding: 18px 20px 20px; }
 .dialog-content p { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .dialog-content .form-grid { margin-top: 13px; }
+.form-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 11px 13px; border-radius: 12px; background: #eef4ed; color: var(--teal); }
+.form-section-heading strong { font-size: 11px; }
+.form-section-heading small { color: var(--muted); font-size: 9px; font-weight: 400; }
 .dialog-content .field { font-size: 11px; }
 .dialog-content .button { font-size: 12px; }
 .toast { position: fixed; z-index: 20; right: 22px; bottom: 20px; color: #fff; background: #244a47; border: 1px solid #37635e; border-radius: 5px; padding: 11px 15px; font-size: 12px; box-shadow: 0 8px 25px #0d282839; opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .2s; max-width: min(360px, calc(100vw - 24px)); }

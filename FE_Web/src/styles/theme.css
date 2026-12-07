@@ -238,6 +238,10 @@ tr:hover td { background: #fafcf9; }
 .total-line { padding: 18px 22px; background: #eff5ec; }
 .total-line strong { color: var(--teal); font-size: 20px; }
 .app-dialog { border-color: var(--line); border-radius: 22px; width: min(620px, calc(100vw - 32px)); box-shadow: 0 24px 100px #142f3230; }
+.app-dialog.roommate-profile-dialog { width: min(720px, calc(100vw - 32px)); }
+.app-dialog.roommate-lifestyles-dialog { width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.roommate-lifestyles-dialog .dialog-content { overflow-y: auto; }
+.roommate-lifestyles-dialog .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .app-dialog.invoice-batch-dialog { width: min(1120px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
 .invoice-batch-list-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .invoice-batch-rooms { display: grid; align-items: start; gap: 16px; }
