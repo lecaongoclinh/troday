@@ -408,7 +408,7 @@ export function PostCard({
     );
 }
 
-export function PostDetails({ data }: { data: Record<string, unknown> }) {
+export function PostDetails({ data, actions }: { data: Record<string, unknown>; actions?: React.ReactNode }) {
     const { baseUrl } = useApp();
     const room = isRecord(data.room) ? data.room : {};
     const house = isRecord(data.house) ? data.house : {};
@@ -450,12 +450,16 @@ export function PostDetails({ data }: { data: Record<string, unknown> }) {
                 <Text style={[ui.section, { color: colors.teal }]}>
                     {money(room.rentAmount ?? data.rentAmount)} / tháng
                 </Text>
+                {room.depositAmount != null && (
+                    <Text style={ui.muted}>Tiền cọc: {money(room.depositAmount)}</Text>
+                )}
                 <View style={ui.row}>
                     {room.area != null && <Tag text={`${room.area} m²`} />}
                     {room.capacity != null && (
                         <Tag text={`${room.capacity} người`} />
                     )}
                 </View>
+                {actions}
                 {Array.isArray(data.amenities) && data.amenities.length > 0 && (
                     <View
                         style={{
@@ -471,11 +475,6 @@ export function PostDetails({ data }: { data: Record<string, unknown> }) {
                 )}
                 {!!data.content && (
                     <Text style={ui.text}>{String(data.content)}</Text>
-                )}
-                {room.depositAmount != null && (
-                    <Text style={ui.muted}>
-                        Tiền cọc: {money(room.depositAmount)}
-                    </Text>
                 )}
             </View>
         </View>

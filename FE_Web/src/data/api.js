@@ -3,6 +3,7 @@ import { localizeNotification, snapshotText, userFacingError } from '../../../sh
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
 import { roomSearchProfilePath } from '../../../shared/api/room-search-profile.ts';
 import { savedRoomSearchPath } from '../../../shared/api/room-saved-search.ts';
+import { chatPartner, groupChatConversations } from '../../../shared/api/chat.ts';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const SESSION_KEY = 'troday-session-v1';
@@ -117,7 +118,7 @@ export async function loadData(user, route, signal) {
   const get = async (path, fallback = [], optional404 = false) => {
     try {
       const url = new URL(path, 'http://local');
-      if (url.pathname === primaryEndpoint(route)) {
+      if (url.pathname !== '/conversations' && url.pathname === primaryEndpoint(route)) {
         const query = { ...defaultListQuery(route.view), ...route.listQuery,
           ...(route.view === 'discover' && route.semanticExplore ? { pageSize: 10 } : {}) };
         const value = await requestListPage(path, query, { signal });
@@ -233,10 +234,24 @@ export async function loadData(user, route, signal) {
         ] : []),
       ]);
     }
-    const current = data.conversations.find(c => c.id === route.id) || (route.view === 'chats' && window.matchMedia('(min-width: 651px)').matches ? data.conversations[0] : null);
-    if (current && current.users.length === 2 && route.view === 'chats') {
-      current.messages = list(await get(`/conversations/${current.id}/messages`)).map(m => messageData(m, current.roomId));
-      const postIds = new Set([current.postId, ...current.messages.map(m => m.sharedPostId)]);
+    for (const conversation of data.conversations) {
+      for (const participant of conversation.participants || []) {
+        const userId = id(participant.userId);
+        if (userId && participant.fullName && !data.profiles[userId]) {
+          data.profiles[userId] = personData({ ...participant, id: userId });
+        }
+      }
+    }
+    if (route.view === 'chats') {
+      const groups = groupChatConversations(data.conversations.filter(c => c.users.includes(me)), me);
+      const current = groups.find(group => group.conversations.some(c => c.id === route.id))
+        || (route.id || window.matchMedia('(min-width: 651px)').matches ? groups[0] : undefined);
+      const conversations = current?.conversations.filter(c => chatPartner(c, me)) || [];
+      await Promise.all(conversations.map(async conversation => {
+        const rows = await get(`/conversations/${conversation.id}/messages`);
+        conversation.messages = list(rows).map(m => messageData(m, conversation.roomId));
+      }));
+      const postIds = new Set(conversations.flatMap(c => [c.postId, ...c.messages.map(m => m.sharedPostId)]));
       await Promise.all([...postIds].filter(p => p && !data.posts.some(x => x.id === p)).map(async p => {
         const post = await get(`/posts/${p}`, null, true);
         if (post) addPost(post);

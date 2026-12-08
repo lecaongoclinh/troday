@@ -12,6 +12,7 @@ import { ApiClient, ApiError } from "../api/client";
 import { endpoint } from "../api/catalog";
 import { isRecord } from "../api/types";
 import type { Role, SessionUser, RecordValue } from "../api/types";
+import { useRealtimeUpdates } from "../hooks/useRealtimeUpdates";
 
 interface AppContextValue {
     client: ApiClient;
@@ -87,6 +88,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
         return api;
     }, [baseUrl, token, refreshToken, clear]);
+    const invalidate = useCallback(() => setRevision(n => n + 1), []);
+    useRealtimeUpdates(client.baseUrl, token, invalidate);
     const roles: Role[] = (user?.roles ?? [])
         .map((r) => r.toLowerCase())
         .filter((r): r is Role => ["tenant", "landlord", "admin"].includes(r));
@@ -160,7 +163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
         login,
         logout,
-        invalidate: () => setRevision((n) => n + 1),
+        invalidate,
         refreshUser: async () => {
             const result = await client.request(endpoint(3));
             if (isRecord(result.data))

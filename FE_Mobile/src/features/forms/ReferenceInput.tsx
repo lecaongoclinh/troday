@@ -10,6 +10,9 @@ import {
 import type { FieldSpec, RecordValue } from "../../api/types";
 import { isRecord } from "../../api/types";
 import { useApp } from "../../contexts/AppContext";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { RootStackParamList } from "../../navigation/types";
 import { useApi } from "../../hooks/useApi";
 import { endpoint } from "../../api/catalog";
 import {
@@ -21,7 +24,7 @@ import {
 } from "../../components/common";
 import { colors, ui } from "../../theme";
 import { label } from "./labels";
-import { referenceOption } from "../interaction";
+import { referenceOption, type ReferenceOption } from "../interaction";
 
 const sources: Record<string, number> = {
     houseId: 29,
@@ -48,19 +51,26 @@ const purposes: Record<string, string> = {
 };
 
 export function ReferenceInput({
+    schema,
     field,
     value,
     onChange,
     disabled,
     context = {},
+    choices,
+    fieldLabel = label(field.name),
 }: {
+    schema: string;
     field: FieldSpec;
     value: unknown;
     onChange: (value: unknown) => void;
     disabled: boolean;
     context?: RecordValue;
+    choices?: ReferenceOption[];
+    fieldLabel?: string;
 }) {
     const app = useApp();
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [open, setOpen] = useState(false),
         [page, setPage] = useState(1);
     const [search, setSearch] = useState(""),
@@ -123,12 +133,13 @@ export function ReferenceInput({
     const spec = source ? endpoint(source) : undefined;
     const filePurpose = purposes[field.name];
     const localSearch =
+        Boolean(choices) ||
         !!filePurpose ||
         (source === 29 && ownRoom) ||
         source === 105 ||
         source === 115;
     const state = useApi(
-        source && (open || selected.some((id) => !names[id])) ? source : null,
+        !choices && source && (open || selected.some((id) => !names[id])) ? source : null,
         {
             params,
             ...(localSearch
@@ -144,6 +155,7 @@ export function ReferenceInput({
         },
     );
     const options = useMemo(() => {
+        if (choices) return choices;
         const data = state.result?.data;
         const rows: RecordValue[] = filePurpose
             ? app.uploadedFiles.filter((f) => f.purpose === filePurpose)
@@ -160,20 +172,26 @@ export function ReferenceInput({
                     )
                   : data.filter(isRecord)
               : [];
-        const choices = rows
+        const referenceChoices = rows
+            .filter(row => !["DirectViewing", "ViewingTime"].includes(schema) || field.name !== "conversationId" || row.type === "ROOM_INQUIRY")
+            .filter(row => schema !== "NewContract" || field.name !== "viewingId" || row.status === "COMPLETED" && row.rentalDecision === "AGREED")
+            .filter(row => schema !== "NewContract" || field.name !== "templateId" || row.active !== false)
+            .filter(row => schema !== "MoveIn" || field.name !== "memberIds" || row.status === "PLANNED")
             .map((row) => referenceOption(row, field.name, source === 57))
             .filter((v): v is NonNullable<typeof v> => !!v);
-        return [...new Map(choices.map((v) => [v.id, v])).values()];
+        return [...new Map(referenceChoices.map((v) => [v.id, v])).values()];
     }, [
         state.result?.data,
         filePurpose,
         app.uploadedFiles,
         source,
         ownRoom,
+        schema,
         field.name,
+        choices,
     ]);
     useEffect(() => {
-        if (!options.length) return;
+        if (choices || !options.length) return;
         setNames((current) => {
             const next = { ...current };
             let changed = false;
@@ -184,7 +202,7 @@ export function ReferenceInput({
                 }
             return changed ? next : current;
         });
-    }, [options]);
+    }, [choices, options]);
     const normalized = (s: string) =>
         s
             .normalize("NFD")
@@ -217,12 +235,14 @@ export function ReferenceInput({
                         secondary
                         disabled={disabled}
                         icon={selected.length ? "edit-2" : "plus"}
-                        title={`${selected.length ? "Đổi" : "Chọn"} ${label(field.name).toLowerCase()}`}
+                        title={`${selected.length ? "Đổi" : "Chọn"} ${fieldLabel.toLowerCase()}`}
                         onPress={() => {
                             setSearch("");
                             setOpen(true);
                         }}
                     />
+                    {filePurpose && <Button secondary disabled={disabled} icon="upload-cloud" title="Tải tệp mới"
+                        onPress={() => navigation.navigate("Upload", { purpose: filePurpose })} />}
                     {selected.map((id, i) => (
                         <View
                             key={id}
@@ -232,8 +252,8 @@ export function ReferenceInput({
                             ]}
                         >
                             <Text style={[ui.text, { flex: 1 }]}>
-                                {names[id] ??
-                                    `Đã chọn ${label(field.name).toLowerCase()}${array ? ` ${i + 1}` : ""}`}
+                                {options.find(option => option.id === id)?.title ?? names[id] ??
+                                    `Đã chọn ${fieldLabel.toLowerCase()}${array ? ` ${i + 1}` : ""}`}
                             </Text>
                             {!field.required || array ? (
                                 <Pressable
@@ -308,10 +328,10 @@ export function ReferenceInput({
                         }}
                     >
                         <Text style={ui.section}>
-                            Chọn {label(field.name).toLowerCase()}
+                            Chọn {fieldLabel.toLowerCase()}
                         </Text>
                         <TextInput
-                            accessibilityLabel={`Tìm ${label(field.name).toLowerCase()}`}
+                            accessibilityLabel={`Tìm ${fieldLabel.toLowerCase()}`}
                             style={ui.input}
                             placeholder="Tìm theo tên hoặc nội dung…"
                             value={search}

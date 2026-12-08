@@ -1,4 +1,13 @@
 import type { RecordValue } from "../api/types.ts";
+import { dateVN } from "../utils/format.ts";
+
+export const inviteRoommateTitle = "Mời người ở ghép vào phòng";
+
+export function canInviteRoommate(contract: RecordValue, userId?: string, role?: string) {
+    return Boolean(userId && role === "tenant" && contract.representativeTenantId === userId
+        && typeof contract.id === "string" && contract.status === "ACTIVE"
+        && typeof contract.endDate === "string" && contract.endDate >= dateVN());
+}
 
 export function relatedActionIds(
     kind: string | undefined,
@@ -63,6 +72,28 @@ export interface ListAction {
     title: string;
     params: Record<string, string>;
     initial?: RecordValue;
+    lockedFields?: string[];
+}
+
+export function viewingListActions(item: RecordValue, userId?: string, role?: string, proposal = false): ListAction[] {
+    if (typeof item.id !== "string" || !userId) return [];
+    const owner = role === "landlord" && (proposal ? item.landlordId : item.createdById) === userId;
+    const tenant = role === "tenant" && item.tenantId === userId;
+    if (!owner && !tenant) return [];
+    if (proposal) {
+        if (item.status !== "PENDING") return [];
+        const params = { proposalId: item.id };
+        return owner ? [
+            { id: 93, title: "Chấp nhận", params, initial: { decision: "ACCEPT" }, lockedFields: ["decision"] },
+            { id: 93, title: "Từ chối", params, initial: { decision: "REJECT" }, lockedFields: ["decision"] },
+        ] : [{ id: 94, title: "Rút đề nghị", params }];
+    }
+    const params = { viewingId: item.id };
+    if (item.status === "SCHEDULED") return [{ id: 99, title: "Hủy lịch xem", params }];
+    if (owner && item.status === "COMPLETED" && item.rentalDecision === "AGREED") {
+        return [{ id: 103, title: "Lập hợp đồng", params, initial: params }];
+    }
+    return [];
 }
 export function resourceActionTitle(id: number): string {
     return (
@@ -95,27 +126,20 @@ export function listActions(
     if (typeof item.id !== "string") return [];
     const id = item.id,
         status = String(item.status ?? "");
+    if (read === 101 && canInviteRoommate(item, userId, role))
+        return [{ id: 118, title: inviteRoommateTitle, params: {}, initial: { contractId: id }, lockedFields: ["contractId"] }];
     if (read === 117)
         return relatedActionIds("join", item, userId, role).map((action) => ({
             id: action,
             title: resourceActionTitle(action),
             params: { requestId: id },
         }));
-    if (read === 91 && status === "PENDING")
-        return role === "landlord"
-            ? [
-                  {
-                      id: 93,
-                      title: "Phản hồi đề nghị",
-                      params: { proposalId: id },
-                  },
-              ]
-            : item.tenantId === userId
-              ? [{ id: 94, title: "Rút đề nghị", params: { proposalId: id } }]
-              : [];
     if (feature === "moderation")
         return status === "PENDING_REVIEW"
-            ? [{ id: 54, title: "Duyệt hoặc từ chối", params: { postId: id } }]
+            ? [
+                  { id: 54, title: "Duyệt", params: { postId: id }, initial: { decision: "APPROVE" }, lockedFields: ["decision"] },
+                  { id: 54, title: "Từ chối", params: { postId: id }, initial: { decision: "REJECT" }, lockedFields: ["decision"] },
+              ]
             : status === "APPROVED"
               ? [{ id: 55, title: "Ẩn tin đăng", params: { postId: id } }]
               : status === "HIDDEN"
@@ -136,10 +160,31 @@ export function listActions(
             ...(status === "APPROVED"
                 ? [{ id: 55, title: "Ẩn tin", params: { postId: id } }]
                 : []),
-            ...(status === "HIDDEN"
-                ? [{ id: 56, title: "Đăng lại tin", params: { postId: id } }]
-                : []),
         ];
+    if (feature === "invoices" && role === "landlord") {
+        const params = { invoiceId: id };
+        if (status === "UNPAID" || status === "OVERDUE")
+            return [{ id: 150, title: "Xác nhận thu", params }];
+    }
+    if (feature === "residents" && role === "landlord" && typeof item.contractId === "string") {
+        const params = { contractId: item.contractId };
+        return [
+            ...(status === "PLANNED" ? [{ id: 110, title: "Xác nhận vào ở", params,
+                initial: { memberIds: [id] } }] : []),
+            ...relatedActionIds("resident", item, userId, role).map(action => ({
+                id: action, title: resourceActionTitle(action), params: { ...params, memberId: id },
+            })),
+        ];
+    }
+    if (feature === "templates" && role === "admin") {
+        return [
+            { id: 166, title: "Sửa nội dung", params: {}, initial: { name: item.name, content: item.content }, lockedFields: ["name"] },
+            { id: 167, title: item.active ? "Ngừng dùng" : "Bật", params: { templateId: id },
+                initial: { active: !item.active }, lockedFields: ["active", "content"] },
+        ];
+    }
+    if (feature === "reports" && role === "admin" && ["PENDING", "INVESTIGATING"].includes(status))
+        return [{ id: 160, title: "Xử lý báo cáo", params: { reportId: id } }];
     if (feature === "connections" || read === 71)
         return [
             ...(status === "PENDING" && item.receiverId === userId

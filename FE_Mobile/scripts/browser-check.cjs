@@ -15,6 +15,8 @@ async function main() {
     fs.mkdirSync(profile, { recursive: true });
     const fixtureCalls = [],
         saved = new Set();
+    let fixtureRoomService;
+    let uploadedPaper = "";
     let loginAttempts = 0, favoriteDelay = 0, failNextFavorite = false;
     let roomSearchProfile = null;
     let savedRoomSearch = null;
@@ -136,16 +138,36 @@ async function main() {
             },
         ],
     };
+    const fixtureInviteContract = {
+        ...fixtureContract, id: 602, status: "ACTIVE", contractNumber: "HD-MOI-VAO-O", endDate: "2099-12-31",
+        members: fixtureContract.members.map(member => ({ ...member, status: "ACTIVE" })),
+    };
     const fixtureViewing = {
         id: 701,
         roomId: 201,
         tenantId: 7,
+        createdById: 8,
         startsAt: "2026-08-12T18:22:00+07:00",
         endsAt: "2026-08-12T19:22:00+07:00",
         status: "COMPLETED",
         rentalDecision: "AGREED",
         attendanceConfirmedAt: "2026-08-12T19:24:00+07:00",
     };
+    const fixtureViewings = [
+        fixtureViewing,
+        { ...fixtureViewing, id: 702, rentalDecision: "WAITING", startsAt: "2026-08-13T18:22:00+07:00", endsAt: "2026-08-13T19:22:00+07:00", attendanceConfirmedAt: "2026-08-13T19:24:00+07:00" },
+        { ...fixtureViewing, id: 703, rentalDecision: "WAITING", startsAt: "2026-08-14T18:22:00+07:00", endsAt: "2026-08-14T19:22:00+07:00", attendanceConfirmedAt: "2026-08-14T19:24:00+07:00" },
+    ];
+    const ownerAppointments = [
+        { ...fixtureViewing, id: 704, startsAt: "2026-08-15T18:22:00+07:00", endsAt: "2026-08-15T19:22:00+07:00" },
+        { ...fixtureViewing, id: 705, startsAt: "2026-08-16T18:22:00+07:00", endsAt: "2026-08-16T19:22:00+07:00" },
+    ].map(item => ({ ...item, status: "SCHEDULED", rentalDecision: "WAITING", attendanceConfirmedAt: null }));
+    ownerAppointments.push({ ...fixtureViewing, id: 707, roomId: 202, startsAt: "2026-08-17T18:22:00+07:00" });
+    const contractTemplates = [
+        { id: 1101, name: "Mẫu thuê phòng", version: 2, content: "Điều khoản mẫu thuê phòng", active: true },
+        { id: 1102, name: "Mẫu khác", version: 1, content: "Điều khoản của mẫu khác", active: true },
+    ];
+    const eventStreams = new Set();
     const fixtureConversation = {
         id: 401,
         type: "ROOM_INQUIRY",
@@ -160,6 +182,7 @@ async function main() {
         participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 9, fullName: "Trần Thu Hà", role: "TENANT" }],
         lastMessage: { type: "TEXT", content: "Mình muốn trao đổi về việc ở ghép." },
     };
+    const roommateMessages = [];
     const fixtureMessages = [
         {
             id: 901,
@@ -188,9 +211,10 @@ async function main() {
         feedbackRevision: "fixture-revision-26",
     };
     const roommateInvitations = [
-        { id: 1701, senderId: 8, receiverId: 7, status: "PENDING", message: "Lời mời nhận thử nghiệm" },
-        { id: 1702, senderId: 7, receiverId: 9, status: "PENDING", message: "Lời mời gửi thử nghiệm" },
-        { id: 1703, senderId: 7, receiverId: 10, status: "CANCELLED", message: "Lời mời đã rút thử nghiệm" },
+        { id: 1701, senderId: 8, senderName: "Nguyễn Minh An", receiverId: 7, receiverName: "Mobile API User", status: "PENDING", message: "Lời mời nhận thử nghiệm" },
+        { id: 1702, senderId: 7, senderName: "Mobile API User", receiverId: 9, receiverName: "Trần Thu Hà", status: "PENDING", message: "Lời mời gửi thử nghiệm" },
+        { id: 1703, senderId: 7, senderName: "Mobile API User", receiverId: 10, receiverName: "Lê Minh Phương", status: "CANCELLED", message: "Lời mời đã rút thử nghiệm" },
+        { id: 1704, senderId: 11, senderName: "Phạm Ngọc Mai", receiverId: 7, receiverName: "Mobile API User", status: "PENDING", message: "Lời mời nhận thứ hai" },
     ];
     const roommateMatches = [
         fixtureMatch,
@@ -213,7 +237,8 @@ async function main() {
         if (url.pathname.startsWith("/api/v1")) {
             let text = "";
             for await (const chunk of req) text += chunk;
-            const body = text ? JSON.parse(text) : {};
+            const binaryUpload = url.pathname === "/api/v1/files/302/content" && req.method === "PUT";
+            const body = text && !binaryUpload ? JSON.parse(text) : {};
             fixtureCalls.push({
                 path: url.pathname,
                 method: req.method,
@@ -252,6 +277,9 @@ async function main() {
                 return respond([fixturePost]);
             if (url.pathname === "/api/v1/posts/101")
                 return respond(fixturePost);
+            if (url.pathname === "/api/v1/auth/password-resets") return respond({ selector: "9cf1501e-e248-4b11-8d19-4b6cb7f923d1" });
+            if (url.pathname === "/api/v1/auth/password-resets/verify") return respond({ resetGrant: "mock-reset-grant" });
+            if (url.pathname === "/api/v1/auth/password-resets/complete") return respond({ passwordChanged: true });
             if (url.pathname === "/api/v1/auth/login") {
                 loginAttempts++;
                 if (loginAttempts === 1) return respond(null, 401);
@@ -280,6 +308,25 @@ async function main() {
             }
             if (req.headers.authorization !== "Bearer mobile-test-token")
                 return respond(null, 401);
+            if (url.pathname === "/api/v1/events") {
+                res.writeHead(200, { "Content-Type": "text/event-stream" });
+                res.write('event:connected\ndata:{}\n\n');
+                eventStreams.add(res);
+                res.on("close", () => eventStreams.delete(res));
+                return;
+            }
+            if (url.pathname === "/api/v1/files/upload-sessions" && req.method === "POST") {
+                return respond({ fileId: 302, uploadUrl: "/api/v1/files/302/content",
+                    requiredHeaders: { "Content-Type": body.mimeType, "X-File-SHA256": body.sha256 } });
+            }
+            if (binaryUpload) {
+                uploadedPaper = text;
+                res.writeHead(204);
+                return res.end();
+            }
+            if (url.pathname === "/api/v1/files/302/complete" && req.method === "POST") {
+                return respond({ id: 302, status: "ACTIVE", purpose: "CONTRACT" });
+            }
             if (url.pathname === "/api/v1/me") return respond(currentUser);
             if (url.pathname === "/api/v1/landlord/dashboard")
                 return respond({
@@ -307,6 +354,18 @@ async function main() {
                 );
             if (url.pathname === "/api/v1/invoices/18")
                 return respond(fixtureInvoices[0]);
+            if (url.pathname === "/api/v1/occupant-join-requests" && req.method === "POST") {
+                if (currentUser.id !== 7 || body.contractId !== "602" || body.representativeConsent !== true)
+                    return respond(null, 403);
+                const invitation = {
+                    ...body, id: 1010 + fixtureJoins.length, requestedById: 7, landlordId: 8,
+                    applicantName: body.applicantId === "9" ? "Trần Thu Hà" : "Người thuê qua email",
+                    contractNumber: "HD-MOI-VAO-O", roomCode: "A203", status: "PENDING_CONSENT",
+                    representativeConsented: true, applicantConsented: false,
+                };
+                fixtureJoins.push(invitation);
+                return respond(invitation);
+            }
             if (url.pathname === "/api/v1/occupant-join-requests")
                 return respond(fixtureJoins);
             if (url.pathname === "/api/v1/contracts/601/representative-history")
@@ -336,6 +395,7 @@ async function main() {
                     address: "Cầu Giấy, Hà Nội",
                     landlordId: 8,
                 });
+            if (url.pathname === "/api/v1/houses/501/rooms") return respond([fixturePost.room]);
             if (url.pathname === "/api/v1/houses/501/services")
                 return respond([
                     {
@@ -383,6 +443,13 @@ async function main() {
                 return respond({ ...fixtureUser, role: "TENANT" });
             if (url.pathname === "/api/v1/rooms/201")
                 return respond(fixturePost.room);
+            if (url.pathname === "/api/v1/rooms/202")
+                return respond({ ...fixturePost.room, id: 202, code: "B205", rentAmount: "4200000.00" });
+            if (url.pathname === "/api/v1/rooms/201/service-settings") return respond(fixtureRoomService ? [fixtureRoomService] : []);
+            if (url.pathname === "/api/v1/rooms/201/service-settings/1201" && req.method === "PUT") {
+                fixtureRoomService = { ...body, id: 1401, houseServiceId: 1201, roomId: 201, effectiveUnitPrice: "4000" };
+                return respond(fixtureRoomService);
+            }
             if (url.pathname === "/api/v1/conversations")
                 return respond([fixtureConversation, fixtureRoommateConversation]);
             if (url.pathname === "/api/v1/conversations/401/messages")
@@ -399,10 +466,24 @@ async function main() {
                 const proposal = {
                     ...body,
                     id: 801 + viewingProposals.length,
+                    tenantId: currentUser.id,
+                    landlordId: 8,
                     status: "PENDING",
                 };
                 viewingProposals.push(proposal);
                 return respond(proposal);
+            }
+            if (url.pathname === "/api/v1/viewing-proposals" && req.method === "GET")
+                return respond(viewingProposals.filter(item => [item.tenantId, item.landlordId].includes(currentUser.id)));
+            const proposalDecision = url.pathname.match(/^\/api\/v1\/viewing-proposals\/(\d+)\/decision$/);
+            if (proposalDecision && req.method === "POST") {
+                const proposal = viewingProposals.find(item => item.id === Number(proposalDecision[1]));
+                if (proposal?.landlordId !== currentUser.id || proposal.status !== "PENDING") return respond(null, 409);
+                if (body.decision !== "ACCEPT") return respond(null, 400);
+                proposal.status = "ACCEPTED";
+                const viewing = { ...proposal, id: 706, createdById: proposal.landlordId, status: "SCHEDULED", rentalDecision: "WAITING" };
+                ownerAppointments.push(viewing);
+                return respond({ proposal, viewing });
             }
             if (url.pathname === "/api/v1/roommate-matches")
                 return respond(roommateMatches.filter(({ profile }) =>
@@ -424,10 +505,27 @@ async function main() {
             if (url.pathname === "/api/v1/roommate-requests" && req.method === "GET") {
                 const incoming = roommateInvitations.filter(invitation => invitation.receiverId === currentUser.id);
                 const outgoing = roommateInvitations.filter(invitation => invitation.senderId === currentUser.id);
+                const direction = url.searchParams.get("direction");
+                const status = url.searchParams.get("status");
+                const items = direction === "outgoing" ? outgoing : direction === "incoming" ? incoming : [...incoming, ...outgoing];
                 return respond({
-                    items: url.searchParams.get("direction") === "outgoing" ? outgoing : incoming,
+                    items: items.filter(invitation => !status || invitation.status === status),
                     counts: { incoming: incoming.length, outgoing: outgoing.length },
                 });
+            }
+            if (url.pathname === "/api/v1/roommate-requests/1702/conversation" && req.method === "POST") {
+                const invitation = roommateInvitations.find(item => item.id === 1702);
+                return invitation.status === "ACCEPTED" && invitation.senderId === currentUser.id
+                    ? respond(fixtureRoommateConversation)
+                    : respond(null, 409);
+            }
+            const invitationResponse = url.pathname.match(/^\/api\/v1\/roommate-requests\/(\d+)\/response$/);
+            if (invitationResponse && req.method === "POST") {
+                const invitation = roommateInvitations.find(item => item.id === Number(invitationResponse[1]));
+                if (invitation?.receiverId !== currentUser.id || invitation.status !== "PENDING" || !["ACCEPT", "REJECT"].includes(body.decision))
+                    return respond(null, 409);
+                invitation.status = body.decision === "ACCEPT" ? "ACCEPTED" : "REJECTED";
+                return respond({ request: invitation, conversationId: null });
             }
             if (url.pathname === "/api/v1/me/roommate-profile") {
                 if (req.method === "PUT") {
@@ -448,18 +546,41 @@ async function main() {
             if (url.pathname === "/api/v1/me/roommate-profile/lifestyles")
                 return respond(roommateLifestyles);
             if (url.pathname === "/api/v1/viewings")
-                return respond(
-                    !url.searchParams.get("status") ||
-                        url.searchParams.get("status") === fixtureViewing.status
-                        ? [fixtureViewing]
-                        : [],
-                );
-            if (url.pathname === "/api/v1/viewings/701")
-                return respond(fixtureViewing);
+                return respond((currentUser.id === 8 ? [...ownerAppointments, ...fixtureViewings] : fixtureViewings)
+                    .filter(item => !url.searchParams.get("status") || item.status === url.searchParams.get("status")));
+            const viewingPath = url.pathname.match(/^\/api\/v1\/viewings\/(\d+)(\/(?:rental-decision|attendance))?$/);
+            if (viewingPath) {
+                const viewing = [...fixtureViewings, ...ownerAppointments].find(item => item.id === Number(viewingPath[1]));
+                if (!viewing) return respond(null, 404);
+                if (!viewingPath[2] && req.method === "GET") return respond(viewing);
+                if (req.method === "POST" && viewingPath[2] === "/attendance" && currentUser.id === viewing.createdById) {
+                    if (viewing.status !== "SCHEDULED" || !["ATTENDED", "NO_SHOW"].includes(body.outcome))
+                        return respond(null, 409);
+                    viewing.status = body.outcome === "ATTENDED" ? "COMPLETED" : "NO_SHOW";
+                    if (body.outcome === "ATTENDED") viewing.attendanceConfirmedAt = new Date().toISOString();
+                    return respond(viewing);
+                }
+                if (req.method === "POST" && viewingPath[2] === "/rental-decision" && currentUser.id === viewing.tenantId) {
+                    if (viewing.rentalDecision === "WAITING" && ["AGREE", "DECLINE"].includes(body.decision))
+                        viewing.rentalDecision = body.decision === "AGREE" ? "AGREED" : "DECLINED";
+                    else if (viewing.rentalDecision === "AGREED" && body.decision === "WITHDRAW")
+                        viewing.rentalDecision = "WITHDRAWN";
+                    else return respond(null, 409);
+                    return respond(viewing);
+                }
+            }
+            if (url.pathname === "/api/v1/contract-templates") return respond(contractTemplates);
+            if (/^\/api\/v1\/viewings\/\d+\/contract-impact$/.test(url.pathname))
+                return respond({ futureViewingsCount: 2, pendingProposalsCount: 1 });
+            if (url.pathname === "/api/v1/contracts" && req.method === "POST")
+                return respond({ ...body, id: 603, status: "PENDING_CONFIRMATION" });
             if (url.pathname === "/api/v1/contracts")
-                return respond([fixtureContract]);
+                return respond([fixtureContract, fixtureInviteContract]
+                    .filter(item => !url.searchParams.get("status") || item.status === url.searchParams.get("status")));
             if (url.pathname === "/api/v1/contracts/601")
                 return respond(fixtureContract);
+            if (url.pathname === "/api/v1/contracts/602")
+                return respond(fixtureInviteContract);
             if (url.pathname === "/api/v1/contracts/601/revisions")
                 return respond([
                     {
@@ -481,7 +602,12 @@ async function main() {
             if (url.pathname === "/api/v1/conversations/402")
                 return respond(fixtureRoommateConversation);
             if (url.pathname === "/api/v1/conversations/402/messages")
-                return respond([]);
+                return respond(roommateMessages);
+            if (url.pathname === "/api/v1/conversations/402/post-shares" && req.method === "POST") {
+                const message = { id: 911, senderId: 7, type: "POST_SHARE", sharedPostId: body.postId };
+                roommateMessages.push(message);
+                return respond(message);
+            }
             if (url.pathname === "/api/v1/me/room-search-profile") {
                 if (req.method === "PUT") roomSearchProfile = body;
                 return respond(roomSearchProfile);
@@ -810,8 +936,42 @@ async function main() {
             await waitFor(
                 `document.body.innerText.includes('Mobile Backend Room')`,
             );
+            await page("Browser.grantPermissions", { origin: base, permissions: ["geolocation"] });
+            await page("Emulation.setGeolocationOverride", { latitude: 10.771, longitude: 106.692, accuracy: 20 });
+            await click(byLabel("Bộ lọc phòng"));
+            await input("Bán kính tìm kiếm (km)", "3");
+            await click(byLabel("Áp dụng bộ lọc"));
+            await waitFor(`!Boolean(${byLabel("Áp dụng bộ lọc")})`);
+            assert.ok(fixtureCalls.some(call => call.path === "/api/v1/posts" && call.query.radiusKm === "3"
+                && call.query.lat === "10.771" && call.query.lng === "106.692"));
+            await click(byLabel("Giá thấp đến cao"));
+            assert.ok(fixtureCalls.some(call => call.path === "/api/v1/posts" && call.query.sort === "rentAsc"));
+            await click(byLabel("Bộ lọc phòng"));
+            await click(byLabel("Xóa bộ lọc"));
+            checks.push("Discovery applies device location to radius filters and sorts results through the API");
             await click(byLabel("Tài khoản", "tab"));
             await click(byLabel("Đăng nhập"));
+            await click(byLabel("Quên mật khẩu"));
+            await click(byLabel("Yêu cầu mã đặt lại mật khẩu"));
+            await input("Email hoặc số điện thoại", "mobile@example.test");
+            await click(byLabel("Gửi mã khôi phục"));
+            await waitFor(`document.body.innerText.includes('Nhập mã khôi phục')`);
+            await input("Mã xác nhận", "123456");
+            await click(byLabel("Xác minh mã"));
+            await waitFor(`document.body.innerText.includes('Đặt mật khẩu mới')`);
+            await input("Mật khẩu mới", "test-password-new");
+            await input("Xác nhận mật khẩu", "wrong-password");
+            await click(byLabel("Xem lại và xác nhận"));
+            await waitFor(`document.body.innerText.includes('Mật khẩu xác nhận chưa khớp')`);
+            await input("Xác nhận mật khẩu", "test-password-new");
+            await click(byLabel("Xem lại và xác nhận"));
+            await click(byLabel("Xác nhận gửi"));
+            await waitFor(`Boolean(${byLabel("Đăng nhập bằng tài khoản")})`);
+            const resetCalls = fixtureCalls.filter(call => call.path.startsWith("/api/v1/auth/password-resets"));
+            assert.equal(resetCalls.length, 3);
+            assert.deepEqual(resetCalls[1].body, { selector: "9cf1501e-e248-4b11-8d19-4b6cb7f923d1", code: "123456" });
+            assert.deepEqual(resetCalls[2].body, { resetGrant: "mock-reset-grant", newPassword: "test-password-new" });
+            checks.push("Password reset passes the selector and grant between steps and validates password confirmation");
             await click(byLabel("Đăng nhập bằng tài khoản"));
             await input("Email hoặc số điện thoại", "mobile@example.test");
             await input("Mật khẩu", "test-password");
@@ -1015,10 +1175,33 @@ async function main() {
             await click(byLabel("Bỏ lưu tin"));
             await waitFor(`!!(${byLabel("Lưu tin phòng")})`);
             assert.equal(saved.has(101), false);
+            assert.ok(await evaluate(`Boolean(${byLabel("Nhắn tin chủ trọ")}) && Boolean(${byLabel("Đề nghị lịch xem")}) && Boolean(${byLabel("Báo cáo tin đăng")})`));
+            await click(byLabel("Chia sẻ cho bạn ghép"));
+            await waitFor(`document.body.innerText.includes("Hãy kết nối với một người bạn ở ghép trước.")`);
+            assert.equal(await evaluate(`Boolean(${byLabel("Chia sẻ phòng")})`), false);
+            await click(byLabel("Đóng chia sẻ tin"));
+            const shareInvitation = roommateInvitations.find(invitation => invitation.id === 1702);
+            shareInvitation.status = "ACCEPTED";
+            roommateInvitations.push({ id: 1705, senderId: 7, receiverId: 10, receiverName: "Kết nối đã kết thúc",
+                status: "ACCEPTED", endedAt: "2026-11-30T08:00:00Z" });
+            await click(byLabel("Chia sẻ cho bạn ghép"));
+            await waitFor(`Boolean(${byLabel("Trần Thu Hà", "radio")})`);
+            assert.equal(await evaluate(`Boolean(${byLabel("Kết nối đã kết thúc", "radio")})`), false);
+            await click(byLabel("Trần Thu Hà", "radio"));
+            await click(byLabel("Chia sẻ phòng"));
+            await waitFor(`!Boolean(${byLabel("Đóng chia sẻ tin")})`);
+            const sharedPost = fixtureCalls.find(call => call.path === "/api/v1/conversations/402/post-shares");
+            assert.equal(sharedPost?.method, "POST");
+            assert.equal(sharedPost.body.postId, "101");
+            assert.equal(sharedPost.body.clientMessageKey, sharedPost.idempotencyKey);
+            assert.ok(sharedPost.idempotencyKey);
+            shareInvitation.status = "PENDING";
+            roommateInvitations.pop();
+            checks.push("Post detail shares the exact listing in the selected active roommate conversation");
             await screenshot("post-detail-improved");
             await click(byLabel("Đề nghị lịch xem"));
             await waitFor(
-                `document.body.innerText.includes("Phòng xem") && !!(${byLabel("Đề nghị xem phòng")})`,
+                `document.body.innerText.includes("Phòng xem") && !!(${byLabel("Gửi đề nghị")})`,
             );
             assert.ok(
                 await evaluate(
@@ -1026,7 +1209,7 @@ async function main() {
                 ),
             );
             assert.equal(await evaluate(`!!(${byLabel("Chọn Phòng")})`), false);
-            await click(byLabel("Đề nghị xem phòng"));
+            await click(byLabel("Gửi đề nghị"));
             await waitFor(`!!(${byLabel("Nhắn tin chủ trọ")})`);
             assert.equal(
                 fixtureCalls.findLast(
@@ -1053,16 +1236,47 @@ async function main() {
                 "Chat opens directly from a room without a generic resource form",
             );
             await waitFor(
-                `document.body.innerText.includes("Phòng đã trao đổi") && !!(${byLabel("Rút đề nghị")}) && !!(${byLabel("Xem lịch hẹn")})`,
+                `document.body.innerText.includes("Phòng đã trao đổi") && !!(${byLabel("Mở rộng lịch xem phòng")})`,
             );
+            assert.ok(await evaluate(`(() => {
+                const bar = document.querySelector('[data-testid="chat-viewing-bar"]');
+                const log = document.querySelector('[data-testid="chat-message-log"]');
+                const request = ${byLabel("Đề nghị lịch xem")};
+                const toggle = ${byLabel("Mở rộng lịch xem phòng")};
+                return bar?.nextElementSibling === log && bar.contains(request)
+                    && request.getBoundingClientRect().left < toggle.getBoundingClientRect().left
+                    && !document.querySelector('[data-testid="chat-viewing-details"]');
+            })()`));
+            await screenshot("chat-viewing-collapsed");
+            await click(byLabel("Mở rộng lịch xem phòng"));
+            await waitFor(`!!(${byLabel("Rút đề nghị")}) && !!(${byLabel("Xem lịch hẹn")})`);
+            await screenshot("chat-viewing-expanded");
+            await click(byLabel("Thu gọn lịch xem phòng"));
+            assert.equal(await evaluate(`!!(${byLabel("Xem lịch hẹn")})`), false);
             await click(byLabel("Đề nghị lịch xem"));
-            await waitFor(`!!(${byLabel("Đề nghị xem phòng")})`);
-            await click(byLabel("Đề nghị xem phòng"));
+            await waitFor(`!!(${byLabel("Gửi đề nghị")})`);
+            assert.equal(await evaluate(`document.querySelector('input[aria-label="Ngày xem"]')?.type`), "date");
+            assert.equal(await evaluate(`document.querySelector('input[aria-label="Giờ hẹn"]')?.value`), "17:00");
+            await input("Ngày xem", "2000-12-15");
+            await click(byLabel("Gửi đề nghị"));
+            await waitFor(`document.body.innerText.includes("Thời gian xem phải ở tương lai")`);
+            assert.equal(viewingProposals.length, 1);
+            await input("Ngày xem", "2099-12-15");
+            assert.equal(await evaluate(`document.body.innerText.includes("Thời gian xem phải ở tương lai")`), false);
+            await input("Giờ hẹn", "18:30");
+            await click(byLabel("90 phút", "radio"));
+            await input("Lời nhắn", "Mình sẽ đến đúng giờ.");
+            await screenshot("chat-viewing-proposal-form");
+            await click(byLabel("Gửi đề nghị"));
             await waitFor(
                 `document.querySelector('textarea[aria-label="Nội dung tin nhắn"]') !== null`,
             );
             assert.equal(viewingProposals[1].roomId, "201");
             assert.equal(viewingProposals[1].conversationId, "401");
+            assert.equal(viewingProposals[1].startsAt, "2099-12-15T18:30:00+07:00");
+            assert.equal(viewingProposals[1].durationMinutes, 90);
+            assert.equal(viewingProposals[1].notes, "Mình sẽ đến đúng giờ.");
+            await waitFor(`document.querySelector('[data-testid="chat-viewing-bar"]')?.innerText.includes('Lịch xem phòng (3)')`);
             assert.equal(
                 fixtureCalls.filter(
                     (c) => c.path === "/api/v1/conversations/room-inquiries",
@@ -1070,7 +1284,7 @@ async function main() {
                 2,
             );
             checks.push(
-                "Post proposals use the post room, and chat proposals reuse the active conversation",
+                "Chat pins a collapsible viewing summary below the header and submits the selected local date, time, duration and note for the active conversation",
             );
             await screenshot("chat-improved");
             await click(
@@ -1097,6 +1311,25 @@ async function main() {
             );
             await click(byLabel("Đã xem", "tab"));
             await waitFor(`!!(${byLabel(viewingLabel)})`);
+            const agreeViewingLabel = "Xem lịch xem phòng 13/08/2026 18:22";
+            const declineViewingLabel = "Xem lịch xem phòng 14/08/2026 18:22";
+            const viewingAction = (label, action) => `(${byLabel(label)})?.parentElement.querySelector('[aria-label="${action}"]')`;
+            assert.equal(await evaluate(`Boolean(${viewingAction(viewingLabel, "Đồng ý thuê")})`), false);
+            assert.ok(await evaluate(`Boolean(${viewingAction(agreeViewingLabel, "Từ chối thuê")})`));
+            await click(viewingAction(agreeViewingLabel, "Đồng ý thuê"));
+            await waitFor(`Boolean(${viewingAction(agreeViewingLabel, "Rút quyết định thuê")})`);
+            await click(byLabel(declineViewingLabel));
+            await waitFor(`Boolean(${byLabel("Từ chối thuê")})`);
+            await click(byLabel("Từ chối thuê"));
+            await waitFor(`document.body.innerText.includes("Không thuê") && !Boolean(${byLabel("Từ chối thuê")})`);
+            for (const [viewingId, decision] of [[702, "AGREE"], [703, "DECLINE"]]) {
+                const posts = fixtureCalls.filter(call => call.path === `/api/v1/viewings/${viewingId}/rental-decision`);
+                assert.equal(posts.length, 1);
+                assert.equal(posts[0].body.decision, decision);
+                assert.ok(posts[0].idempotencyKey);
+            }
+            checks.push("Completed viewings record rental decisions directly from the list and detail");
+            await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
             await click(byLabel(viewingLabel));
             await waitFor(
                 `document.body.innerText.includes('Thời gian xác nhận đã xem phòng')`,
@@ -1157,10 +1390,12 @@ async function main() {
                 sentAt: "2026-11-30T09:25:00+07:00",
             });
             fixtureConversation.lastMessageId = 902;
-            await click(byLabel("Tải lại"));
+            assert.ok(eventStreams.size);
+            for (const stream of eventStreams) stream.write('event:message\ndata:{"conversationId":401}\n\n');
             await waitFor(
                 `document.body.innerText.includes('Hẹn gặp bạn tại phòng A203.')`,
             );
+            checks.push("Authenticated server events refresh the conversation list without a manual reload");
             await input("Tìm cuộc trò chuyện", "không có cuộc trò chuyện này");
             await waitFor(
                 `document.body.innerText.includes('Chưa có dữ liệu')`,
@@ -1197,20 +1432,47 @@ async function main() {
             await waitFor(`document.body.innerText.includes("Lời mời nhận thử nghiệm")`);
             assert.equal(await evaluate(`document.body.innerText.includes("Lời mời gửi thử nghiệm")`), false);
             assert.equal(await evaluate(`(${byLabel("Lời mời đã nhận", "tab")}).getAttribute("aria-selected")`), "true");
-            assert.ok(await evaluate(`Boolean(${byLabel("Phản hồi lời mời")})`));
+            const invitationCard = id => `document.querySelector('[data-testid="roommate-invitation-${id}"]')`;
+            const invitationAction = (id, label) => `${invitationCard(id)}?.querySelector('[aria-label="${label}"]')`;
+            assert.ok(await evaluate(`${invitationCard(1701)}.innerText.includes("Nguyễn Minh An")`));
+            assert.ok(await evaluate(`Boolean(${invitationAction(1701, "Đồng ý")}) && Boolean(${invitationAction(1701, "Từ chối")})`));
             assert.equal(await evaluate(`Boolean(${byLabel("Rút lời mời")})`), false);
             await screenshot("roommate-incoming-invitations");
+            await click(invitationAction(1701, "Đồng ý"));
+            await waitFor(`${invitationCard(1701)}?.innerText.includes("Đã kết nối")`);
+            await click(invitationAction(1704, "Từ chối"));
+            await waitFor(`${invitationCard(1704)}?.innerText.includes("Đã từ chối")`);
+            for (const [id, decision] of [[1701, "ACCEPT"], [1704, "REJECT"]]) {
+                const calls = fixtureCalls.filter(call => call.path === `/api/v1/roommate-requests/${id}/response`);
+                assert.equal(calls.length, 1);
+                assert.equal(calls[0].body.decision, decision);
+                assert.ok(calls[0].idempotencyKey);
+            }
             await click(byLabel("Lời mời đã gửi", "tab"));
             await waitFor(`document.body.innerText.includes("Lời mời gửi thử nghiệm") && document.body.innerText.includes("Lời mời đã rút thử nghiệm")`);
             assert.equal(await evaluate(`document.body.innerText.includes("Lời mời nhận thử nghiệm")`), false);
             assert.equal(await evaluate(`(${byLabel("Lời mời đã nhận", "tab")}).getAttribute("aria-selected")`), "false");
             assert.equal(await evaluate(`(${byLabel("Lời mời đã gửi", "tab")}).getAttribute("aria-selected")`), "true");
             assert.ok(await evaluate(`Boolean(${byLabel("Rút lời mời")})`));
-            assert.equal(await evaluate(`Boolean(${byLabel("Phản hồi lời mời")})`), false);
+            assert.ok(await evaluate(`${invitationCard(1702)}.innerText.includes("Trần Thu Hà")`));
+            assert.equal(await evaluate(`Boolean(${byLabel("Đồng ý")}) || Boolean(${byLabel("Từ chối")})`), false);
             await screenshot("roommate-outgoing-invitations");
             for (const direction of ["incoming", "outgoing"])
                 assert.ok(fixtureCalls.some(call => call.path === "/api/v1/roommate-requests" && call.query.direction === direction && call.authorization === "Bearer mobile-test-token"));
-            checks.push("Roommates split received and sent invitations, request the correct direction, retain closed invitations, and show actor-specific actions without a criteria tab");
+            checks.push("Invitation cards show the opposite participant's name and accept or reject incoming invitations directly");
+            assert.equal(await evaluate(`Boolean(${byLabel("Mở trò chuyện")})`), false);
+            roommateInvitations.find(invitation => invitation.id === 1702).status = "ACCEPTED";
+            await click(byLabel("Tải lại"));
+            await waitFor(`Boolean(${byLabel("Mở trò chuyện")})`);
+            await click(byLabel("Mở trò chuyện"));
+            await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes("Trần Thu Hà") && Boolean(${byLabel("Gửi tin nhắn")})`);
+            await waitFor(`document.body.innerText.includes("A203 · Mobile Backend Room")`);
+            const openChatCalls = fixtureCalls.filter(call => call.path === "/api/v1/roommate-requests/1702/conversation");
+            assert.equal(openChatCalls.length, 2);
+            assert.equal(openChatCalls[1].method, "POST");
+            assert.ok(openChatCalls[1].idempotencyKey);
+            checks.push("An accepted outgoing invitation opens the matching chat with one tap");
+            await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
             await click(byLabel("Hồ sơ", "tab"));
             await waitFor(`!!(${byLabel("Sửa hồ sơ ở ghép")})`);
             await click(byLabel("Sửa hồ sơ ở ghép"));
@@ -1428,6 +1690,35 @@ async function main() {
             checks.push(
                 "Only pending join requests show tenant actions; representative history shows names and dates",
             );
+            await openUtility("Hợp đồng");
+            const inviteAction = (`(${byLabel("Xem HD-MOI-VAO-O")})?.parentElement.querySelector('[aria-label="Mời người ở ghép vào phòng"]')`);
+            await waitFor(`Boolean(${inviteAction})`);
+            assert.equal(await evaluate(`Boolean((${byLabel("Xem HD-DEMO-01")})?.parentElement.querySelector('[aria-label="Mời người ở ghép vào phòng"]'))`), false);
+            await click(inviteAction);
+            await waitFor(`document.body.innerText.includes("Phòng A203 · HD-MOI-VAO-O") && Boolean(${byLabel("Chọn bạn đã kết nối")})`);
+            await click(byLabel("Chọn bạn đã kết nối"));
+            await click(byLabel("Chọn Trần Thu Hà"));
+            await input("Ngày dự kiến vào ở", "2099-10-28");
+            await input("Lời nhắn", "Mời bạn vào ở cùng phòng.");
+            await click(byLabel("Đồng ý và gửi lời mời"));
+            await waitFor(`Boolean(${inviteAction})`);
+            await click(byLabel("Xem HD-MOI-VAO-O"));
+            await waitFor(`Boolean(${byLabel("Mời người ở ghép vào phòng")})`);
+            await click(byLabel("Mời người ở ghép vào phòng"));
+            await waitFor(`document.body.innerText.includes("HD-MOI-VAO-O") && Boolean(${byLabel("Đồng ý và gửi lời mời")})`);
+            await input("Email hoặc số điện thoại đăng nhập của người được mời", "peer@example.test");
+            await input("Ngày dự kiến vào ở", "2099-10-29");
+            await click(byLabel("Đồng ý và gửi lời mời"));
+            await waitFor(`Boolean(${byLabel("Mời người ở ghép vào phòng")})`);
+            const joinPosts = fixtureCalls.filter(call => call.path === "/api/v1/occupant-join-requests" && call.method === "POST");
+            assert.equal(joinPosts.length, 2);
+            assert.deepEqual(joinPosts[0].body, { contractId: "602", applicantId: "9", plannedMoveInDate: "2099-10-28",
+                message: "Mời bạn vào ở cùng phòng.", representativeConsent: true });
+            assert.deepEqual(joinPosts[1].body, { contractId: "602", applicantContact: "peer@example.test",
+                plannedMoveInDate: "2099-10-29", representativeConsent: true });
+            await click(byLabel("Yêu cầu vào ở", "tab"));
+            await waitFor(`document.body.innerText.includes("Người thuê qua email")`);
+            checks.push("The active contract representative can invite a connected roommate or a tenant by login contact and track both invitations");
             const loginAs = async (identifier) => {
                 await mainScreen();
                 await click(byLabel("Tài khoản"));
@@ -1452,6 +1743,84 @@ async function main() {
                 /Chưa có thống kê|Số tiền chưa thu/,
             );
             await screenshot("landlord-dashboard-redesign");
+            await click(byLabel("Lịch xem phòng"));
+            const attendedLabel = "Xem lịch xem phòng 15/08/2026 18:22";
+            const absentLabel = "Xem lịch xem phòng 16/08/2026 18:22";
+            await waitFor(`Boolean(${viewingAction(attendedLabel, "Đã đến xem")})`);
+            await click(viewingAction(attendedLabel, "Đã đến xem"));
+            await waitFor(`document.body.innerText.includes('Xác nhận đã xem phòng')`);
+            assert.equal(fixtureCalls.some(call => call.path.endsWith("/704/attendance")), false);
+            await click(byLabel("Xác nhận"));
+            await waitFor(`!Boolean(${byLabel(attendedLabel)}) && Boolean(${byLabel(absentLabel)})`);
+            await click(byLabel(absentLabel));
+            await waitFor(`Boolean(${byLabel("Không đến")})`);
+            await click(byLabel("Không đến"));
+            await waitFor(`document.body.innerText.includes('Ghi nhận không đến')`);
+            await click(byLabel("Xác nhận"));
+            await waitFor(`!Boolean(${byLabel("Hủy lịch xem")})`);
+            await click(backButton);
+            await click(byLabel("Đã xem", "tab"));
+            await waitFor(`Boolean(${byLabel(attendedLabel)})`);
+            assert.ok(await evaluate(`Boolean(${viewingAction(viewingLabel, "Lập hợp đồng")})`));
+            for (const [viewingId, outcome] of [[704, "ATTENDED"], [705, "NO_SHOW"]]) {
+                const posts = fixtureCalls.filter(call => call.path === `/api/v1/viewings/${viewingId}/attendance`);
+                assert.equal(posts.length, 1);
+                assert.deepEqual(posts[0].body, { outcome });
+                assert.ok(posts[0].idempotencyKey);
+            }
+            checks.push("Landlords confirm viewing attendance directly from the list and detail");
+            await click(viewingAction(viewingLabel, "Lập hợp đồng"));
+            const contractTerms = 'document.querySelector(\'textarea[aria-label="Điều khoản"]\')?.value';
+            await waitFor(`document.body.innerText.includes("3.800.000 đ") && (${contractTerms}) === "Điều khoản mẫu thuê phòng"`);
+            assert.ok(await evaluate(`/^HD-[0-9]+$/.test(document.querySelector('input[aria-label="Số hợp đồng"]')?.value)`));
+            assert.equal(await evaluate(`Boolean(document.querySelector('input[aria-label="Tiền phòng / tháng (đ)"]'))`), false);
+            await click(byLabel("Đổi lịch đủ điều kiện"));
+            await click(byLabel("Chọn Lịch #707 · Phòng #202 · Người thuê #7"));
+            await waitFor(`document.body.innerText.includes("4.200.000 đ") && document.body.innerText.includes("Theo giá phòng B205")`);
+            await input("Điều khoản", "Điều khoản chủ trọ đã chỉnh");
+            await click(byLabel("Đổi mẫu hợp đồng"));
+            await click(byLabel("Chọn Mẫu khác · Phiên bản mẫu 1"));
+            assert.equal(await evaluate(contractTerms), "Điều khoản chủ trọ đã chỉnh");
+            await click(byLabel("Xem nội dung mẫu"));
+            await waitFor(`document.body.innerText.includes("Điều khoản của mẫu khác")`);
+            await click(byLabel("Thay điều khoản bằng nội dung mẫu"));
+            assert.equal(await evaluate(contractTerms), "Điều khoản của mẫu khác");
+            await input("Tiền đặt cọc (đ)", "1000000");
+            await input("Ngày bắt đầu", "2099-01-01");
+            await input("Ngày kết thúc", "2099-01-01");
+            await click(byLabel("Gửi hợp đồng xác nhận"));
+            await waitFor(`document.body.innerText.includes("Ngày kết thúc phải sau ngày bắt đầu")`);
+            await input("Ngày kết thúc", "2099-12-31");
+            await screenshot("contract-create-from-viewing");
+            await click(byLabel("Gửi hợp đồng xác nhận"));
+            await click(byLabel("Xác nhận gửi"));
+            await waitFor(`Boolean(${viewingAction(viewingLabel, "Lập hợp đồng")})`);
+            const contractCreate = fixtureCalls.find(call => call.path === "/api/v1/contracts" && call.method === "POST");
+            assert.deepEqual(contractCreate?.body, {
+                viewingId: "707", templateId: "1102", contractNumber: contractCreate?.body.contractNumber,
+                startDate: "2099-01-01", endDate: "2099-12-31", rentAmount: "4200000.00", depositAmount: "1000000",
+                content: "Điều khoản của mẫu khác",
+            });
+            assert.ok(contractCreate?.idempotencyKey);
+            checks.push("New contracts use the selected room rent, editable period and deposit, and the applied contract template");
+            await click(byLabel("Đề nghị", "tab"));
+            await waitFor(`Boolean(${byLabel("Chấp nhận")})`);
+            await click(byLabel("Từ chối"));
+            await waitFor(`!!document.querySelector('[aria-label="Lý do"]')`);
+            await click(byLabel("Xem lại và xác nhận"));
+            await waitFor(`document.body.innerText.includes('Vui lòng ghi lý do từ chối')`);
+            await click(backButton);
+            await click(byLabel("Chấp nhận"));
+            await waitFor(`Boolean(${byLabel("Xác nhận lịch hẹn")})`);
+            assert.equal(await evaluate(`Boolean(document.querySelector('[aria-label="Lý do"]'))`), false);
+            await click(byLabel("Xác nhận lịch hẹn"));
+            await click(byLabel("Xác nhận gửi"));
+            await waitFor(`document.body.innerText.includes('Đã chấp nhận')`);
+            const proposalCalls = fixtureCalls.filter(call => /^\/api\/v1\/viewing-proposals\/\d+\/decision$/.test(call.path));
+            assert.equal(proposalCalls.length, 1);
+            assert.deepEqual(proposalCalls[0].body, { decision: "ACCEPT" });
+            checks.push("Landlords accept a proposed viewing without a reason, and rejecting a proposal still requires a reason");
+            await mainScreen();
             await click(byLabel("Theo dõi thanh toán"));
             await waitFor(`!!(${byLabel("Xem Hóa đơn tháng 08/2026")})`);
             assert.equal(
@@ -1468,9 +1837,44 @@ async function main() {
             );
             await waitFor(`!!(${byLabel("Cập nhật dịch vụ")})`);
             await screenshot("house-services-redesign");
+            await click(byLabel("Phòng", "tab"));
+            await waitFor(`Boolean(${byLabel("Xem A203")})`);
+            await click(byLabel("Xem A203"));
+            await click(byLabel("Áp dụng dịch vụ", "tab"));
+            await waitFor(`Boolean(${byLabel("Cấu hình giá phòng")})`);
+            await click(byLabel("Cấu hình giá phòng"));
+            await click(byLabel("Đang sử dụng: Có"));
+            await click(byLabel("Lưu thay đổi"));
+            await waitFor(`document.body.innerText.includes('Đang áp dụng') && Boolean(${byLabel("Cấu hình giá phòng")})`);
+            const serviceSave = fixtureCalls.find(call => call.path.endsWith("/service-settings/1201"));
+            assert.deepEqual(serviceSave?.body, { active: true, unitPriceOverride: null });
+            checks.push("Landlords can enable an unapplied house service in a room while inheriting its house rate");
             checks.push(
                 "Landlord home uses actual available-room counts and scoped payment shortcuts; services show rates, units and inline editing",
             );
+            await openUtility("Hợp đồng");
+            await click(byLabel("Nhập hợp đồng giấy"));
+            await click(byLabel("Tải tệp mới"));
+            await click(byLabel("Chọn tệp từ thiết bị"));
+            assert.ok(await evaluate(`(() => {
+                const picker = document.querySelector('input[type=file]');
+                if (!picker) return false;
+                const files = new DataTransfer();
+                files.items.add(new File(['%PDF-1.4 mock contract'], 'demo-contract.pdf', { type: 'application/pdf' }));
+                picker.files = files.files;
+                picker.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()`));
+            await waitFor(`document.body.innerText.includes('demo-contract.pdf')`);
+            await click(byLabel("Tải lên và xác nhận"));
+            await waitFor(`Boolean(${byLabel("Chọn hợp đồng giấy đã ký")})`);
+            const uploadSession = fixtureCalls.find(call => call.path === "/api/v1/files/upload-sessions");
+            const uploaded = fixtureCalls.find(call => call.path === "/api/v1/files/302/content");
+            assert.equal(uploadSession?.body.purpose, "CONTRACT");
+            assert.equal(uploaded?.authorization, "Bearer mobile-test-token");
+            assert.equal(uploadedPaper, "%PDF-1.4 mock contract");
+            assert.ok(fixtureCalls.some(call => call.path === "/api/v1/files/302/complete"));
+            checks.push("Paper contract flow uploads evidence through the authenticated relative API URL");
             await loginAs("admin@example.test");
             await waitFor(
                 `document.body.innerText.includes('9 việc đang chờ xử lý')`,
@@ -1517,11 +1921,11 @@ async function main() {
             await screenshot("verification-queue-redesign");
             await mainScreen();
             await click(byLabel("Duyệt tin", "tab"));
-            await waitFor(`!!(${byLabel("Duyệt hoặc từ chối")})`);
+            await waitFor(`!!(${byLabel("Duyệt")}) && !!(${byLabel("Từ chối")})`);
             await click(byLabel("Đã duyệt", "tab"));
             await waitFor(`!!(${byLabel("Ẩn tin đăng")})`);
             assert.equal(
-                await evaluate(`!!(${byLabel("Duyệt hoặc từ chối")})`),
+                await evaluate(`!!(${byLabel("Duyệt")}) || !!(${byLabel("Từ chối")})`),
                 false,
             );
             await screenshot("moderation-redesign");
@@ -1552,6 +1956,7 @@ async function main() {
     } finally {
         socket?.close();
         if (chrome && !chrome.killed) chrome.kill();
+        for (const stream of eventStreams) stream.end();
         await new Promise((resolve) => server.close(resolve));
     }
 }

@@ -21,7 +21,8 @@ public class RoommateService {
     @org.springframework.beans.factory.annotation.Autowired private MessagingService messaging;
     private final AccountService accounts; private final RoommateProfileRepository profiles; private final LifestyleCriterionRepository criteria;
     private final ProfileLifestyleRepository lifestyles; private final RoommateRequestRepository requests;
-    public RoommateService(AccountService a, RoommateProfileRepository p, LifestyleCriterionRepository c, ProfileLifestyleRepository l, RoommateRequestRepository q){accounts=a;profiles=p;criteria=c;lifestyles=l;requests=q;}
+    private final UserRepository users;
+    public RoommateService(AccountService a, RoommateProfileRepository p, LifestyleCriterionRepository c, ProfileLifestyleRepository l, RoommateRequestRepository q, UserRepository users){accounts=a;profiles=p;criteria=c;lifestyles=l;requests=q;this.users=users;}
     public ApiResponseDto<?> myProfile(HttpServletRequest r){return ok("GET",profileData(my(r)));}
     @Transactional
     public ApiResponseDto<?> saveProfile(HttpServletRequest r, JsonNode body) {
@@ -290,7 +291,32 @@ public class RoommateService {
     }
     @Transactional public ApiResponseDto<?> adminCreateCriterion(HttpServletRequest r,JsonNode b){accounts.requireAdminId(r);LifestyleCriterion c=new LifestyleCriterion();applyCriterion(c,b);return ok("POST",criterionData(criteria.save(c)));}
     @Transactional public ApiResponseDto<?> adminUpdateCriterion(HttpServletRequest r,Long id,JsonNode b){accounts.requireAdminId(r);LifestyleCriterion c=criteria.findById(id).orElseThrow(()->notFound("Không tìm thấy tiêu chí"));if(b.hasNonNull("valueType")&&!b.get("valueType").asText().equals(c.getValueType())&&domain.exists("SELECT id FROM profile_lifestyles WHERE criterion_id=?",id))throw conflict("Tạo tiêu chí mới để giữ nghĩa lịch sử");com.fasterxml.jackson.databind.node.ObjectNode merged=new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(criterionData(c));b.fields().forEachRemaining(e->merged.set(e.getKey(),e.getValue()));applyCriterion(c,merged);return ok("PATCH",criterionData(criteria.save(c)));}
-    public ApiResponseDto<?> requestList(HttpServletRequest r){Long me=accounts.authenticatedUserId(r);String direction=r.getParameter("direction"),status=r.getParameter("status");List<RoommateRequest> all=requests.findBySenderIdOrReceiverIdOrderByIdDesc(me,me);List<RoommateRequest> f=all.stream().filter(x->status==null||status.equals(x.getStatus())).filter(x->direction==null||(direction.equals("incoming")?x.getReceiverId().equals(me):x.getSenderId().equals(me))).toList();long incoming=all.stream().filter(x->x.getReceiverId().equals(me)).count(),outgoing=all.stream().filter(x->x.getSenderId().equals(me)).count();return ok("GET",Map.of("items",f.stream().map(this::requestData).toList(),"counts",Map.of("incoming",incoming,"outgoing",outgoing)));}
+    public ApiResponseDto<?> requestList(HttpServletRequest r) {
+        Long me = accounts.authenticatedUserId(r);
+        String direction = r.getParameter("direction"), status = r.getParameter("status");
+        List<RoommateRequest> all = requests.findBySenderIdOrReceiverIdOrderByIdDesc(me, me);
+        List<RoommateRequest> visible = all.stream()
+                .filter(invite -> status == null || status.equals(invite.getStatus()))
+                .filter(invite -> direction == null || ("incoming".equals(direction)
+                        ? invite.getReceiverId().equals(me) : invite.getSenderId().equals(me)))
+                .toList();
+        Set<Long> participantIds = new HashSet<>();
+        for (RoommateRequest invite : visible) {
+            participantIds.add(invite.getSenderId());
+            participantIds.add(invite.getReceiverId());
+        }
+        Map<Long, String> names = new HashMap<>();
+        users.findAllById(participantIds).forEach(user -> names.put(user.getId(), user.getFullName()));
+        var items = visible.stream().map(invite -> {
+            var data = requestData(invite);
+            data.put("senderName", names.get(invite.getSenderId()));
+            data.put("receiverName", names.get(invite.getReceiverId()));
+            return data;
+        }).toList();
+        long incoming = all.stream().filter(invite -> invite.getReceiverId().equals(me)).count();
+        long outgoing = all.stream().filter(invite -> invite.getSenderId().equals(me)).count();
+        return ok("GET", Map.of("items", items, "counts", Map.of("incoming", incoming, "outgoing", outgoing)));
+    }
     @Transactional
     public ApiResponseDto<?> sendRequest(HttpServletRequest r, JsonNode body) {
         Long sender = accounts.authenticatedUserId(r);

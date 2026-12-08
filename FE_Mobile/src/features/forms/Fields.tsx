@@ -34,6 +34,8 @@ export function Fields({
   const update = (name: string, value: unknown) =>
     onChange({ ...values, [name]: value });
   const visibleFields = fields.filter((field) => {
+    if (field.name === "evidenceChecked" && values.decision !== "APPROVE") return false;
+    if (schema === "ViewingDecision" && field.name === "reason" && values.decision !== "REJECT") return false;
     if (
       schema === "InvoiceInputItem" &&
       values.type !== "SERVICE" &&
@@ -71,6 +73,7 @@ export function Fields({
           path = prefix + name,
           value = values[name],
           error = errors[path];
+        const title = schema === "OtpConfirm" && name === "code" ? "Mã xác nhận" : label(name);
         const child = childSchema(schema, field),
           children = nestedFields[child] ?? schemas[child];
         const isNullable = field.type.includes("|null"),
@@ -94,7 +97,7 @@ export function Fields({
                   },
                 ]}
               >
-                {label(name)}
+                {title}
                 {field.required ? " *" : ""}
               </Text>
               {isNullable && (
@@ -263,6 +266,7 @@ export function Fields({
                 </View>
               ) : field.type === "id" || field.type === "id[]" ? (
                 <ReferenceInput
+                  schema={schema}
                   field={field}
                   value={value}
                   disabled={disabled}
@@ -271,7 +275,7 @@ export function Fields({
                 />
               ) : (
                 <TextInput
-                  accessibilityLabel={label(name)}
+                  accessibilityLabel={title}
                   editable={!disabled}
                   style={[
                     ui.input,

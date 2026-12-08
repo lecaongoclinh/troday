@@ -81,7 +81,7 @@ async function mockBackend() {
   const contracts = [{ id: 601, contractNumber: 'HD-API-601', roomId: 102, houseId: 11, landlordId: 2, viewingTenantId: 1, status: 'ACTIVE', source: 'NEW_RENTAL', startDate: '2026-10-01', endDate: '2027-09-30', rentAmount: 3000000, depositAmount: 3000000, currentRevisionId: 901, members: [{ id: 801, contractId: 601, roomId: 102, tenantId: 1, fullName: users[0].fullName, status: 'ACTIVE', moveInDate: '2026-10-01' }] }];
   const revisions = [{ id: 901, contractId: 601, revisionNumber: 1, status: 'CONFIRMED', content: 'Điều khoản API', startDate: '2026-10-01', endDate: '2027-09-30' }];
   const viewings = [{ id: 701, roomId: 101, houseId: 11, tenantId: 1, createdById: 2, conversationId: 501, startsAt: '2026-11-12T10:00:00', endsAt: '2026-11-12T11:00:00', status: 'COMPLETED', rentalDecision: 'WAITING' }], proposals = [], invoices = [], changes = [], joins = [];
-  const conversations = [{ id: 501, type: 'ROOM_INQUIRY', roomId: 101, postId: 201, participants: [{ userId: 1, joinedAt: '2026-11-01T10:00:00' }, { userId: 2, joinedAt: '2026-11-01T10:00:00' }] }], messages = [{ id: 1101, senderId: 2, content: 'Chào bạn từ API', type: 'TEXT', sentAt: '2026-11-12T10:00:00' }];
+  const conversations = [{ id: 501, type: 'ROOM_INQUIRY', roomId: 101, postId: 201, participants: users.slice(0, 2).map(({ id, fullName, role }) => ({ userId: id, fullName, role, joinedAt: '2026-11-01T10:00:00' })) }], messages = [{ id: 1101, senderId: 2, content: 'Chào bạn từ API', type: 'TEXT', sentAt: '2026-11-12T10:00:00' }];
   const services = [{ id: 1201, houseId: 11, name: 'Điện API', unit: 'kWh', unitPrice: 4000, calculationMethod: 'METERED', active: true }], settings = [], favorites = new Set(), templates = [{ id: 1301, name: 'Mẫu từ API', version: 1, content: 'Điều khoản API', active: true }, { id: 1302, name: 'Mẫu thuê theo tháng', version: 2, content: 'Điều khoản thuê theo tháng', active: true }];
   const notifications = [{ id: 1501, type: 'CONTRACT_SENT', title: 'Contract confirmation requested', content: 'Nội dung máy chủ', isRead: false, resourceType: 'CONVERSATION', resourceId: 501 }];
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
@@ -442,7 +442,15 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('chats', '501');
   assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id]").length'), 1);
   assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-viewing-id]").length'), 1);
-  await navigate('chats', '509');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".contact-name")].map(name => name.textContent)'), ['Chủ trọ API']);
+  await evaluate('(() => { const room = document.querySelector("#chat-room-context"); room.value = "509"; room.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  await waitFor('__troday.getState().id === "509" && !__troday.getState().loading');
+  await setInput('.chat-composer textarea', 'Tin nhắn cho phòng P103');
+  await evaluate('document.querySelector(".chat-composer").requestSubmit()');
+  await waitFor('document.querySelector(".chat-pane-body").textContent.includes("Tin nhắn cho phòng P103")');
+  assert.equal(fixture.calls.findLast(c => c.method === 'POST' && c.route.endsWith('/messages')).route, '/conversations/509/messages');
+  assert.ok(await evaluate('[...document.querySelectorAll(".chat-room-event")].some(card => card.textContent.includes("Tin từ API 203") && card.parentElement.textContent.includes("Tin nhắn cho phòng P103"))'));
+  assert.ok(await evaluate('document.querySelector(".chat-pane-body").textContent.includes("Chào bạn từ API")'));
   assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id], .chat-pane [data-viewing-id]").length'), 0);
   assert.ok(await evaluate('document.querySelector(".chat-context").textContent.includes("Tin từ API 203")'));
   await click('Đề nghị lịch xem');

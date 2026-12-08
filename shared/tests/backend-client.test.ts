@@ -412,7 +412,7 @@ test("incomplete BE operations are guarded before network or file side effects",
         return Response.json(success({}));
     });
     api.token = "opaque";
-    for (const n of [24, 25, 26, 90, 113, 143, 170, 171, 173])
+    for (const n of [90])
         await assert.rejects(
             api.request(e(n)),
             (err: ApiError) => err.code === "UNAVAILABLE",

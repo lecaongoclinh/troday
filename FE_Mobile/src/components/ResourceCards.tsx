@@ -190,7 +190,9 @@ export function ResourcePresentation({
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <Tag text={peerRole} tone={peerRole === "Chủ trọ" ? "warning" : "normal"} />
-                        {roomName(data) && <Text style={[ui.muted, { fontSize: 11 }]}>{roomName(data)}</Text>}
+                        {Number(data.roomCount) > 1
+                            ? <Text style={[ui.muted, { fontSize: 11 }]}>{String(data.roomCount)} phòng</Text>
+                            : roomName(data) && <Text style={[ui.muted, { fontSize: 11 }]}>{roomName(data)}</Text>}
                     </View>
                     <Text
                         style={[
@@ -258,7 +260,12 @@ export function ResourcePresentation({
                 </View>
                 <View style={ui.divider} />
                 <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
-                    <StatusTag status={data.status} />
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                        <StatusTag status={data.status} />
+                        {kind === "viewing" && data.status === "COMPLETED" && Boolean(data.rentalDecision) && (
+                            <Tag text={displayFieldValue("rentalDecision", data.rentalDecision)} tone="muted" />
+                        )}
+                    </View>
                     <View style={[ui.row, { gap: 5 }]}>
                         {contact && (
                             <Text style={[ui.muted, { fontSize: 11 }]}>

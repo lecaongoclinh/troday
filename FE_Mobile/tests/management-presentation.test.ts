@@ -157,8 +157,8 @@ test("moderation and connection actions do not advertise invalid transitions", (
         listActions("moderation", 53, {
             id: "1",
             status: "PENDING_REVIEW",
-        }).map((x) => x.id),
-        [54],
+        }).map((x) => x.initial?.decision),
+        ["APPROVE", "REJECT"],
     );
     assert.deepEqual(
         listActions("moderation", 53, { id: "1", status: "APPROVED" }).map(

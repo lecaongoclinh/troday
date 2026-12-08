@@ -121,8 +121,10 @@ export const features: Record<FeatureKey, FeatureConfig> = {
         title: "Dịch vụ",
         subtitle: "Danh mục dịch vụ và đơn giá.",
         icon: "zap",
-        read: 137,
-        kind: "service",
+        read: 29,
+        detail: 31,
+        param: "houseId",
+        kind: "house",
     },
     listings: {
         key: "listings",
@@ -131,6 +133,8 @@ export const features: Record<FeatureKey, FeatureConfig> = {
         icon: "layout",
         read: 50,
         create: 51,
+        detail: 58,
+        param: "postId",
         kind: "post",
     },
     residents: {
@@ -140,6 +144,7 @@ export const features: Record<FeatureKey, FeatureConfig> = {
         icon: "users",
         read: 114,
         kind: "resident",
+        alternate: [{ id: 117, title: "Yêu cầu vào ở" }],
     },
     verifications: {
         key: "verifications",
@@ -161,6 +166,8 @@ export const features: Record<FeatureKey, FeatureConfig> = {
         subtitle: "Kiểm duyệt nội dung trước khi công khai.",
         icon: "check-square",
         read: 53,
+        detail: 58,
+        param: "postId",
         kind: "post",
     },
     templates: {

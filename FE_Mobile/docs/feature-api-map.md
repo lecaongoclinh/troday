@@ -28,9 +28,9 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-021 | Thu hồi một phiên | DELETE | `/api/v1/me/sessions/{sessionId}` | AccountController.java:38 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-022 | Gửi OTP xác minh điện thoại | POST | `/api/v1/auth/phone-verifications` | AccountController.java:39 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-023 | Xác nhận OTP điện thoại | POST | `/api/v1/auth/phone-verifications/confirm` | AccountController.java:40 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-024 | Yêu cầu đặt lại mật khẩu | POST | `/api/v1/auth/password-resets` | AccountController.java:41 | Chưa khả dụng: Chức năng khôi phục mật khẩu hiện chưa khả dụng. Vui lòng liên hệ quản trị viên. |
-| API-025 | Đổi OTP hợp lệ lấy quyền reset ngắn hạn | POST | `/api/v1/auth/password-resets/verify` | AccountController.java:42 | Chưa khả dụng: Chức năng khôi phục mật khẩu hiện chưa khả dụng. Vui lòng liên hệ quản trị viên. |
-| API-026 | Đặt mật khẩu mới | POST | `/api/v1/auth/password-resets/complete` | AccountController.java:43 | Chưa khả dụng: Chức năng khôi phục mật khẩu hiện chưa khả dụng. Vui lòng liên hệ quản trị viên. |
+| API-024 | Yêu cầu đặt lại mật khẩu | POST | `/api/v1/auth/password-resets` | AccountController.java:41 | Đã nối. Gửi OTP phụ thuộc cấu hình máy chủ. |
+| API-025 | Đổi OTP hợp lệ lấy quyền reset ngắn hạn | POST | `/api/v1/auth/password-resets/verify` | AccountController.java:42 | Đã nối luồng nhập mã OTP. |
+| API-026 | Đặt mật khẩu mới | POST | `/api/v1/auth/password-resets/complete` | AccountController.java:43 | Đã nối luồng đặt lại mật khẩu. |
 | API-027 | Mời cư dân chưa có tài khoản liên kết | POST | `/api/v1/contracts/{contractId}/members/{memberId}/account-invitations` | AccountController.java:45 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-028 | Nhận liên kết tài khoản với lượt cư trú | POST | `/api/v1/me/residency-links` | AccountController.java:46 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-029 | Danh sách nhà thuộc chủ trọ | GET | `/api/v1/houses` | HouseController.java:15 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
@@ -94,7 +94,7 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-087 | Bộ đếm chưa đọc | GET | `/api/v1/me/notification-counts` | MessagingController.java:16 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-088 | Đánh dấu một thông báo đã đọc | PUT | `/api/v1/me/notifications/{notificationId}/read-state` | MessagingController.java:17 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-089 | Đọc tất cả đến mốc xác định | POST | `/api/v1/me/notifications/read-all` | MessagingController.java:18 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-090 | Kênh sự kiện SSE có xác thực | GET | `/api/v1/events` | MessagingController.java:19 | Chưa khả dụng: Thông báo trực tiếp chưa khả dụng. Hãy tải lại để nhận cập nhật. |
+| API-090 | Kênh sự kiện SSE có xác thực | GET | `/api/v1/events` | MessagingController.java:19 | Mobile kết nối SSE khi ứng dụng đang hoạt động. |
 | API-091 | Danh sách đề nghị đúng các bên | GET | `/api/v1/viewing-proposals` | ViewingController.java:5 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-092 | Người thuê gửi đề nghị lịch xem | POST | `/api/v1/viewing-proposals` | ViewingController.java:6 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-093 | Chủ trọ chấp nhận/từ chối đề nghị | POST | `/api/v1/viewing-proposals/{proposalId}/decision` | ViewingController.java:7 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
@@ -117,7 +117,7 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-110 | Xác nhận vào ở theo nhóm/từng người | POST | `/api/v1/contracts/{contractId}/move-ins` | ContractController.java:14 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-111 | Hủy hợp đồng trước vào ở | POST | `/api/v1/contracts/{contractId}/cancel` | ContractController.java:15 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-112 | Hủy thành viên dự kiến chưa đến | POST | `/api/v1/contracts/{contractId}/members/{memberId}/cancel` | ContractController.java:16 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-113 | Nhập hợp đồng giấy có chứng cứ | POST | `/api/v1/contract-imports` | ContractController.java:17 | Chưa khả dụng: Nhập hợp đồng giấy và thành viên hiện chưa khả dụng. |
+| API-113 | Nhập hợp đồng giấy có chứng cứ | POST | `/api/v1/contract-imports` | ContractController.java:17 | Đã nối form hợp đồng và thành viên. Máy chủ kiểm tra quyền nhập của tài khoản. |
 | API-114 | Danh sách và lịch sử người ở quản lý | GET | `/api/v1/residents` | ResidentController.java:5 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-115 | Thành viên của hợp đồng | GET | `/api/v1/contracts/{contractId}/members` | ResidentController.java:6 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-116 | Xuất danh sách cư dân đang ở | GET | `/api/v1/residents/export` | ResidentController.java:7 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
@@ -147,7 +147,7 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-140 | Cấu hình dịch vụ của nhà | GET | `/api/v1/houses/{houseId}/services` | BillingController.java:16 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-141 | Thêm dịch vụ vào nhà | POST | `/api/v1/houses/{houseId}/services` | BillingController.java:17 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-142 | Sửa/bật/ngừng dịch vụ nhà | PATCH | `/api/v1/houses/{houseId}/services/{houseServiceId}` | BillingController.java:18 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-143 | Gán hoặc đổi giá dịch vụ tại phòng | PUT | `/api/v1/rooms/{roomId}/service-settings/{houseServiceId}` | BillingController.java:19 | Chưa khả dụng: Lưu giá dịch vụ riêng của phòng hiện chưa khả dụng. |
+| API-143 | Gán hoặc đổi giá dịch vụ tại phòng | PUT | `/api/v1/rooms/{roomId}/service-settings/{houseServiceId}` | BillingController.java:19 | Đã nối cấu hình và bảng giá theo phòng. |
 | API-144 | Cấu hình dịch vụ phòng để quản lý | GET | `/api/v1/rooms/{roomId}/service-settings` | BillingController.java:20 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-145 | Danh sách hóa đơn được xem | GET | `/api/v1/invoices` | BillingController.java:21 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-146 | Chi tiết dòng tiền và người trả tại kỳ lập | GET | `/api/v1/invoices/{invoiceId}` | BillingController.java:22 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
@@ -174,10 +174,10 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-167 | Bật/ngừng phiên bản mẫu | PATCH | `/api/v1/admin/contract-templates/{templateId}` | AdminController.java:18 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-168 | Tra nhật ký quyết định | GET | `/api/v1/admin/moderation-actions` | AdminController.java:19 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-169 | Chi tiết quyết định trước/sau | GET | `/api/v1/admin/moderation-actions/{actionId}` | AdminController.java:20 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-170 | Xin phiên upload theo mục đích | POST | `/api/v1/files/upload-sessions` | IntegrationController.java:13 | Chưa khả dụng: Tải nội dung tệp lên hiện chưa khả dụng. |
-| API-171 | Xác minh tệp upload hoàn tất | POST | `/api/v1/files/{fileId}/complete` | IntegrationController.java:14 | Chưa khả dụng: Xác nhận nội dung tệp hiện chưa khả dụng. |
+| API-170 | Xin phiên upload theo mục đích | POST | `/api/v1/files/upload-sessions` | IntegrationController.java:13 | Đã nối phiên tải tệp và gửi nội dung có xác thực. |
+| API-171 | Xác minh tệp upload hoàn tất | POST | `/api/v1/files/{fileId}/complete` | IntegrationController.java:14 | Đã nối bước xác nhận tệp. |
 | API-172 | Metadata tệp được phép xem | GET | `/api/v1/files/{fileId}` | IntegrationController.java:15 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-173 | Cấp URL đọc riêng tư có hạn | POST | `/api/v1/files/{fileId}/download-links` | IntegrationController.java:16 | Chưa khả dụng: Tải nội dung tệp về hiện chưa khả dụng. |
+| API-173 | Cấp URL đọc riêng tư có hạn | POST | `/api/v1/files/{fileId}/download-links` | IntegrationController.java:16 | Đã nối xem tài liệu và minh chứng. |
 | API-174 | Xóa mềm tệp chưa bị giữ làm chứng cứ | DELETE | `/api/v1/files/{fileId}` | IntegrationController.java:17 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-175 | Tổng quan quản lý nhà trọ | GET | `/api/v1/landlord/dashboard` | HouseController.java:36 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-176 | Tổng quan hàng đợi quản trị | GET | `/api/v1/admin/dashboard` | AdminController.java:21 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |

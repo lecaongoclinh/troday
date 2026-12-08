@@ -80,13 +80,13 @@ Trong **Tài khoản → Kết nối máy chủ**, nhập URL bao gồm `/api/v1
 
 | API | Tình trạng |
 | --- | --- |
-| 024–026 | Khôi phục mật khẩu chưa có luồng grant/gửi mã hoàn chỉnh; FE chặn thao tác |
-| 090 | SSE chỉ gửi connected rồi đóng; FE dùng tải lại, chat tải lại định kỳ |
-| 113 | Nhập hợp đồng giấy chưa xử lý đủ thành viên/revision; FE chặn thao tác |
-| 143 | Tạo cấu hình dịch vụ phòng chưa lưu entity đúng; FE chặn thao tác |
-| 170, 171, 173 | Không có endpoint nhận/trả nội dung tệp theo URL BE phát ra; FE chặn upload/complete/download |
+| 024–026 | Đặt lại mật khẩu theo OTP và grant. Gửi mã phụ thuộc kênh xác minh của môi trường triển khai. |
+| 090 | Web và Mobile kết nối SSE có xác thực. Chat có thêm tải lại định kỳ khi kết nối gián đoạn. |
+| 113 | Nhập hợp đồng giấy kèm tài liệu và thành viên. Máy chủ kiểm tra quyền nhập riêng của tài khoản. |
+| 143 | Cấu hình áp dụng và giá dịch vụ theo từng phòng. |
+| 170, 171, 173 | Tạo phiên tải lên, gửi nội dung, xác nhận tệp và cấp URL đọc có hạn. |
 
-Các giới hạn khác vẫn thuộc BE: một số danh sách trả rỗng cố định; dashboard chưa có đủ thống kê; chat ảnh và ảnh tin đăng chưa gắn tệp; tạo hợp đồng mới chưa xử lý extraMembers; việc duyệt landlord chưa tự cấp đủ vai trò. FE không tạo dữ liệu/ảnh/trạng thái giả để che những phần thiếu này. Hồ sơ cần tệp hiện chỉ có thể tham chiếu mã tệp đã tồn tại ở BE.
+Các thao tác gửi OTP, nhập hợp đồng giấy và lưu tệp phụ thuộc cấu hình của máy chủ đang chạy. Kiểm tra với tài khoản được cấp quyền và dữ liệu kiểm thử của môi trường đó.
 
 BE còn có các kiểm tra quyền, tính nhất quán và transaction chưa được chứng nhận bởi lần ghép FE này. Không suy ra nghiệp vụ đã hoàn chỉnh chỉ từ việc endpoint gọi được hoặc bundle thành công.
 

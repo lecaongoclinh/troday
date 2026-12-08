@@ -128,7 +128,7 @@ export function managementModel(
             status: undefined,
             statusText:
                 typeof item.active === "boolean"
-                    ? item.active
+                    ? item.active && item.houseServiceActive !== false
                         ? "Đang áp dụng"
                         : "Đã ngừng"
                     : undefined,
@@ -383,6 +383,15 @@ export function managementModel(
                       ]
                     : []),
             ],
+        };
+    if (kind === "template")
+        return {
+            ...base,
+            icon: "file-text",
+            title: text(item.name) ?? "Mẫu hợp đồng",
+            subtitle: item.version ? `Phiên bản ${item.version}` : undefined,
+            caption: text(item.content),
+            statusText: item.active === false ? "Ngừng sử dụng" : "Đang sử dụng",
         };
     if (kind === "notification")
         return {
