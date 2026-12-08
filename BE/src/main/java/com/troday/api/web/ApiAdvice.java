@@ -40,7 +40,7 @@ public class ApiAdvice implements ResponseBodyAdvice<Object> {
             Object rows=container==null?data:container.get("items");
             if(container!=null && container.get("page") instanceof Number && container.get("totalItems") instanceof Number) {
                 meta.put("pagination",Map.of("page",container.get("page"),"pageSize",container.get("pageSize"),"total",container.get("totalItems"),"totalItems",container.get("totalItems"),"totalPages",container.get("totalPages")));
-            } else if(rows instanceof List<?> list) {
+            } else if(rows instanceof List<?> list && !(container!=null && container.containsKey("nextCursor"))) {
                 int page=positive(request,"page",1,Integer.MAX_VALUE),size=positive(request,"pageSize",20,100);
                 String q=normalize(Objects.toString(request.getParameter("q"),request.getParameter("search")));
                 List<?> filtered=list.stream().filter(row->matches(row,q,request)).toList();

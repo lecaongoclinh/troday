@@ -87,6 +87,7 @@ async function mockBackend() {
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
   const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null;
+  const streams = new Map(), readThrough = new Map();
   const roommateVotes = new Map();
   const roommateMatches = [[1801, 4, 'Phạm Gia Hân'], [1802, 5, 'Nguyễn Ngọc Mai'], [1803, 6, 'Lê Minh Phương']]
     .map(([id, tenantId, displayName]) => ({
@@ -123,7 +124,13 @@ async function mockBackend() {
     if (method === 'GET' && /^\/rooms\/\d+$/.test(route)) return reply(rooms.find(r => r.id === Number(route.split('/')[2])));
     if (!user || expired) return reply('Phiên đã hết hạn', 401);
     const suffixId = Number(route.match(/\/(\d+)(?:\/[^/]+)?$/)?.[1]);
-    if (route === '/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end('event: connected\ndata: {}\n\n'); return; }
+    if (route === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      streams.set(res, user.id);
+      res.on('close', () => streams.delete(res));
+      res.write('event: connected\ndata: {}\n\n');
+      return;
+    }
     if (route === '/me') return reply(user);
     if (route === '/auth/logout') { sessions.delete(req.headers.authorization.replace('Bearer ', '')); return reply({ revoked: true }); }
     if (route === '/me/profile') { user.fullName = body.fullName; user.profile = { ...user.profile, ...body }; return reply({ userId: user.id, ...body }); }
@@ -131,6 +138,12 @@ async function mockBackend() {
     if (route === '/me/sessions') return reply([{ id: 41, createdAt: '2026-11-01T10:00:00', expiresAt: '2026-12-01T10:00:00', revokedAt: '', isCurrent: true }, { id: 42, createdAt: '2026-11-01T10:00:00', expiresAt: '2026-12-01T10:00:00', revokedAt: '', isCurrent: false }]);
     if (method === 'DELETE' && route.startsWith('/me/sessions/')) return reply({ id: suffixId, revoked: true });
     if (route === '/me/notifications') return reply(notifications);
+    if (route === '/me/notification-counts') {
+      const messagesUnread = messages.filter(m => m.senderId !== user.id
+        && conversations.find(c => c.id === (m.conversationId || 501))?.participants.some(p => p.userId === user.id)
+        && m.id > (readThrough.get(`${user.id}:${m.conversationId || 501}`) || 0)).length;
+      return reply({ messagesUnread, notificationsUnread: notifications.filter(n => !n.isRead).length });
+    }
     if (/^\/me\/notifications\/\d+\/read-state$/.test(route)) { notifications.find(n => n.id === suffixId).isRead = true; return reply(notifications.find(n => n.id === suffixId)); }
     if (route === '/me/notifications/read-all') { notifications.forEach(n => n.isRead = true); return reply({ updatedCount: 1 }); }
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
@@ -169,10 +182,20 @@ async function mockBackend() {
     if (/^\/roommate-requests\/\d+\/response$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = body.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED'; return reply({ request: i, conversationId: null }); }
     if (/^\/roommate-requests\/\d+\/conversation$/.test(route)) { if (!conversations.some(c => c.id === 502)) conversations.push({ id: 502, type: 'ROOMMATE', participants: [{ userId: 1, joinedAt: '2026-11-01' }, { userId: 4, joinedAt: '2026-11-01' }] }); return reply(conversations.find(c => c.id === 502)); }
     if (/^\/roommate-requests\/\d+\/(?:cancel|end)$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = 'CANCELLED'; return reply(i); }
-    if (route === '/conversations') return reply(conversations);
+    if (route === '/conversations') return reply(conversations.map(conversation => {
+      const thread = messages.filter(m => (m.conversationId || 501) === conversation.id);
+      const lastMessage = thread.at(-1);
+      const unreadCount = thread.filter(m => m.senderId !== user.id
+        && m.id > (readThrough.get(`${user.id}:${conversation.id}`) || 0)).length;
+      return { ...conversation, lastMessage, lastMessageId: lastMessage?.id, unreadCount };
+    }));
     if (route === '/conversations/room-inquiries') return reply(conversations[0]);
     if (/^\/conversations\/\d+\/messages$/.test(route)) { if (method === 'GET') return reply(messages.filter(m => (m.conversationId || 501) === suffixId)); const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: body.type, content: body.content, sentAt: '2026-11-13T14:00:00' }; messages.push(m); return reply({ message: m, eventId: `message:${m.id}` }); }
-    if (/^\/conversations\/\d+\/read-state$/.test(route)) return reply({ conversationId: suffixId, unreadCount: 0 });
+    if (/^\/conversations\/\d+\/read-state$/.test(route)) {
+      const key = `${user.id}:${suffixId}`;
+      readThrough.set(key, Math.max(readThrough.get(key) || 0, Number(body.lastReadMessageId)));
+      return reply({ conversationId: suffixId, unreadCount: 0 });
+    }
     if (/^\/conversations\/\d+\/post-shares$/.test(route)) { const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: 'POST_SHARE', sentAt: '2026-11-13T14:00:00', sharedPostId: body.postId }; messages.push(m); return reply(m); }
     if (/^\/conversations\/\d+\/preferences$/.test(route)) return reply({ conversationId: suffixId, ...body });
     if (route === '/viewing-proposals') { if (method === 'GET') return reply(proposals); const p = { ...body, id: ++sequence, tenantId: user.id, landlordId: 2, status: 'PENDING' }; proposals.push(p); return reply(p); }
@@ -322,7 +345,14 @@ async function mockBackend() {
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, favorites, proposals, viewings, contracts, invoices, posts, changes, conversations, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
+  function deliverMessage(content) {
+    const message = { id: ++sequence, conversationId: 501, senderId: 2, type: 'TEXT', content, sentAt: '2026-11-14T14:00:00' };
+    messages.push(message);
+    for (const [response, userId] of streams) {
+      if (userId === 1) response.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
+    }
+  }
+  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, favorites, proposals, viewings, contracts, invoices, posts, changes, conversations, deliverMessage, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => { for (const response of streams.keys()) response.end(); server.close(resolve); }) };
 }
 
 async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
@@ -414,7 +444,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(await evaluate('document.querySelector("input[name=query]").value'), 'Tin từ API');
   assert.equal(await evaluate('document.querySelector("select[name=maxPrice]").value'), '3500000');
   assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useSavedSearch === 'true' && c.authorization));
-  const profileReadsStart = fixture.calls.length;await navigate('profile');assert.ok(fixture.calls.slice(profileReadsStart).filter(c => c.method === 'GET' && c.route !== '/events').length <= 6, 'FE-05: profile does not load rental datasets'); await setInput('input[name=fullName]', 'Tên đã cập nhật API'); await evaluate('document.querySelector("main form").requestSubmit()');
+  const profileReadsStart = fixture.calls.length;await navigate('profile');assert.ok(fixture.calls.slice(profileReadsStart).filter(c => c.method === 'GET' && !['/events', '/me/notification-counts'].includes(c.route)).length <= 6, 'FE-05: profile does not load rental datasets'); await setInput('input[name=fullName]', 'Tên đã cập nhật API'); await evaluate('document.querySelector("main form").requestSubmit()');
   await waitFor('document.querySelector(".profile-identity h2").textContent === "Tên đã cập nhật API"');
   await navigate('chats', '501'); await setInput('.chat-composer textarea', 'Tin nhắn qua API'); await evaluate('document.querySelector(".chat-composer").requestSubmit()');
   await waitFor('__troday.getState().conversations[0].messages.some(m => m.text === "Tin nhắn qua API")');
@@ -424,7 +454,17 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   const mobileReads = fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length;
   await navigate('chats');await new Promise(resolve => setTimeout(resolve,100));assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length,mobileReads,'FE-02: closed mobile pane never marks read');
+  await navigate('discover');
+  fixture.deliverMessage('Tin nhắn đến qua SSE');
+  await waitFor('document.querySelector(".mobile-nav .chat-nav-badge")?.textContent === "1"');
+  await evaluate('document.querySelector(".mobile-nav [data-view=chats]").click()');
+  await waitFor('!document.querySelector(".mobile-nav .chat-nav-badge")');
+  await waitFor('document.querySelector(".contact-has-unread .contact-unread")?.textContent === "1"');
+  assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length, mobileReads);
   await navigate('chats', '501');await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  fixture.deliverMessage('Tin mới xuất hiện trong hội thoại');
+  await waitFor('document.querySelector(".chat-pane-body")?.textContent.includes("Tin mới xuất hiện trong hội thoại")');
+  await waitFor('!document.querySelector(".contact-has-unread .contact-unread")');
   const otherPost = fixture.posts.find(p => p.id === 203);
   otherPost.status = 'APPROVED';
   fixture.conversations.push({ ...fixture.conversations[0], id: 509, postId: 203, roomId: 103 });

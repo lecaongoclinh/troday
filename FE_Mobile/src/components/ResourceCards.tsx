@@ -153,7 +153,7 @@ export function ResourcePresentation({
     explanations?: string[];
     footer?: React.ReactNode;
 }) {
-    const { user, role } = useApp();
+    const { user, role, readChatThrough } = useApp();
     const room = record(data.room),
         house = record(data.house);
     const address = text(data.address, house.address, room.address);
@@ -168,11 +168,14 @@ export function ResourcePresentation({
               (data.lastMessageId
                   ? "Mở cuộc trò chuyện để xem tin nhắn"
                   : "Bắt đầu cuộc trò chuyện"));
-        const unread = Number(data.unreadCount ?? 0);
+        const lastMessageId = data.lastMessageId ?? message.id;
+        const readLatest = lastMessageId != null && readChatThrough[String(data.id)] === String(lastMessageId);
+        const unread = readLatest ? 0 : Number(data.unreadCount ?? 0);
         return (
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Xem ${title}`}
+                accessibilityHint={unread > 0 ? `${unread} tin nhắn chưa đọc` : undefined}
                 onPress={onPress}
                 disabled={!onPress}
                 style={({ pressed }) => [
@@ -185,45 +188,32 @@ export function ResourcePresentation({
                     icon={data.type === "ROOMMATE" ? "users" : "message-circle"}
                 />
                 <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
-                    <Text style={s.title} numberOfLines={1}>
-                        {title}
-                    </Text>
+                    <View style={s.conversationLine}>
+                        <Text style={[s.title, s.conversationText, unread > 0 && s.unreadConversationText]} numberOfLines={1}>
+                            {title}
+                        </Text>
+                        {data.lastMessageAt != null && (
+                            <Text style={[ui.muted, { fontSize: 10 }]}>{dateLabel(data.lastMessageAt)}</Text>
+                        )}
+                    </View>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <Tag text={peerRole} tone={peerRole === "Chủ trọ" ? "warning" : "normal"} />
                         {roomName(data) && <Text style={[ui.muted, { fontSize: 11 }]}>{roomName(data)}</Text>}
                     </View>
-                    <Text
-                        style={[
-                            ui.muted,
-                            unread > 0 && {
-                                color: colors.ink,
-                                fontFamily: fonts.medium,
-                            },
-                        ]}
-                        numberOfLines={1}
-                    >
-                        {preview}
-                    </Text>
-                </View>
-                <View style={{ alignItems: "flex-end", gap: 9 }}>
-                    {data.lastMessageAt != null && (
-                        <Text style={[ui.muted, { fontSize: 10 }]}>
-                            {dateLabel(data.lastMessageAt)}
+                    <View style={s.conversationLine}>
+                        <Text style={[ui.muted, s.conversationText, unread > 0 && s.unreadConversationText]} numberOfLines={1}>
+                            {preview}
                         </Text>
-                    )}
-                    {unread > 0 ? (
-                        <View style={s.unread}>
-                            <Text style={s.unreadText}>
-                                {unread > 99 ? "99+" : unread}
-                            </Text>
+                        <View style={s.conversationIndicator}>
+                            {unread > 0 ? (
+                                <View style={s.unread} testID="conversation-unread">
+                                    <Text style={s.unreadText}>{unread > 99 ? "99+" : unread}</Text>
+                                </View>
+                            ) : (
+                                <Icon name="chevron-right" size={16} color={colors.muted} />
+                            )}
                         </View>
-                    ) : (
-                        <Icon
-                            name="chevron-right"
-                            size={16}
-                            color={colors.muted}
-                        />
-                    )}
+                    </View>
                 </View>
             </Pressable>
         );
@@ -448,18 +438,22 @@ const s = StyleSheet.create({
         borderBottomWidth: 1,
         borderBottomColor: colors.line,
     },
+    conversationLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+    conversationText: { flex: 1, minWidth: 0 },
+    conversationIndicator: { width: 36, minHeight: 24, alignItems: "flex-end", justifyContent: "center" },
+    unreadConversationText: { color: colors.ink, fontFamily: fonts.bold },
     unread: {
-        minWidth: 20,
-        height: 20,
-        paddingHorizontal: 5,
-        borderRadius: 10,
+        minWidth: 23,
+        minHeight: 23,
+        paddingHorizontal: 6,
+        borderRadius: 12,
         backgroundColor: colors.teal,
         justifyContent: "center",
         alignItems: "center",
     },
     unreadText: {
         color: colors.white,
-        fontSize: 10,
-        fontFamily: fonts.semibold,
+        fontSize: 11,
+        fontFamily: fonts.bold,
     },
 });

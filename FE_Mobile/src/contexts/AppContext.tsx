@@ -7,7 +7,9 @@ import React, {
     useEffect,
     useRef,
 } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
+import { fetch as streamFetch } from "expo/fetch";
+import { emptyChatBadge, subscribeChatEvents, updateChatBadge, visibleChatBadge } from "../../../shared/api/chat-events.ts";
 import { ApiClient, ApiError } from "../api/client";
 import { endpoint } from "../api/catalog";
 import { isRecord } from "../api/types";
@@ -20,6 +22,12 @@ interface AppContextValue {
     roles: Role[];
     baseUrl: string;
     revision: number;
+    chatRevision: number;
+    chatUnread: number;
+    dismissChatBadge: () => void;
+    refreshChatBadge: () => void;
+    readChatThrough: Record<string, string>;
+    confirmChatRead: (conversationId: string, messageId: string) => void;
     setBaseUrl: (url: string) => void;
     selectRole: (role: Role) => void;
     login: (body: RecordValue, key: string) => Promise<void>;
@@ -46,6 +54,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         [refreshToken, setRefreshToken] = useState<string>(),
         [revision, setRevision] = useState(0),
         [notice, setNotice] = useState("");
+    const [foreground, setForeground] = useState(AppState.currentState);
+    const [chatBadge, setChatBadge] = useState(emptyChatBadge);
+    const [chatRevision, setChatRevision] = useState(0);
+    const [readChatThrough, setReadChatThrough] = useState<Record<string, string>>({});
+    const lastUnreadCount = useRef<number | null>(null);
+    const countsRefresh = useRef<(() => void) | null>(null);
+    const refreshChatBadge = useCallback(() => countsRefresh.current?.(), []);
+    const invalidate = useCallback(() => setRevision(n => n + 1), []);
+    const confirmChatRead = useCallback((conversationId: string, messageId: string) => {
+        setReadChatThrough(previous => ({ ...previous, [conversationId]: messageId }));
+    }, []);
+    useEffect(() => {
+        const listener = AppState.addEventListener("change", setForeground);
+        return () => listener.remove();
+    }, []);
     const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
         undefined,
     );
@@ -63,6 +86,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setRefreshToken(undefined);
         setUser(null);
         setRole("guest");
+        setChatBadge(emptyChatBadge);
+        lastUnreadCount.current = null;
+        setReadChatThrough({});
         setUploadedFiles([]);
         setRevision((n) => n + 1);
     }, []);
@@ -87,6 +113,66 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
         return api;
     }, [baseUrl, token, refreshToken, clear]);
+    useEffect(() => {
+        if (!user?.id || !client.token || !client.baseUrl || (foreground !== "active" && foreground !== null)) return;
+        const controller = new AbortController();
+        let refresh: ReturnType<typeof setTimeout> | undefined;
+        let pending = false;
+        let queued = false;
+        const fetchCounts = async () => {
+            if (controller.signal.aborted) return;
+            if (pending) { queued = true; return; }
+            pending = true;
+            try {
+                const result = await client.request(endpoint(87), { signal: controller.signal });
+                const unread = Number(isRecord(result.data) ? result.data.messagesUnread : undefined);
+                if (!controller.signal.aborted && Number.isSafeInteger(unread) && unread >= 0) {
+                    const previousUnread = lastUnreadCount.current;
+                    lastUnreadCount.current = unread;
+                    setChatBadge(previous => updateChatBadge(previous, unread));
+                    if (previousUnread !== null && previousUnread !== unread)
+                        setChatRevision(value => value + 1);
+                }
+            } catch {
+                // The stream or the next periodic read will retry.
+            } finally {
+                pending = false;
+                if (queued) { queued = false; void fetchCounts(); }
+            }
+        };
+        const token = client.token;
+        const hostname = new URL(client.baseUrl).hostname;
+        const disconnect = subscribeChatEvents(
+            signal => streamFetch(`${client.baseUrl}/events`, {
+                headers: {
+                    Accept: "text/event-stream",
+                    Authorization: `Bearer ${token}`,
+                    ...([".ngrok-free.dev", ".ngrok-free.app", ".ngrok.io"].some(suffix => hostname.endsWith(suffix))
+                        ? { "ngrok-skip-browser-warning": "1" }
+                        : {}),
+                },
+                signal,
+            }),
+            event => {
+                if ((event !== "connected" && event !== "message") || refresh !== undefined) return;
+                refresh = setTimeout(() => {
+                    refresh = undefined;
+                    void fetchCounts();
+                    setChatRevision(value => value + 1);
+                }, 100);
+            },
+        );
+        countsRefresh.current = fetchCounts;
+        void fetchCounts();
+        const fallback = setInterval(fetchCounts, 5000);
+        return () => {
+            countsRefresh.current = null;
+            controller.abort();
+            disconnect();
+            clearTimeout(refresh);
+            clearInterval(fallback);
+        };
+    }, [client, user?.id, foreground]);
     const roles: Role[] = (user?.roles ?? [])
         .map((r) => r.toLowerCase())
         .filter((r): r is Role => ["tenant", "landlord", "admin"].includes(r));
@@ -125,6 +211,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 ? result.data.refreshToken
                 : undefined,
         );
+        setChatBadge(emptyChatBadge);
+        lastUnreadCount.current = null;
+        setReadChatThrough({});
         setUser(next);
         setRole(first);
         setRevision((n) => n + 1);
@@ -147,6 +236,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         roles,
         baseUrl,
         revision,
+        chatRevision,
+        chatUnread: visibleChatBadge(chatBadge),
+        dismissChatBadge: () => setChatBadge(previous => ({ ...previous, dismissed: previous.unread })),
+        refreshChatBadge,
+        readChatThrough,
+        confirmChatRead,
         setBaseUrl: (url) => {
             const next = new ApiClient(url);
             setUrl(next.baseUrl);
@@ -160,7 +255,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
         login,
         logout,
-        invalidate: () => setRevision((n) => n + 1),
+        invalidate,
         refreshUser: async () => {
             const result = await client.request(endpoint(3));
             if (isRecord(result.data))

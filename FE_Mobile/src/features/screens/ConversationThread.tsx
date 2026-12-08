@@ -9,6 +9,8 @@ import {
     View,
 } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { useIsFocused } from "@react-navigation/native";
+import { fillMessageGap } from "../../../../shared/api/chat-history.ts";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../../navigation/types";
 import { useApp } from "../../contexts/AppContext";
@@ -50,7 +52,11 @@ export function postRoomLabel(post: RecordValue) {
     );
 }
 
-export function Chat({
+export function Chat(props: { conversationId: string; conversation: RecordValue; navigation: Navigation }) {
+    return <ChatThread key={props.conversationId} {...props} />;
+}
+
+function ChatThread({
     conversationId,
     conversation,
     navigation,
@@ -62,8 +68,70 @@ export function Chat({
     const app = useApp(),
         messages = useApi(79, {
             params: { conversationId },
-            query: { limit: 100 },
+            query: { limit: 20 },
         });
+    const [history, setHistory] = useState<RecordValue[]>([]);
+    const [olderCursor, setOlderCursor] = useState<string | null>(null);
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const initialized = useRef(false);
+    const scrollToLatest = useRef(true);
+    const [nearLatest, setNearLatest] = useState(true);
+    const [foreground, setForeground] = useState(AppState.currentState);
+    const focused = useIsFocused();
+    const historyRef = useRef(history);
+    historyRef.current = history;
+    const readMessage = useRef<unknown>(null);
+    const [syncError, setSyncError] = useState("");
+    const scrollPosition = useRef({ height: 0, y: 0 });
+    const prependPosition = useRef<{ height: number; y: number } | null>(null);
+    const merge = (old: RecordValue[], incoming: RecordValue[]) =>
+        [...new Map([...old, ...incoming].map(row => [String(row.id), row])).values()]
+            .sort((a, b) => String(a.sentAt).localeCompare(String(b.sentAt)) ||
+                (a.id === b.id ? 0 : BigInt(String(a.id)) < BigInt(String(b.id)) ? -1 : 1));
+    useEffect(() => {
+        const data = messages.result?.data;
+        if (!isRecord(data) || !Array.isArray(data.items)) return;
+        const controller = new AbortController();
+        const last = historyRef.current.at(-1);
+        const cursor = data.nextCursor == null ? null : String(data.nextCursor);
+        fillMessageGap({ items: data.items.filter(isRecord), cursor }, last ? String(last.id) : undefined, async before => {
+            const result = await app.client.request(endpoint(79), {
+                params: { conversationId }, query: { limit: 20, before }, signal: controller.signal,
+            });
+            if (!isRecord(result.data) || !Array.isArray(result.data.items)) throw new Error("Dữ liệu tin nhắn không hợp lệ.");
+            return { items: result.data.items.filter(isRecord), cursor: result.data.nextCursor == null ? null : String(result.data.nextCursor) };
+        }).then(rows => {
+            if (controller.signal.aborted) return;
+            setSyncError("");
+            if (rows.length && !initialized.current) {
+                setOlderCursor(cursor);
+                initialized.current = true;
+            }
+            setHistory(old => merge(old, rows));
+        }).catch(() => {
+            if (!controller.signal.aborted) setSyncError("Chưa đồng bộ đủ tin nhắn. Hệ thống sẽ tự thử lại.");
+        });
+        return () => controller.abort();
+    }, [messages.result, app.client, conversationId]);
+    async function loadOlder() {
+        if (!olderCursor || loadingOlder) return;
+        setLoadingOlder(true);
+        setError("");
+        try {
+            const result = await app.client.request(endpoint(79), {
+                params: { conversationId }, query: { limit: 20, before: olderCursor },
+            });
+            if (isRecord(result.data) && Array.isArray(result.data.items)) {
+                const rows = result.data.items.filter(isRecord);
+                scrollToLatest.current = false;
+                prependPosition.current = { ...scrollPosition.current };
+                setHistory(old => merge(old, rows));
+                setOlderCursor(result.data.nextCursor == null ? null : String(result.data.nextCursor));
+            }
+        } catch (caught) {
+            setError(caught instanceof Error ? caught.message : "Không tải được tin nhắn cũ.");
+        } finally { setLoadingOlder(false); }
+    }
     const postId =
         conversation.type === "ROOM_INQUIRY" &&
         typeof conversation.postId === "string"
@@ -97,15 +165,33 @@ export function Chat({
     const messageKey = useRef(randomUUID());
     const log = useRef<React.ElementRef<typeof ScrollView>>(null);
     useEffect(() => {
-        const timer = setInterval(() => {
-            if (
-                AppState.currentState === "active" ||
-                AppState.currentState === null
-            )
-                messages.refresh();
-        }, 15000);
-        return () => clearInterval(timer);
-    }, [messages.refresh]);
+        const listener = AppState.addEventListener("change", setForeground);
+        return () => listener.remove();
+    }, []);
+    const active = focused && (foreground === "active" || foreground === null);
+    useEffect(() => {
+        if (!active) return;
+        messages.refresh();
+    }, [active, messages.refresh]);
+    useEffect(() => {
+        if (!active || messages.loading) return;
+        const timer = setTimeout(messages.refresh, 5000);
+        return () => clearTimeout(timer);
+    }, [active, messages.loading, messages.refresh]);
+    const lastMessageId = history.at(-1)?.id;
+    useEffect(() => {
+        if (!active || !nearLatest || typeof lastMessageId !== "string" || readMessage.current === lastMessageId) return;
+        readMessage.current = lastMessageId;
+        app.client.request(endpoint(81), {
+            params: { conversationId }, body: { lastReadMessageId: lastMessageId },
+        }).then(({ data }) => {
+            if (isRecord(data) && data.unreadCount === 0) app.confirmChatRead(conversationId, lastMessageId);
+            app.refreshChatBadge();
+            app.invalidate();
+        }).catch(() => {
+            if (readMessage.current === lastMessageId) readMessage.current = null;
+        });
+    }, [active, nearLatest, lastMessageId, messages.result, app.client, app.invalidate, app.refreshChatBadge, app.confirmChatRead, conversationId]);
     async function send() {
         if (busy || !text.trim()) return;
         if (text.trim().length > 2000) {
@@ -129,6 +215,7 @@ export function Chat({
             attempt.current = new MutationAttempt(randomUUID);
             messageKey.current = randomUUID();
             setText("");
+            scrollToLatest.current = true;
             messages.refresh();
             app.invalidate();
         } catch (caught) {
@@ -152,10 +239,26 @@ export function Chat({
                 style={{ flex: 1 }}
                 contentContainerStyle={ui.body}
                 keyboardShouldPersistTaps="handled"
-                onContentSizeChange={() =>
-                    log.current?.scrollToEnd({ animated: false })
-                }
+                onScroll={event => {
+                    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                    scrollPosition.current.y = contentOffset.y;
+                    setNearLatest(contentSize.height - contentOffset.y - layoutMeasurement.height < 48);
+                }}
+                scrollEventThrottle={16}
+                onContentSizeChange={(_, height) => {
+                    scrollPosition.current.height = height;
+                    if (prependPosition.current) {
+                        const previous = prependPosition.current;
+                        log.current?.scrollTo({ y: previous.y + height - previous.height, animated: false });
+                        prependPosition.current = null;
+                    } else if (scrollToLatest.current || nearLatest) {
+                        log.current?.scrollToEnd({ animated: false });
+                        scrollToLatest.current = false;
+                    }
+                }}
             >
+                {!!syncError && <Text accessibilityRole="alert">{syncError}</Text>}
+                {olderCursor && <Button secondary title={loadingOlder ? "Đang tải…" : "Tải tin nhắn cũ"} disabled={loadingOlder} onPress={loadOlder} />}
                 {post && (
                     <>
                         <Text style={ui.section}>Phòng đã trao đổi</Text>
@@ -204,9 +307,8 @@ export function Chat({
                         error={messages.error}
                         retry={messages.refresh}
                     />
-                ) : Array.isArray(messages.result?.data) &&
-                  messages.result.data.length ? (
-                    messages.result.data.map((item, index) => {
+                ) : history.length ? (
+                    history.map((item, index) => {
                         if (!isRecord(item)) return null;
                         const mine = item.senderId === app.user?.id;
                         return (

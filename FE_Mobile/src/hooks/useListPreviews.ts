@@ -96,6 +96,8 @@ export function useListPreviews(
                         });
                         const value = Array.isArray(result.data)
                             ? result.data.at(-1)
+                            : task.endpointId === 79 && isRecord(result.data) && Array.isArray(result.data.items)
+                              ? result.data.items.at(-1)
                             : result.data;
                         if (isRecord(value)) data[key] = value;
                     }),

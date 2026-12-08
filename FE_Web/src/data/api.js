@@ -235,7 +235,9 @@ export async function loadData(user, route, signal) {
     }
     const current = data.conversations.find(c => c.id === route.id) || (route.view === 'chats' && window.matchMedia('(min-width: 651px)').matches ? data.conversations[0] : null);
     if (current && current.users.length === 2 && route.view === 'chats') {
-      current.messages = list(await get(`/conversations/${current.id}/messages`)).map(m => messageData(m, current.roomId));
+      const history = await get(`/conversations/${current.id}/messages?limit=20`);
+      current.messages = list(history).map(m => messageData(m, current.roomId));
+      current.nextCursor = history?.nextCursor ?? null;
       const postIds = new Set([current.postId, ...current.messages.map(m => m.sharedPostId)]);
       await Promise.all([...postIds].filter(p => p && !data.posts.some(x => x.id === p)).map(async p => {
         const post = await get(`/posts/${p}`, null, true);

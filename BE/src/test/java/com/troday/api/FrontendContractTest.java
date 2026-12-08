@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Real Spring/Jackson/controller contract; repositories and DB are out of scope. */
-@WebMvcTest({AccountController.class, PostController.class, ViewingController.class, BillingController.class})
+@WebMvcTest({AccountController.class, PostController.class, ViewingController.class, BillingController.class, MessagingController.class})
 @Import(WebConfig.class)
 class FrontendContractTest {
     @Autowired MockMvc mvc;
@@ -33,7 +33,22 @@ class FrontendContractTest {
     @MockitoBean RoomSearchProfiles roomSearchProfiles;
     @MockitoBean ViewingService viewings;
     @MockitoBean BillingService billing;
+    @MockitoBean MessagingService messaging;
     @MockitoBean org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test void cursorHistoryIsNotRepaginatedByResponseAdvice() throws Exception {
+        var rows = java.util.stream.LongStream.rangeClosed(101, 130)
+                .mapToObj(id -> Map.of("id", id, "content", "message")).toList();
+        doReturn(ApiResponseDto.ok("/api/v1", "GET", Map.of(
+                "items", rows, "hasMore", true, "nextCursor", "101")))
+                .when(messaging).messageList(any(), eq(6L));
+        mvc.perform(get("/api/v1/conversations/6/messages?limit=30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(30))
+                .andExpect(jsonPath("$.data.items[29].id").value("130"))
+                .andExpect(jsonPath("$.data.nextCursor").value("101"))
+                .andExpect(jsonPath("$.meta.pagination").doesNotExist());
+    }
 
     @Test void loginUsesBackendEnvelopeAndStringId() throws Exception {
         doReturn(ApiResponseDto.ok("/api/v1", "POST", Map.of(

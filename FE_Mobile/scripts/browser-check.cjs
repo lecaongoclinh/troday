@@ -156,9 +156,9 @@ async function main() {
         participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 8, fullName: "Nguyễn Minh An", role: "LANDLORD" }],
     };
     const fixtureRoommateConversation = {
-        id: 402, type: "ROOMMATE", lastMessageAt: "2026-11-30T08:00:00Z",
+        id: 402, type: "ROOMMATE", lastMessageId: 903, unreadCount: 1, lastMessageAt: "2026-11-30T08:00:00Z",
         participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 9, fullName: "Trần Thu Hà", role: "TENANT" }],
-        lastMessage: { type: "TEXT", content: "Mình muốn trao đổi về việc ở ghép." },
+        lastMessage: { id: 903, senderId: 9, type: "TEXT", content: "Mình muốn trao đổi về việc ở ghép.", sentAt: "2026-11-30T08:00:00Z" },
     };
     const fixtureMessages = [
         {
@@ -385,6 +385,12 @@ async function main() {
                 return respond(fixturePost.room);
             if (url.pathname === "/api/v1/conversations")
                 return respond([fixtureConversation, fixtureRoommateConversation]);
+            if (url.pathname === "/api/v1/me/notification-counts")
+                return respond({ messagesUnread: fixtureRoommateConversation.unreadCount, notificationsUnread: 0 });
+            if (url.pathname === "/api/v1/events") {
+                res.writeHead(200, { "Content-Type": "text/event-stream" });
+                return res.end("event: connected\ndata: {}\n\n");
+            }
             if (url.pathname === "/api/v1/conversations/401/messages")
                 return respond(fixtureMessages);
             if (url.pathname === "/api/v1/conversations/401/viewing-timeline")
@@ -481,7 +487,12 @@ async function main() {
             if (url.pathname === "/api/v1/conversations/402")
                 return respond(fixtureRoommateConversation);
             if (url.pathname === "/api/v1/conversations/402/messages")
-                return respond([]);
+                return respond({ items: [fixtureRoommateConversation.lastMessage], hasMore: false, nextCursor: null });
+            if (url.pathname === "/api/v1/conversations/402/read-state" && req.method === "PUT") {
+                assert.equal(String(body.lastReadMessageId), "903");
+                fixtureRoommateConversation.unreadCount = 0;
+                return respond({ conversationId: 402, unreadCount: 0 });
+            }
             if (url.pathname === "/api/v1/me/room-search-profile") {
                 if (req.method === "PUT") roomSearchProfile = body;
                 return respond(roomSearchProfile);
@@ -1122,7 +1133,8 @@ async function main() {
             await click(
                 `Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`,
             );
-            await click(byLabel("Tin nhắn", "tab"));
+            const chatsTab = `(${byLabel("Tin nhắn, 1 chưa đọc", "tab")} || ${byLabel("Tin nhắn", "tab")})`;
+            await click(chatsTab);
             await waitFor(
                 `document.body.innerText.includes('Bạn đến xem phòng lúc 18:30 nhé.')&&document.body.innerText.includes('Phòng A203')`,
             );
@@ -1142,12 +1154,17 @@ async function main() {
             await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
             await screenshot("conversation-list-redesign");
             checks.push("Conversation list shows peer names with landlord/roommate tags, supports name and room search, and fits 320px");
+            await waitFor(`(${byLabel("Xem Trần Thu Hà")})?.querySelector('[data-testid="conversation-unread"]')?.textContent === "1"`);
             await click(byLabel("Xem Trần Thu Hà"));
             await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes('Trần Thu Hà')`);
             assert.ok(await evaluate(`document.querySelector('[data-testid="conversation-header"]').innerText.includes('Bạn ở ghép')`));
             await screenshot("conversation-header-roommate");
+            await waitFor("document.body.innerText.includes('Mình muốn trao đổi về việc ở ghép.')");
             await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
             await waitFor(`Boolean(${byLabel("Xem Nguyễn Minh An")})`);
+            await waitFor(`Boolean(${byLabel("Xem Trần Thu Hà")}) && !(${byLabel("Xem Trần Thu Hà")}).querySelector('[data-testid="conversation-unread"]')`);
+            assert.ok(fixtureCalls.some(c => c.method === "PUT" && c.path === "/api/v1/conversations/402/read-state"));
+            checks.push("Unread conversation badge disappears after the read-state API is confirmed");
             checks.push("Opening either chat type replaces the top-left Messages title with the peer name and role tag");
             fixtureMessages.push({
                 id: 902,

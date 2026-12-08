@@ -62,10 +62,20 @@
 .contact-list { overflow-y: auto; }
 .contact { display: flex; width: 100%; text-align: left; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); background: none; gap: 10px; align-items: center; }
 .contact-copy { min-width: 0; flex: 1; }
-.contact-name { display: block; font-size: 10px; }
+.contact-line { display: flex; align-items: center; gap: 8px; }
+.contact-name, .contact-preview { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contact-name { font-size: 10px; }
 .contact-copy > small { color: var(--muted); font-size: 10px; }
-.contact-preview { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; font-size: 9px; }
-.contact-time { font-size: 7px; color: var(--muted); align-self: flex-start; margin-top: 3px; }
+.contact-preview-line { margin-top: 4px; }
+.contact-preview { font-size: 11px; }
+.contact-indicator { display: flex; flex: 0 0 36px; min-height: 24px; align-items: center; justify-content: flex-end; }
+.contact .contact-name { font-weight: 500; }
+.contact-has-unread .contact-name,
+.contact-has-unread .contact-preview { color: var(--ink); font-weight: 700; }
+.contact-time { flex: none; font-size: 9px; color: var(--muted); }
+.chat-nav-icon { position: relative; display: inline-flex; flex: none; }
+.chat-nav-badge { position: absolute; top: -7px; left: 65%; min-width: 16px; padding: 1px 3px; border-radius: 12px; background: #b42318; color: white; text-align: center; font-size: 9px; font-weight: 700; line-height: 14px; }
+.contact-unread { flex: none; min-width: 22px; padding: 2px 6px; border-radius: 999px; background: var(--teal); color: white; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .chat-pane { display: flex; flex-direction: column; }
 .chat-pane-head { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
 .chat-person-name { min-width: 0; flex: 1; }

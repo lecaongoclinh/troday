@@ -8,7 +8,8 @@ export function useApi(
   id: number | string | null,
   options: RequestOptions = {},
 ) {
-  const { client, revision, role, user } = useApp();
+  const { client, revision, chatRevision, role, user } = useApp();
+  const chatRefresh = id === 77 || id === 79 ? chatRevision : 0;
   const [result, setResult] = useState<ApiResult>(),
     [error, setError] = useState<ApiError>(),
     [loading, setLoading] = useState(false),
@@ -58,7 +59,7 @@ export function useApi(
       active = false;
       controller.abort();
     };
-  }, [id, key, client, revision, reload, role, user]);
+  }, [id, key, client, revision, chatRefresh, reload, role, user]);
   return {
     result,
     error,

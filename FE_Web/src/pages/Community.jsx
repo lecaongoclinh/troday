@@ -2,21 +2,71 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
-import { request, send, isOnListPage } from '../data/api';
+import { request, send, isOnListPage, list, messageData } from '../data/api';
 import { ROLES } from '../data/navigation';
 import { asset, dateLabel, shortMoney } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } from '../components/ui';
 import { ViewingActions, ViewingProposalActions } from './Rentals';
+import { fillMessageGap } from '../../../shared/api/chat-history.ts';
+
+const mergeMessages = (old, incoming) => [...new Map([...old, ...incoming].map(m => [m.id, m])).values()]
+  .sort((a, b) => (a.sentAt || '').localeCompare(b.sentAt || '') || (a.id === b.id ? 0 : BigInt(a.id) < BigInt(b.id) ? -1 : 1));
 
 export function Chats() {
-  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts } = useApp();
+  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts, refreshChatBadge } = useApp();
   const logRef = useRef();
+  const nearLatest = useRef(true);
+  const read = useRef(null);
+  const [readThrough, setReadThrough] = useState({});
   const [query, setQuery] = useState('');
   const [sending, setSending] = useState(false), sendKey = useRef(null);
   const visible = data.conversations.filter(c => c.users.includes(me));
   const conversations = visible.filter(c => isOnListPage(data, c.id));
   const current = visible.find(c => c.id === route.id) || conversations[0];
-  const peer = current?.users.find(id => id !== me), messages = current?.messages || [];
+  const [history, setHistory] = useState({ scope: '', messages: [], cursor: null });
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const scope = `${me}:${current?.id}`;
+  const scopeRef = useRef(scope); scopeRef.current = scope;
+  const historyRef = useRef(history); historyRef.current = history;
+  useEffect(() => {
+    if (current?.nextCursor === undefined) return;
+    const controller = new AbortController();
+    const previous = historyRef.current;
+    const sameThread = previous.scope === scope;
+    const latest = { items: current.messages, cursor: current.nextCursor };
+    fillMessageGap(latest, sameThread ? previous.messages.at(-1)?.id : undefined, async cursor => {
+      const result = await request(`/conversations/${current.id}/messages?limit=20&before=${encodeURIComponent(cursor)}`, { signal: controller.signal });
+      return { items: list(result).map(m => messageData(m, current.roomId)), cursor: result.nextCursor ?? null };
+    }).then(incoming => {
+      if (controller.signal.aborted) return;
+      setHistoryError(error => error === 'Chưa đồng bộ đủ tin nhắn. Hệ thống sẽ tự thử lại.' ? '' : error);
+      setHistory(old => old.scope === scope && old.messages.length
+        ? { ...old, messages: mergeMessages(old.messages, incoming) }
+        : { scope, messages: incoming, cursor: latest.cursor });
+    }).catch(() => {
+      if (!controller.signal.aborted) setHistoryError('Chưa đồng bộ đủ tin nhắn. Hệ thống sẽ tự thử lại.');
+    });
+    return () => controller.abort();
+  }, [scope, current]);
+  useEffect(() => {
+    nearLatest.current = true;
+    setHistoryError('');
+  }, [scope]);
+  const peer = current?.users.find(id => id !== me), messages = history.scope === scope ? history.messages : current?.messages || [];
+  async function loadOlder() {
+    if (loadingOlder || !history.cursor) return;
+    setLoadingOlder(true); setHistoryError('');
+    const requestedScope = scope;
+    try {
+      const result = await request(`/conversations/${current.id}/messages?limit=20&before=${encodeURIComponent(history.cursor)}`);
+      if (scopeRef.current !== requestedScope) return;
+      const node = logRef.current, height = node?.scrollHeight || 0, top = node?.scrollTop || 0;
+      setHistory(previous => ({ ...previous, messages: mergeMessages(previous.messages, list(result).map(m => messageData(m, current.roomId))), cursor: result.nextCursor ?? null }));
+      requestAnimationFrame(() => { if (node && scopeRef.current === requestedScope) node.scrollTop = top + node.scrollHeight - height; });
+    } catch (error) { if (scopeRef.current === requestedScope) setHistoryError(error.message); }
+    finally { setLoadingOlder(false); }
+  }
   const last = messages.at(-1);
   const twoParty = current?.users.length === 2;
   const inquiry = current?.type === 'ROOM_INQUIRY' && twoParty;
@@ -25,16 +75,43 @@ export function Chats() {
   const canView = post?.public && roomContext?.status === 'AVAILABLE';
   const peerRole = c => c.type === 'ROOMMATE' ? 'Bạn ở ghép' : role === 'landlord' ? 'Người thuê' : 'Chủ trọ';
   const roomTitle = roomContext ? [roomContext.code, post?.title || roomContext.title].filter(Boolean).join(' · ') : '';
-  useEffect(() => { if (!current?.id || !last?.id || document.hidden || (!route.id && window.matchMedia('(max-width: 650px)').matches) || !logRef.current?.getClientRects().length) return; request(`/conversations/${current.id}/read-state`, { method: 'PUT', body: { lastReadMessageId: last.id } }).catch(() => {}); }, [current?.id, last?.id, route.id]);
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [current?.id, last?.id]);
+  useEffect(() => {
+    const node = logRef.current;
+    const markRead = () => {
+      if (!route.id || route.id !== current?.id || !last?.id || document.hidden || !node?.getClientRects().length) return;
+      if (node.scrollHeight - node.scrollTop - node.clientHeight >= 48) return;
+      const key = `${scope}:${last.id}`;
+      if (read.current === key) return;
+      read.current = key;
+      request(`/conversations/${current.id}/read-state`, { method: 'PUT', body: { lastReadMessageId: last.id } })
+        .then(result => {
+          if (read.current === key && result?.unreadCount === 0) setReadThrough(old => ({ ...old, [scope]: last.id }));
+          refreshChatBadge();
+        })
+        .catch(() => { if (read.current === key) read.current = null; });
+    };
+    markRead();
+    node?.addEventListener('scroll', markRead);
+    document.addEventListener('visibilitychange', markRead);
+    return () => {
+      node?.removeEventListener('scroll', markRead);
+      document.removeEventListener('visibilitychange', markRead);
+    };
+  }, [scope, current, last?.id, route.id, refreshChatBadge]);
+  useEffect(() => {
+    if (nearLatest.current) logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [scope, last?.id]);
   const sendMessage = async e => {
     e.preventDefault();
     const text = drafts[current?.id]?.trim();
     if (!text || !current || sending || !twoParty) return;
     setSending(true);
     if (sendKey.current?.conversationId !== current.id || sendKey.current?.text !== text) sendKey.current = { conversationId: current.id, text, key: crypto.randomUUID() };
-    const result = await run(() => execute(() => send(`/conversations/${current.id}/messages`, { type: 'TEXT', content: text, clientMessageKey: sendKey.current.key })), '');
-    if (result) { sendKey.current = null; setDrafts(prev => ({ ...prev, [current.id]: '' })); }
+    const result = await run(() => execute(() => send(`/conversations/${current.id}/messages`, { type: 'TEXT', content: text, clientMessageKey: sendKey.current.key }), { refreshInBackground: true }), '');
+    if (result) {
+      sendKey.current = null;
+      setDrafts(prev => prev[current.id]?.trim() === text ? { ...prev, [current.id]: '' } : prev);
+    }
     setSending(false);
   };
   return <>
@@ -47,13 +124,22 @@ export function Chats() {
         </div>
         <div className="contact-list">
           {conversations.filter(c => person(c.users.find(id => id !== me)).name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))).map(c => {
-            const other = c.users.find(id => id !== me), recent = c.messages.at(-1);
+            const other = c.users.find(id => id !== me);
+            const recent = c.messages.at(-1) || (c.lastMessage && messageData(c.lastMessage, c.roomId));
             const listing = data.posts.find(p => p.id === c.postId);
-            return <button type="button" key={c.id} className={`contact ${current?.id === c.id ? 'active' : ''}`} onClick={() => navigate('chats', c.id)}>
-              <Avatar id={other} /><span className="contact-copy"><strong className="contact-name">{person(other).name}</strong>
+            const latestId = String(c.lastMessageId ?? recent?.id ?? '');
+            const unread = readThrough[`${me}:${c.id}`] === latestId ? 0 : Number(c.unreadCount || 0);
+            return <button type="button" key={c.id} className={`contact ${current?.id === c.id ? 'active' : ''} ${unread > 0 ? 'contact-has-unread' : ''}`} onClick={() => navigate('chats', c.id)}>
+              <Avatar id={other} /><span className="contact-copy">
+                <span className="contact-line"><strong className="contact-name">{person(other).name}</strong><small className="contact-time">{recent?.time}</small></span>
                 <small>{peerRole(c)}{c.roomId && room(c.roomId)?.code ? ` · ${room(c.roomId).code}` : ''}</small>
-                <span className="contact-preview">{recent?.sharedPostId ? 'Đã chia sẻ tin phòng' : recent?.text || listing?.title || 'Bắt đầu cuộc trò chuyện'}</span>
-              </span><small className="contact-time">{recent?.time}</small>
+                <span className="contact-line contact-preview-line">
+                  <span className="contact-preview">{recent?.sharedPostId ? 'Đã chia sẻ tin phòng' : recent?.type === 'IMAGE' ? 'Đã gửi ảnh' : recent?.text || listing?.title || 'Bắt đầu cuộc trò chuyện'}</span>
+                  <span className="contact-indicator">
+                    {unread > 0 && <span className="contact-unread" aria-label={`${unread} tin nhắn chưa đọc`}>{unread > 99 ? '99+' : unread}</span>}
+                  </span>
+                </span>
+              </span>
             </button>;
           })}
           {!conversations.length && <Empty title="Chưa có cuộc trò chuyện">Mở tin phòng và nhắn tin với chủ trọ.</Empty>}
@@ -67,8 +153,11 @@ export function Chats() {
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
         </div>
-        <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite">
+        <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite"
+          onScroll={e => { const node = e.currentTarget; nearLatest.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48; }}>
           {twoParty ? <>
+            {history.scope === scope && history.cursor && <Button disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ'}</Button>}
+            {historyError && <p role="alert">{historyError}</p>}
             {roomContext && <button type="button" className="shared-post-card chat-room-event" onClick={() => navigate(post ? 'detail' : 'room-detail', post?.id || roomContext.id)}><img src={asset(post?.photo || roomContext.photo)} alt="" /><span><strong>{roomTitle}</strong><small>{shortMoney(roomContext.price)} / tháng</small></span></button>}
             {current.type === 'ROOMMATE' && <p className="chat-connection-note">Hai bạn đã kết nối để trao đổi về việc ở ghép.</p>}
             {messages.map((m, index) => <div key={m.id}>

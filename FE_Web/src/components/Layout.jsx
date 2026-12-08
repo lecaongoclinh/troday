@@ -23,7 +23,7 @@ export function Brand({ sidebar = false }) {
 }
 
 export default function Layout({ children }) {
-  const { data, route, role, me, person, navigate, switchRole, availableRoles, session, openDialog, mainRef } = useApp();
+  const { data, route, role, me, person, navigate, switchRole, availableRoles, session, openDialog, mainRef, chatUnread, dismissChatBadge } = useApp();
   const roleLabel = `Không gian ${ROLES[role].toLowerCase()}`;
   const active = route.view === 'room-detail'
     ? role === 'tenant' ? 'discover' : role === 'admin' ? 'moderation' : 'properties'
@@ -43,10 +43,12 @@ export default function Layout({ children }) {
       type="button"
       className={`nav-link ${active === id ? 'active' : ''}`}
       aria-current={active === id ? 'page' : undefined}
-      onClick={() => navigate(id)}
+      onClick={() => { if (id === 'chats') dismissChatBadge(); navigate(id); }}
       data-view={id}
     >
-      <Icon name={glyph} />
+      {id === 'chats' ? <span className="chat-nav-icon"><Icon name={glyph} />
+        {chatUnread > 0 && <span className="chat-nav-badge" aria-label={`${chatUnread} tin nhắn chưa đọc`}>{chatUnread > 99 ? '99+' : chatUnread}</span>}
+      </span> : <Icon name={glyph} />}
       <span>{label}</span>
     </button>
   );

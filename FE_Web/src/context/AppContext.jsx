@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { NAV } from '../data/navigation';
 import { defaultListQuery, emptyData, id, loadData, patchRecord, personData, request, saveRecord, send, storedSession, storeSession, userRoles } from '../data/api';
 import { roomSearchParams, savedRoomSearchPath, validateQuickRoomSearch } from '../../../shared/api/room-saved-search.ts';
+import { emptyChatBadge, subscribeChatEvents, updateChatBadge, visibleChatBadge } from '../../../shared/api/chat-events.ts';
 
 const Context = createContext(null);
 export const AUTH_VIEWS = ['login', 'register', 'forgot-password'];
@@ -38,6 +39,10 @@ export function AppProvider({ children }) {
   const [data, setData] = useState(emptyData), [route, setRoute] = useState(readRoute);
   const [loading, setLoading] = useState(false), [loadError, setLoadError] = useState(''), [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState({});
+  const [chatBadge, setChatBadge] = useState(emptyChatBadge);
+  const chatCountsRefresh = useRef(null);
+  const refreshChatBadge = useCallback(() => chatCountsRefresh.current?.(), []);
+  const dismissChatBadge = () => setChatBadge(previous => ({ ...previous, dismissed: previous.unread }));
   const [dialog, setDialog] = useState(null), [toast, setToast] = useState('');
   const toastTimer = useRef(), mainRef = useRef(), abort = useRef(), mutation = useRef(false), sessionRef = useRef(session), routeRef = useRef(route), generation = useRef(0);
   sessionRef.current = session; routeRef.current = route;
@@ -99,32 +104,71 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!session || booting) return;
     // Polling also reconciles notifications written by SQL workflows.
-    const timer = setInterval(() => { if (!document.hidden && !mutation.current && !dialog) reload({ background: true }); }, 30000);
-    return () => clearInterval(timer);
+    const refresh = () => { if (!document.hidden && !mutation.current && !dialog) reload({ background: true }); };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
   }, [session, booting, dialog, reload]);
   useEffect(() => {
+    setChatBadge(emptyChatBadge);
+  }, [me]);
+  useEffect(() => {
     if (!session?.accessToken || booting) return;
-    const controller = new AbortController(); let retry, refresh;
-    const connect = async () => {
+    const controller = new AbortController();
+    let refresh, countsPending = false, countsQueued = false;
+    const fetchCounts = async () => {
+      if (controller.signal.aborted || document.hidden) return;
+      if (countsPending) { countsQueued = true; return; }
+      countsPending = true;
       try {
-        const response = await fetch(`${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/events`, { headers: { Accept: 'text/event-stream', Authorization: `Bearer ${session.accessToken}` }, signal: controller.signal });
-        if (!response.ok || !response.body) return;
-        const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
-        while (!controller.signal.aborted) {
-          const chunk = await reader.read(); if (chunk.done) break;
-          buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, '\n');
-          let end;
-          while ((end = buffer.indexOf('\n\n')) >= 0) {
-            const event = buffer.slice(0, end); buffer = buffer.slice(end + 2);
-            if (/event:\s*(message|notification)\b/.test(event)) {
-              clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden && !mutation.current) reload({ background: true }); }, 200);
-            }
-          }
-        }
-      } catch { /* Polling keeps the screen usable while SSE reconnects. */ }
-      if (!controller.signal.aborted) retry = setTimeout(connect, 5000);
+        const result = await request('/me/notification-counts', { token: session.accessToken, signal: controller.signal });
+        const unread = Number(result?.messagesUnread);
+        if (!controller.signal.aborted && Number.isSafeInteger(unread) && unread >= 0)
+          setChatBadge(previous => updateChatBadge(previous, unread));
+      } catch {
+        // Keep the most recent count until the next successful request.
+      } finally {
+        countsPending = false;
+        if (countsQueued) { countsQueued = false; void fetchCounts(); }
+      }
     };
-    connect(); return () => { controller.abort(); clearTimeout(retry); clearTimeout(refresh); };
+    const syncChat = () => {
+      void fetchCounts();
+      if (!document.hidden && !mutation.current && routeRef.current.view === 'chats') reload({ background: true });
+    };
+    chatCountsRefresh.current = fetchCounts;
+    void fetchCounts();
+    const fallback = setInterval(syncChat, 5000);
+    document.addEventListener('visibilitychange', syncChat);
+    window.addEventListener('online', syncChat);
+    const disconnect = subscribeChatEvents(
+      signal => fetch(`${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/events`, {
+        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${session.accessToken}` }, signal,
+      }),
+      event => {
+        if (event === 'connected') { void fetchCounts(); return; }
+        if ((event !== 'message' && event !== 'notification') || refresh !== undefined) return;
+        refresh = setTimeout(() => {
+          refresh = undefined;
+          void fetchCounts();
+          if (!document.hidden && !mutation.current) reload({ background: true });
+        }, 100);
+      },
+    );
+    return () => {
+      chatCountsRefresh.current = null;
+      controller.abort();
+      disconnect();
+      clearInterval(fallback);
+      clearTimeout(refresh);
+      document.removeEventListener('visibilitychange', syncChat);
+      window.removeEventListener('online', syncChat);
+    };
   }, [session?.accessToken, booting, reload]);
   useEffect(() => {
     document.body.dataset.role = route.role; document.body.dataset.view = route.view;
@@ -198,6 +242,6 @@ export function AppProvider({ children }) {
     window.__troday = { getState: () => structuredClone({ ...data, ...route, me, loading, booting, authenticated: !!session }), navigate, navigation: NAV };
     return () => { delete window.__troday; };
   }, [data, route, me, loading, booting, session, navigate]);
-  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef, chatUnread: visibleChatBadge(chatBadge), dismissChatBadge, refreshChatBadge }}>{children}</Context.Provider>;
 }
 export const useApp = () => useContext(Context);

@@ -100,9 +100,14 @@ export function AppShell() {
                     <Pressable
                         key={key}
                         accessibilityRole="tab"
-                        accessibilityLabel={features[key].title}
+                        accessibilityLabel={key === "chats" && app.chatUnread > 0
+                            ? `Tin nhắn, ${app.chatUnread} chưa đọc`
+                            : features[key].title}
                         accessibilityState={{ selected: active === key }}
-                        onPress={() => setActive(key)}
+                        onPress={() => {
+                            if (key === "chats") app.dismissChatBadge();
+                            setActive(key);
+                        }}
                         style={s.tab}
                     >
                         <View
@@ -117,6 +122,11 @@ export function AppShell() {
                                 name={features[key].icon}
                                 color={active === key ? colors.teal : "#97A291"}
                             />
+                            {key === "chats" && app.chatUnread > 0 && (
+                                <View style={s.chatBadge}>
+                                    <Text style={s.chatBadgeText}>{app.chatUnread > 99 ? "99+" : app.chatUnread}</Text>
+                                </View>
+                            )}
                         </View>
                         <Text
                             style={[
@@ -294,6 +304,17 @@ const s = StyleSheet.create({
         minHeight: 52,
         paddingVertical: 3,
     },
+    chatBadge: {
+        position: "absolute",
+        top: -3,
+        right: 0,
+        minWidth: 17,
+        paddingHorizontal: 4,
+        borderRadius: 10,
+        backgroundColor: "#B42318",
+        alignItems: "center",
+    },
+    chatBadgeText: { color: "#FFF", fontSize: 9, lineHeight: 16, fontFamily: fonts.semibold },
     tabIcon: {
         width: 44,
         height: 32,

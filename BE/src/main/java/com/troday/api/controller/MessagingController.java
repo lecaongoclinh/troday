@@ -16,5 +16,10 @@ import com.fasterxml.jackson.databind.JsonNode; import com.troday.api.dto.ApiRes
  @GetMapping("/me/notification-counts") public ApiResponseDto<?> notificationCounts(HttpServletRequest r){return service.notificationCounts(r);}
  @PutMapping("/me/notifications/{notificationId}/read-state") public ApiResponseDto<?> notificationRead(HttpServletRequest r,@PathVariable Long notificationId,@RequestBody(required=false) JsonNode b){return service.notificationRead(r,notificationId,b);}
  @PostMapping("/me/notifications/read-all") public ApiResponseDto<?> notificationReadAll(HttpServletRequest r,@RequestBody(required=false) JsonNode b){return service.notificationReadAll(r,b);}
- @GetMapping(value="/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE) public SseEmitter events(HttpServletRequest r){return service.events(r);}
+ @GetMapping(value="/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
+ public SseEmitter events(HttpServletRequest r,jakarta.servlet.http.HttpServletResponse response){
+     response.setHeader("X-Accel-Buffering","no");
+     response.setHeader("Cache-Control","no-cache, no-transform");
+     return service.events(r);
+ }
 }
