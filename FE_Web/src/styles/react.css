@@ -71,6 +71,8 @@
 .contact.unread .contact-preview { font-weight: 600; color: var(--ink); }
 .contact-preview.outgoing { font-weight: 700; color: var(--teal); }
 .contact.unread .contact-time { color: var(--teal); font-weight: 700; }
+.contact:not(.unread) .contact-name { color: var(--muted); font-weight: 400; }
+.contact:not(.unread) .contact-preview { color: var(--muted); font-weight: 400; }
 .contact-unread-count { min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 10px; background: var(--coral); color: #fff; font-size: 8px; font-weight: 700; line-height: 1; align-self: flex-end; margin: 0 10px 12px 0; }
 .chat-pane { display: flex; flex-direction: column; }
 .chat-pane-head { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }

@@ -25,7 +25,7 @@ spring:
   sql:
     init:
       mode: always
-      schema-locations: classpath:api-support.sql
+      schema-locations: classpath:api-support.sql,classpath:group-chat.sql
 server:
   port: ${PORT:8081}
 

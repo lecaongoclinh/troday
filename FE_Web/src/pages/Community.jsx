@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
+import GroupChats from '../components/GroupChats';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
 import { request, send, isOnListPage } from '../data/api';
 import { ROLES } from '../data/navigation';
@@ -9,9 +10,10 @@ import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } 
 import { ViewingActions, ViewingProposalActions } from './Rentals';
 
 export function Chats() {
-  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts, markConversationRead } = useApp();
+  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts, markConversationRead, setListQuery, loading } = useApp();
   const logRef = useRef();
   const [query, setQuery] = useState('');
+  const [groupMode, setGroupMode] = useState(false), [groupSource, setGroupSource] = useState(null);
   const [sending, setSending] = useState(false), sendKey = useRef(null);
   const visible = data.conversations.filter(c => c.users.includes(me));
   const conversations = visible.filter(c => isOnListPage(data, c.id));
@@ -37,8 +39,9 @@ export function Chats() {
     if (result) { sendKey.current = null; setDrafts(prev => ({ ...prev, [current.id]: '' })); }
     setSending(false);
   };
+  if (groupMode) return <GroupChats source={groupSource} onBack={()=>{setGroupMode(false);setGroupSource(null);}} />;
   return <>
-    <PageHeader title="Tin nhắn" description="Trao đổi với chủ trọ và những người đã kết nối." />
+    <PageHeader title="Tin nhắn" description="Trao đổi với chủ trọ và những người đã kết nối."><Button onClick={()=>{setGroupSource(null);setGroupMode(true);}}>Nhóm & lời mời</Button></PageHeader>
     <div className={`chat-shell ${route.id ? 'thread-open' : ''}`}>
       <aside className="chat-contacts">
         <div className="chat-contact-head">
@@ -60,6 +63,11 @@ export function Chats() {
           })}
           {!conversations.length && <Empty title="Chưa có cuộc trò chuyện">Mở tin phòng và nhắn tin với chủ trọ.</Empty>}
         </div>
+        {data.pagination?.totalPages > 1 && <div className="chat-paging">
+          <Button variant="small" disabled={loading || data.pagination.page <= 1} onClick={() => setListQuery({ page: data.pagination.page - 1 })}>Trước</Button>
+          <small>{data.pagination.page}/{data.pagination.totalPages}</small>
+          <Button variant="small" disabled={loading || data.pagination.page >= data.pagination.totalPages} onClick={() => setListQuery({ page: data.pagination.page + 1 })}>Sau</Button>
+        </div>}
       </aside>
       {current ? <section className="chat-pane" aria-label={`Hội thoại với ${person(peer).name}`}>
         <div className="chat-pane-head">
@@ -67,6 +75,7 @@ export function Chats() {
           <Avatar id={peer} />
           <div className="chat-person-name"><strong>{person(peer).name}</strong><small>{peerRole(current)}{roomContext?.code ? ` · ${roomContext.code}` : ''}</small></div>
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
+          {inquiry && role==='tenant' && <Button variant="small" onClick={()=>{setGroupSource(current);setGroupMode(true);}}>Tạo nhóm trao đổi phòng</Button>}
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
         </div>
         <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite">

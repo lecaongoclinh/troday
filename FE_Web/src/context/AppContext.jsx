@@ -103,11 +103,33 @@ export function AppProvider({ children }) {
   }, [session, booting, dialog, reload]);
   useEffect(() => {
     if (!session?.accessToken || booting) return;
-    const controller = new AbortController(); let retry, refresh;
+    const controller = new AbortController(); let retry, refresh, countRequest = 0;
+    const refreshUnread = async () => {
+      const sequence = ++countRequest;
+      try {
+        const options = { token: session.accessToken, signal: controller.signal };
+        const [counts, notifications] = await Promise.all([
+          request('/me/notification-counts', options),
+          request('/me/notifications', options),
+        ]);
+        if (!controller.signal.aborted && sequence === countRequest && sessionRef.current?.accessToken === session.accessToken) {
+          setData(previous => ({ ...previous, messageUnreadCount: Number(counts?.messagesUnread || 0),
+            notifications: (Array.isArray(notifications) ? notifications : notifications.items || []).map(n => ({
+              ...n, id: id(n.id), userId: id(session.user.id),
+              text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead,
+            })),
+          }));
+        }
+      } catch { /* Retry on the next event or periodic reconciliation. */ }
+    };
+    const onVisible = () => { if (!document.hidden) refreshUnread(); };
+    const countTimer = setInterval(onVisible, 5000);
+    document.addEventListener('visibilitychange', onVisible);
     const connect = async () => {
       try {
         const response = await fetch(`${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/events`, { headers: { Accept: 'text/event-stream', Authorization: `Bearer ${session.accessToken}` }, signal: controller.signal });
-        if (!response.ok || !response.body) return;
+        if (!response.ok || !response.body) throw new Error('Event stream unavailable');
+        refreshUnread();
         const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
         while (!controller.signal.aborted) {
           const chunk = await reader.read(); if (chunk.done) break;
@@ -118,6 +140,9 @@ export function AppProvider({ children }) {
             const eventName = event.match(/^event:\s*(\S+)/m)?.[1];
             const eventData = event.match(/^data:\s*(.+)$/m)?.[1];
             if (eventName === 'message' && eventData) {
+              refreshUnread();
+              clearTimeout(refresh);
+              refresh = setTimeout(() => { if (!document.hidden && !mutation.current) reload({ background: true }); }, 200);
               try {
                 const incoming = messageData(JSON.parse(eventData));
                 if (incoming.conversationId && incoming.id) {
@@ -131,15 +156,22 @@ export function AppProvider({ children }) {
                   }));
                 }
               } catch { /* A malformed event is reconciled by the regular refresh. */ }
+            } else if (eventName === 'group-message') {
+              refreshUnread();
+              window.dispatchEvent(new Event('troday:group-message'));
             } else if (eventName === 'notification') {
-              clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden && !mutation.current) reload({ background: true }); }, 200);
+              refreshUnread();
+              window.dispatchEvent(new Event('troday:group-message'));
             }
           }
         }
       } catch { /* Polling keeps the screen usable while SSE reconnects. */ }
       if (!controller.signal.aborted) retry = setTimeout(connect, 5000);
     };
-    connect(); return () => { controller.abort(); clearTimeout(retry); clearTimeout(refresh); };
+    connect(); return () => {
+      controller.abort(); clearTimeout(retry); clearTimeout(refresh); clearInterval(countTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [session?.accessToken, booting, reload]);
   useEffect(() => {
     document.body.dataset.role = route.role; document.body.dataset.view = route.view;

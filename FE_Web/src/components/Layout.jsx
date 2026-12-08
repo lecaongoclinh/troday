@@ -44,11 +44,12 @@ export default function Layout({ children }) {
       type="button"
       className={`nav-link ${active === id ? 'active' : ''}`}
       aria-current={active === id ? 'page' : undefined}
+      aria-label={id === 'chats' && unreadMessages > 0 ? `${label}: ${unreadMessages} chưa đọc` : label}
       onClick={() => navigate(id)}
       data-view={id}
     >
       <Icon name={glyph} />
-      <span>{label}</span>
+      <span className="nav-label">{label}</span>
       {id === 'chats' && unreadMessages > 0 && <span className="chat-unread-badge">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
     </button>
   );
