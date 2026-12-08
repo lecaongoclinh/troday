@@ -75,7 +75,18 @@ domain.jdbc.update("INSERT IGNORE INTO conversation_participants(conversation_id
 Conversation c=conversations.findById(id).orElseThrow(()->notFound("Không tìm thấy hội thoại"));var ps=participants.findByConversationId(id);if(!domain.exists("SELECT id FROM conversation_participants WHERE conversation_id=? AND user_id=? AND left_at IS NULL",id,uid))throw forbidden("Không còn là thành viên hội thoại");if(ps.size()!=2||ps.stream().noneMatch(p->p.getUserId().equals(uid)))throw forbidden("Hội thoại không thuộc ngữ cảnh riêng của hai bên");return c;
  }
  private void createNotification(Long uid,String type,String title,String content,String rt,Long rid,String key){if(notifications.findByUserIdAndEventKey(uid,key).isPresent())return;Notification n=new Notification();n.setUserId(uid);n.setType(type);n.setTitle(title);n.setContent(content);n.setResourceType(rt);n.setResourceId(rid);n.setEventKey(key);n.setCreatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS));notifications.save(n);hub.publish(uid,"notification",String.valueOf(n.getId()),notificationData(n));}
- private Map<String,Object> conversationData(Conversation c){Map<String,Object> m=new LinkedHashMap<>();m.put("id",c.getId());m.put("type",c.getType());m.put("roomId",c.getRoomId());m.put("postId",c.getPostId());m.put("roommateRequestId",c.getRoommateRequestId());m.put("lastMessageId",c.getLastMessageId());m.put("lastMessageAt",c.getLastMessageAt());m.put("participants",participants.findByConversationId(c.getId()).stream().map(p->Map.of("userId",p.getUserId(),"joinedAt",p.getJoinedAt(),"muted",p.isMuted(),"archived",p.isArchived(),"deleted",p.isDeleted())).toList());return m;}
+ private Map<String,Object> conversationData(Conversation c){
+     Map<String,Object> m=new LinkedHashMap<>();m.put("id",c.getId());m.put("type",c.getType());m.put("roomId",c.getRoomId());m.put("postId",c.getPostId());m.put("roommateRequestId",c.getRoommateRequestId());m.put("lastMessageId",c.getLastMessageId());m.put("lastMessageAt",c.getLastMessageAt());
+     m.put("participants",domain.jdbc.query("""
+         SELECT p.user_id, u.full_name, u.role, p.joined_at, p.muted, p.archived, p.deleted
+         FROM conversation_participants p JOIN users u ON u.id = p.user_id
+         WHERE p.conversation_id = ? ORDER BY p.id
+         """, (rs, index) -> Map.of(
+             "userId",rs.getLong("user_id"), "fullName",rs.getString("full_name"), "role",rs.getString("role"),
+             "joinedAt",rs.getTimestamp("joined_at").toLocalDateTime(), "muted",rs.getBoolean("muted"),
+             "archived",rs.getBoolean("archived"), "deleted",rs.getBoolean("deleted")), c.getId()));
+     return m;
+ }
  private Map<String,Object> messageData(ChatMessage m){Map<String,Object> x=new LinkedHashMap<>();x.put("id",m.getId());x.put("senderId",m.getSenderId());x.put("type",m.getMessageType());x.put("content",m.getContent());x.put("sentAt",m.getSentAt());x.put("sharedPostId",m.getSharedPostId());x.put("fileIds",domain.jdbc.queryForList("SELECT id FROM files WHERE chat_message_id=?",Long.class,m.getId()));return x;}
  private Map<String,Object> notificationData(Notification n){Map<String,Object> x=new LinkedHashMap<>();x.put("id",n.getId());x.put("type",n.getType());x.put("title",n.getTitle());x.put("content",n.getContent());x.put("isRead",n.isRead());x.put("resourceType",n.getResourceType());x.put("resourceId",n.getResourceId());x.put("createdAt",n.getCreatedAt());return x;}
  private boolean publicPost(Post p){

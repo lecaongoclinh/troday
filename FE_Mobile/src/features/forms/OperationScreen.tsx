@@ -12,13 +12,18 @@ import { Fields } from "./Fields";
 import { validDate, validate } from "./validation";
 import { MutationAttempt } from "./attempt";
 import { colors, ui } from "../../theme";
-import { Button, EmptyState, Heading } from "../../components/common";
+import { Button, EmptyState, ErrorState, Heading, Loading } from "../../components/common";
 import { label } from "./labels";
 import { blockedOperations } from "../../services/workflows";
 import { downloadResidents } from "../files/transfers";
 import { useApi } from "../../hooks/useApi";
 import { dateVN, money } from "../../utils/format";
 import { InvoiceServiceFields } from "./InvoiceServiceFields";
+import { ViewingScheduleFields } from "./ViewingScheduleFields";
+import { NewContractFields } from "./NewContractFields";
+import { RoommateMoveInFields } from "./RoommateMoveInFields";
+import { canInviteRoommate, inviteRoommateTitle } from "../resource-actions";
+import { connectedRoommates } from "../roommate-connections";
 import {
     invoiceServiceTotal,
     parseInvoicePreview,
@@ -41,6 +46,12 @@ const invoiceExtraField: FieldSpec = {
     required: false,
     rule: "Các khoản thu nhập riêng.",
 };
+const confirmPasswordField: FieldSpec = {
+    name: "confirmPassword",
+    type: "string",
+    required: true,
+    rule: "Nhập lại cùng mật khẩu.",
+};
 
 export function OperationScreen({
     route,
@@ -50,6 +61,13 @@ export function OperationScreen({
         { client, user, role, login, invalidate, notify, refreshUser } =
             useApp();
     const newInvoice = e.id === "API-147";
+    const newContract = e.id === "API-103";
+    const invitingRoommate = e.id === "API-118";
+    const retrySamePayload = ["API-080", "API-092", "API-118"].includes(e.id);
+    const directViewing = e.id === "API-097";
+    const schedulingViewing = directViewing || e.id === "API-092";
+    const passwordField = e.id === "API-001" ? "password" : e.id === "API-026" ? "newPassword" : undefined;
+    const formFields = passwordField ? [...e.inputFields, confirmPasswordField] : e.inputFields;
     const viewingContext = route.params.viewingContext;
     const postId = viewingContext?.postId;
     const inquiryKey = useRef(randomUUID());
@@ -64,8 +82,21 @@ export function OperationScreen({
         for (const name of ["clientMessageKey", "clientRequestKey"])
             if (e.inputFields.some((f) => f.name === name))
                 initial[name] = randomUUID();
-        if (viewingContext)
-            initial.startsAt = `${dateVN(new Date(Date.now() + 86400000))}T17:00:00+07:00`;
+        if (schedulingViewing) {
+            initial.startsAt ??= `${dateVN(new Date(Date.now() + 86400000))}T17:00:00+07:00`;
+            initial.durationMinutes ??= 60;
+        }
+        if (newContract) {
+            const now = Date.now();
+            initial.contractNumber ??= `HD-${now}`;
+            initial.startDate ??= dateVN(new Date(now));
+            initial.endDate ??= dateVN(new Date(now + 365 * 86400000));
+        }
+        if (e.id === "API-113") initial.members = [{ representative: true }];
+        if (e.id === "API-110" || e.id === "API-125") {
+            const field = e.id === "API-110" ? "moveInDate" : "moveOutDate";
+            initial[field] ??= dateVN();
+        }
         if (newInvoice) {
             initial.billingPeriod ??= `${dateVN().slice(0, 7)}-01`;
             initial.dueDate ??= dateVN(new Date(Date.now() + 5 * 86400000));
@@ -76,11 +107,54 @@ export function OperationScreen({
     const [params, setParams] = useState<RecordValue>(
         route.params.params ?? {},
     );
+    const acceptingViewing = e.id === "API-093" && values.decision === "ACCEPT"
+        && route.params.lockedFields?.includes("decision");
     const [errors, setErrors] = useState<Record<string, string>>({}),
         [error, setError] = useState<ApiError>(),
         [busy, setBusy] = useState(false),
         [confirm, setConfirm] = useState<RecordValue>();
     const [readings, setReadings] = useState<Record<string, MeterInput>>({});
+    const [appliedTemplateId, setAppliedTemplateId] = useState<string>();
+    const selectedConversation = useApi(directViewing && !viewingContext && typeof values.conversationId === "string" ? 78 : null,
+        { params: { conversationId: String(values.conversationId ?? "") } });
+    const conversation = isRecord(selectedConversation.result?.data) && selectedConversation.result.data.id === values.conversationId
+        ? selectedConversation.result.data : undefined;
+    const participants = Array.isArray(conversation?.participants) ? conversation.participants.filter(isRecord) : [];
+    const viewingTenant = participants.find(item => item.userId !== user?.id);
+    const directViewingReady = Boolean(conversation?.type === "ROOM_INQUIRY" && conversation.roomId && participants.length === 2 && viewingTenant?.userId);
+    const inviteContractList = useApi(invitingRoommate ? 101 : null, { query: { status: "ACTIVE" }, all: true });
+    const inviteContracts = Array.isArray(inviteContractList.result?.data)
+        ? inviteContractList.result.data.filter(isRecord).filter(item => canInviteRoommate(item, user?.id, role)) : [];
+    const inviteContract = typeof values.contractId === "string"
+        ? inviteContracts.find(item => item.id === values.contractId) : inviteContracts[0];
+    const inviteRoomId = typeof inviteContract?.roomId === "string" ? inviteContract.roomId : undefined;
+    const today = dateVN();
+    const moveInMin = typeof inviteContract?.startDate === "string" && inviteContract.startDate > today
+        ? inviteContract.startDate : today;
+    const moveInDate = String(values.plannedMoveInDate ?? moveInMin);
+    const connections = useApi(invitingRoommate ? 71 : null, { query: { status: "ACCEPTED" }, all: true });
+    const inviteChoices = Array.from(new Map(connectedRoommates(connections.result?.data, user?.id)
+        .map(peer => [peer.peerId, { id: peer.peerId, title: peer.name }])).values());
+    const viewingList = useApi(newContract ? 95 : null, { query: { status: "COMPLETED" }, all: true });
+    const eligibleViewings = Array.isArray(viewingList.result?.data) ? viewingList.result.data.filter(isRecord)
+        .filter(item => item.createdById === user?.id && item.status === "COMPLETED" && item.rentalDecision === "AGREED") : [];
+    const viewing = values.viewingId === undefined ? eligibleViewings[0] : eligibleViewings.find(item => item.id === values.viewingId);
+    const viewingId = typeof viewing?.id === "string" ? viewing.id : undefined;
+    const roomId = typeof viewing?.roomId === "string" ? viewing.roomId : inviteRoomId;
+    const roomDetail = useApi(roomId ? 46 : null, { params: { roomId: roomId ?? "" } });
+    const contractRoom = isRecord(roomDetail.result?.data) && roomDetail.result.data.id === roomId ? roomDetail.result.data : undefined;
+    const contractRent = !roomDetail.error && typeof contractRoom?.rentAmount === "string" ? contractRoom.rentAmount : undefined;
+    const impact = useApi(viewingId ? 104 : null, { params: { viewingId: viewingId ?? "" } });
+    const templateList = useApi(newContract ? 165 : null, { all: true });
+    const waitingForTemplates = newContract && !templateList.result && !templateList.error;
+    const templates = Array.isArray(templateList.result?.data) ? templateList.result.data.filter(isRecord)
+        .filter(item => item.active === true && typeof item.id === "string" && typeof item.content === "string") : [];
+    const template = values.templateId === undefined ? templates[0] : templates.find(item => item.id === values.templateId);
+    const defaultTemplateId = typeof templates[0]?.id === "string" ? templates[0].id : "";
+    const activeTemplateId = typeof template?.id === "string" ? template.id : "";
+    const appliedTemplate = templates.find(item => item.id === (appliedTemplateId ?? defaultTemplateId));
+    const contractTerms = String(values.content ?? template?.content ?? "");
+    const needsTemplate = Boolean(activeTemplateId && activeTemplateId !== (appliedTemplateId ?? defaultTemplateId));
     const contractId = String(values.contractId ?? "");
     const billingPeriod = String(values.billingPeriod ?? "");
     const previewQuery = useApi(
@@ -153,6 +227,23 @@ export function OperationScreen({
         }
         setValues(next);
     };
+    function setFormField(field: string, value: string) {
+        setValues(current => ({ ...current, [field]: value }));
+        setErrors(current => ({ ...current, [field]: "" }));
+    }
+    function setMoveInField(field: string, value: string) {
+        setValues(current => ({ ...current, [field]: value,
+            ...(field === "contractId" ? { plannedMoveInDate: undefined } : {}) }));
+        setErrors(current => ({ ...current, [field]: "",
+            ...(field === "applicantId" ? { applicantContact: "" } : {}) }));
+    }
+    function chooseContractTemplate(id: string) {
+        const next = templates.find(item => item.id === id);
+        const takeTemplate = next && (!contractTerms.trim() || contractTerms === appliedTemplate?.content);
+        setValues(current => ({ ...current, templateId: next ? id : "", content: takeTemplate ? next.content : contractTerms }));
+        if (!next || takeTemplate) setAppliedTemplateId(next ? id : "");
+        setErrors(current => ({ ...current, templateId: "", content: "" }));
+    }
     const canUse = allowed(e, user?.roles ?? [], role);
     const blocked =
         e.blockedReason ?? contractBlocks[e.id] ?? blockedOperations[e.id];
@@ -173,7 +264,7 @@ export function OperationScreen({
     function prepare() {
         if (
             attempt.current.uncertain &&
-            !["API-080", "API-092"].includes(e.id)
+            !retrySamePayload
         ) {
             setError(
                 new ApiError(
@@ -183,6 +274,19 @@ export function OperationScreen({
             return;
         }
         let form = values;
+        if (newContract) {
+            form = { ...values, viewingId, rentAmount: contractRent, templateId: activeTemplateId || undefined, content: contractTerms };
+        }
+        if (invitingRoommate) {
+            form = { ...values, contractId: inviteContract?.id, plannedMoveInDate: moveInDate, representativeConsent: true };
+        }
+        if (directViewing && !viewingContext) {
+            if (!directViewingReady) {
+                setErrors({ conversationId: "Chọn một hội thoại về phòng giữa bạn và người thuê." });
+                return;
+            }
+            form = { ...values, roomId: conversation?.roomId, tenantId: viewingTenant?.userId };
+        }
         if (newInvoice) {
             const extra = validate("", [invoiceExtraField], values, schemas);
             if (Object.keys(extra.errors).length || !invoiceReady) {
@@ -223,6 +327,21 @@ export function OperationScreen({
         );
         const paths = validate("", pathFields, params, schemas);
         const next = { ...checked.errors, ...paths.errors };
+        if (newContract) {
+            if (form.startDate && form.startDate === form.endDate) next.endDate = "Ngày kết thúc phải sau ngày bắt đầu.";
+            if (needsTemplate || (values.templateId && !template))
+                next.templateId = "Hãy dùng nội dung mẫu đã chọn hoặc chọn Tự soạn để giữ điều khoản hiện tại.";
+        }
+        if (invitingRoommate) {
+            if (validDate(moveInDate) && (moveInDate < moveInMin || moveInDate > String(inviteContract?.endDate)))
+                next.plannedMoveInDate = "Chọn ngày dự kiến vào ở trong thời hạn hợp đồng và từ hôm nay trở đi.";
+            if (form.applicantId && !inviteChoices.some(peer => peer.id === form.applicantId))
+                next.applicantId = "Chọn một người bạn đã kết nối.";
+        }
+        if (passwordField && (values.confirmPassword !== values[passwordField] || !values.confirmPassword))
+            next.confirmPassword = "Mật khẩu xác nhận chưa khớp.";
+        if (["API-014", "API-017", "API-039"].includes(e.id) && values.decision === "APPROVE" && values.evidenceChecked !== true)
+            next.evidenceChecked = "Xác nhận đã đối chiếu minh chứng trước khi duyệt.";
         setErrors(next);
         setError(undefined);
         if (Object.keys(next).length) return;
@@ -231,6 +350,11 @@ export function OperationScreen({
     }
     async function submit(body: RecordValue) {
         if (attempt.current.busy) return;
+        if (newContract && (body.viewingId !== viewingId || body.rentAmount !== contractRent)) {
+            setConfirm(undefined);
+            setError(new ApiError("Thông tin lịch xem hoặc giá phòng vừa thay đổi. Vui lòng kiểm tra lại hợp đồng."));
+            return;
+        }
         setBusy(true);
         setConfirm(undefined);
         setError(undefined);
@@ -306,8 +430,11 @@ export function OperationScreen({
                         "Đã lưu hồ sơ. Hãy tải lại để cập nhật thông tin tài khoản.",
                     ),
                 );
-            notify("Thao tác đã được máy chủ xác nhận.");
-            if (
+            notify(invitingRoommate ? "Đã gửi lời mời vào ở." : "Thao tác đã được máy chủ xác nhận.");
+            if (e.id === "API-024" && isRecord(result.data) && typeof result.data.selector === "string") {
+                navigation.replace("Operation", { endpointId: 25, initial: { selector: result.data.selector },
+                    lockedFields: ["selector"], title: "Nhập mã khôi phục" });
+            } else if (
                 e.id === "API-025" &&
                 isRecord(result.data) &&
                 typeof result.data.resetGrant === "string"
@@ -315,7 +442,12 @@ export function OperationScreen({
                 navigation.replace("Operation", {
                     endpointId: 26,
                     initial: { resetGrant: result.data.resetGrant },
+                    lockedFields: ["resetGrant"], title: "Đặt mật khẩu mới",
                 });
+            else if (e.id === "API-026") {
+                notify("Đã đặt mật khẩu mới. Vui lòng đăng nhập.");
+                navigation.replace("Auth", { mode: "login" });
+            }
             else if (
                 e.id === "API-022" &&
                 isRecord(result.data) &&
@@ -401,17 +533,17 @@ export function OperationScreen({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={ui.body}
         >
-            <Heading
-                title={route.params.title ?? actionTitle(e)}
+            {!schedulingViewing && <Heading
+                title={route.params.title ?? (invitingRoommate ? inviteRoommateTitle : actionTitle(e))}
                 description={
                     needsConfirmation(e)
                         ? "Kiểm tra nội dung trước khi gửi xác nhận."
                         : undefined
                 }
-            />
+            />}
             {viewingContext && (
                 <View style={ui.card}>
-                    <Text style={ui.muted}>Phòng xem</Text>
+                    <Text style={ui.muted}>{postId ? "Phòng xem" : "Phòng đã trao đổi"}</Text>
                     <Text style={ui.section}>{viewingContext.roomLabel}</Text>
                 </View>
             )}
@@ -431,12 +563,58 @@ export function OperationScreen({
                     />
                 </View>
             )}
-            <View style={ui.card}>
+            {newContract && (
+                <>
+                    {viewingList.error ? <ErrorState error={viewingList.error} retry={viewingList.refresh} />
+                        : !viewingList.result ? <Loading />
+                        : !eligibleViewings.length ? <EmptyState icon="calendar" title="Chưa có lịch đủ điều kiện"
+                            description="Người thuê cần đồng ý thuê sau buổi xem phòng để lập hợp đồng." />
+                        : <View style={ui.card}>
+                            {templateList.error && <ErrorState error={templateList.error} retry={templateList.refresh} />}
+                            {roomDetail.error && <ErrorState error={roomDetail.error} retry={roomDetail.refresh} />}
+                            <NewContractFields viewings={eligibleViewings} templates={templates} viewingId={viewingId}
+                                template={template} terms={contractTerms} rent={contractRent}
+                                roomCode={typeof contractRoom?.code === "string" ? contractRoom.code : undefined}
+                                values={values} errors={errors} disabled={busy || attempt.current.uncertain || waitingForTemplates}
+                                needsTemplate={needsTemplate} onTemplate={chooseContractTemplate} onChange={setFormField}
+                                onApplyTemplate={() => {
+                                    if (typeof template?.content !== "string") return;
+                                    setFormField("content", template.content);
+                                    setErrors(current => ({ ...current, templateId: "" }));
+                                    setAppliedTemplateId(activeTemplateId);
+                                }} />
+                        </View>}
+                    {Boolean(roomId && !contractRoom && !roomDetail.error) && <Loading />}
+                    {!impact.loading && isRecord(impact.result?.data) && (
+                        <Text style={ui.muted}>
+                            {String(impact.result.data.futureViewingsCount ?? 0)} lịch sắp tới · {String(impact.result.data.pendingProposalsCount ?? 0)} đề nghị đang chờ
+                        </Text>
+                    )}
+                </>
+            )}
+            {invitingRoommate && (
+                inviteContractList.error ? <ErrorState error={inviteContractList.error} retry={inviteContractList.refresh} />
+                    : !inviteContractList.result ? <Loading />
+                    : !inviteContract ? <EmptyState icon="users" title="Chưa thể mời người vào phòng"
+                        description="Cần là người đại diện của hợp đồng đang hiệu lực để gửi lời mời." />
+                    : <>
+                        {connections.error && <ErrorState error={connections.error} retry={connections.refresh} />}
+                        <RoommateMoveInFields contract={inviteContract} contracts={inviteContracts}
+                            fixedContract={Boolean(route.params.lockedFields?.includes("contractId")) || inviteContracts.length === 1}
+                            roomCode={typeof contractRoom?.code === "string" ? `Phòng ${contractRoom.code}` : undefined}
+                            choices={inviteChoices} values={values} minDate={moveInMin} moveInDate={moveInDate}
+                            errors={errors} disabled={busy || attempt.current.uncertain} onChange={setMoveInField} />
+                    </>
+            )}
+            {!acceptingViewing && !newContract && !invitingRoommate && <View style={ui.card}>
                 {e.inputFields.length ? (
                     <Fields
                         schema={schema}
-                        fields={e.inputFields.filter(
+                        fields={formFields.filter(
                             (f) =>
+                                !route.params.lockedFields?.includes(f.name) &&
+                                !(schedulingViewing && ["startsAt", "durationMinutes", "notes"].includes(f.name)) &&
+                                !(directViewing && ["roomId", "tenantId"].includes(f.name)) &&
                                 !(
                                     viewingContext &&
                                     [
@@ -484,7 +662,15 @@ export function OperationScreen({
                             : "Nhấn nút bên dưới để thực hiện."}
                     </Text>
                 )}
-            </View>
+                {schedulingViewing && <ViewingScheduleFields values={values} errors={errors}
+                    disabled={busy || attempt.current.uncertain} onChange={(field, value) => {
+                        setValues(current => ({ ...current, [field]: value }));
+                        setErrors(current => ({ ...current, [field]: "" }));
+                    }} />}
+            </View>}
+            {directViewingReady && typeof viewingTenant?.fullName === "string" && (
+                <Text style={ui.muted}>Người thuê {viewingTenant.fullName}</Text>
+            )}
             {newInvoice && (
                 <>
                     {previewQuery.loading && (
@@ -555,22 +741,6 @@ export function OperationScreen({
                     minh chứng quyền cho thuê sau khi lưu.
                 </Text>
             )}
-            {schema === "Post" && (
-                <Button
-                    secondary
-                    title="Tải ảnh tin đăng"
-                    icon="upload-cloud"
-                    onPress={() => navigation.navigate("Upload")}
-                />
-            )}
-            {["HouseProof", "IdentityProof", "Report"].includes(schema) && (
-                <Button
-                    secondary
-                    title="Tải tệp minh chứng"
-                    icon="upload-cloud"
-                    onPress={() => navigation.navigate("Upload")}
-                />
-            )}
             {errors._form && (
                 <Text accessibilityRole="alert" style={ui.error}>
                     {errors._form}
@@ -599,13 +769,18 @@ export function OperationScreen({
                 title={
                     attempt.current.uncertain
                         ? "Thử lại cùng nội dung"
-                        : submitTitle(e)
+                        : acceptingViewing ? "Xác nhận lịch hẹn"
+                        : invitingRoommate ? "Đồng ý và gửi lời mời"
+                        : newContract ? "Gửi hợp đồng xác nhận"
+                        : schedulingViewing ? directViewing ? "Tạo lịch hẹn" : "Gửi đề nghị" : submitTitle(e)
                 }
                 loading={busy}
                 disabled={
                     (attempt.current.uncertain &&
-                        !["API-080", "API-092"].includes(e.id)) ||
-                    (newInvoice && !invoiceReady)
+                        !retrySamePayload) ||
+                    (newInvoice && !invoiceReady) ||
+                    (newContract && (!viewingId || contractRent === undefined || Boolean(viewingList.error) || waitingForTemplates)) ||
+                    (invitingRoommate && (!inviteContract || Boolean(inviteContractList.error)))
                 }
                 onPress={prepare}
             />

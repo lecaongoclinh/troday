@@ -23,7 +23,7 @@ export function InlineActions({
                 );
                 return (
                     <Pressable
-                        key={action.id}
+                        key={`${action.id}:${action.title}`}
                         accessibilityRole="button"
                         accessibilityLabel={action.title}
                         onPress={action.onPress}

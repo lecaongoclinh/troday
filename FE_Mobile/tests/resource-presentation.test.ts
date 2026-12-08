@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   conversationName,
+  conversationRole,
   dateLabel,
   dateTile,
   messagePreview,
@@ -41,6 +42,17 @@ test("conversation titles select the other participant and preserve their name",
     messagePreview({ type: "POST_SHARE" }),
     "Đã chia sẻ một tin phòng",
   );
+});
+test("conversation tags use the peer's role and the roommate relationship", () => {
+  const conversation = { type: "ROOM_INQUIRY", participants: [
+    { userId: "7", fullName: "Tôi", role: "TENANT" },
+    { userId: "8", fullName: "Nguyễn Ánh", role: "LANDLORD" },
+  ] };
+  assert.equal(conversationName(conversation, "7"), "Nguyễn Ánh");
+  assert.equal(conversationRole(conversation, "7", "tenant"), "Chủ trọ");
+  assert.equal(conversationName(conversation, "8"), "Tôi");
+  assert.equal(conversationRole(conversation, "8", "landlord"), "Người thuê");
+  assert.equal(conversationRole({ ...conversation, type: "ROOMMATE" }, "7", "tenant"), "Bạn ở ghép");
 });
 test("mobile dates respect Vietnam time and calendar dates keep their original day", () => {
   assert.equal(dateLabel("2026-12-01"), "01/12/2026");

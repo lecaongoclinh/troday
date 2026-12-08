@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
-import { request, send, isOnListPage } from '../data/api';
+import { request, send } from '../data/api';
+import { chatPartner, chatTimeline, groupChatConversations } from '../../../shared/api/chat.ts';
 import { ROLES } from '../data/navigation';
 import { asset, dateLabel, shortMoney } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } from '../components/ui';
@@ -12,29 +13,50 @@ export function Chats() {
   const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts } = useApp();
   const logRef = useRef();
   const [query, setQuery] = useState('');
-  const [sending, setSending] = useState(false), sendKey = useRef(null);
+  const [sending, setSending] = useState(false), sendKeys = useRef(new Map());
   const visible = data.conversations.filter(c => c.users.includes(me));
-  const conversations = visible.filter(c => isOnListPage(data, c.id));
-  const current = visible.find(c => c.id === route.id) || conversations[0];
-  const peer = current?.users.find(id => id !== me), messages = current?.messages || [];
-  const last = messages.at(-1);
-  const twoParty = current?.users.length === 2;
+  const contacts = groupChatConversations(visible, me);
+  const group = contacts.find(contact => contact.conversations.some(c => c.id === route.id)) || contacts[0];
+  const conversations = group?.conversations || [];
+  const current = conversations.find(c => c.id === route.id) || conversations[0];
+  const peer = current?.users.find(id => id !== me);
+  const twoParty = Boolean(current && chatPartner(current, me));
   const inquiry = current?.type === 'ROOM_INQUIRY' && twoParty;
-  const roomContext = inquiry ? room(current.roomId) : null;
-  const post = inquiry ? data.posts.find(p => p.id === current.postId && p.roomId === current.roomId) : null;
+  const roomInfo = c => {
+    const roomContext = c.roomId ? room(c.roomId) : null;
+    const post = data.posts.find(p => p.id === c.postId && p.roomId === c.roomId);
+    const title = [roomContext?.code, post?.title || roomContext?.title].filter(Boolean).join(' · ');
+    return { roomContext, post, title: title || (c.roomId ? `Phòng #${c.roomId}` : 'Phòng đã trao đổi') };
+  };
+  const { roomContext, post, title: roomTitle } = inquiry ? roomInfo(current) : {};
   const canView = post?.public && roomContext?.status === 'AVAILABLE';
   const peerRole = c => c.type === 'ROOMMATE' ? 'Bạn ở ghép' : role === 'landlord' ? 'Người thuê' : 'Chủ trọ';
-  const roomTitle = roomContext ? [roomContext.code, post?.title || roomContext.title].filter(Boolean).join(' · ') : '';
-  useEffect(() => { if (!current?.id || !last?.id || document.hidden || (!route.id && window.matchMedia('(max-width: 650px)').matches) || !logRef.current?.getClientRects().length) return; request(`/conversations/${current.id}/read-state`, { method: 'PUT', body: { lastReadMessageId: last.id } }).catch(() => {}); }, [current?.id, last?.id, route.id]);
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [current?.id, last?.id]);
+  const timeline = twoParty ? chatTimeline(conversations, c => c.messages) : [];
+  const lastMessageId = timeline.at(-1)?.messages.at(-1)?.id;
+  const readState = JSON.stringify(twoParty ? conversations.flatMap(c => {
+    const last = c.messages.at(-1);
+    return last?.id ? [[c.id, last.id]] : [];
+  }) : []);
+  const threadOpen = Boolean(route.id);
+  useEffect(() => {
+    if (document.hidden || (!threadOpen && window.matchMedia('(max-width: 650px)').matches) || !logRef.current?.getClientRects().length) return;
+    for (const [conversationId, lastReadMessageId] of JSON.parse(readState)) {
+      request(`/conversations/${conversationId}/read-state`, { method: 'PUT', body: { lastReadMessageId } }).catch(() => {});
+    }
+  }, [readState, threadOpen]);
+  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [group?.key, lastMessageId]);
   const sendMessage = async e => {
     e.preventDefault();
     const text = drafts[current?.id]?.trim();
     if (!text || !current || sending || !twoParty) return;
     setSending(true);
-    if (sendKey.current?.conversationId !== current.id || sendKey.current?.text !== text) sendKey.current = { conversationId: current.id, text, key: crypto.randomUUID() };
-    const result = await run(() => execute(() => send(`/conversations/${current.id}/messages`, { type: 'TEXT', content: text, clientMessageKey: sendKey.current.key })), '');
-    if (result) { sendKey.current = null; setDrafts(prev => ({ ...prev, [current.id]: '' })); }
+    let attempt = sendKeys.current.get(current.id);
+    if (attempt?.text !== text) {
+      attempt = { text, key: crypto.randomUUID() };
+      sendKeys.current.set(current.id, attempt);
+    }
+    const result = await run(() => execute(() => send(`/conversations/${current.id}/messages`, { type: 'TEXT', content: text, clientMessageKey: attempt.key })), '');
+    if (result) { sendKeys.current.delete(current.id); setDrafts(prev => ({ ...prev, [current.id]: '' })); }
     setSending(false);
   };
   return <>
@@ -46,17 +68,20 @@ export function Chats() {
           <label className="chat-search"><Icon name="search" /><input type="search" aria-label="Tìm người đang chat" placeholder="Tìm người đang chat" value={query} onChange={e => setQuery(e.target.value)} /></label>
         </div>
         <div className="contact-list">
-          {conversations.filter(c => person(c.users.find(id => id !== me)).name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))).map(c => {
+          {contacts.map(contact => {
+            const c = contact.conversations[0];
             const other = c.users.find(id => id !== me), recent = c.messages.at(-1);
+            const name = person(other).name;
+            if (!name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))) return null;
             const listing = data.posts.find(p => p.id === c.postId);
-            return <button type="button" key={c.id} className={`contact ${current?.id === c.id ? 'active' : ''}`} onClick={() => navigate('chats', c.id)}>
-              <Avatar id={other} /><span className="contact-copy"><strong className="contact-name">{person(other).name}</strong>
-                <small>{peerRole(c)}{c.roomId && room(c.roomId)?.code ? ` · ${room(c.roomId).code}` : ''}</small>
+            return <button type="button" key={contact.key} className={`contact ${group?.key === contact.key ? 'active' : ''}`} onClick={() => navigate('chats', group?.key === contact.key ? current.id : c.id)}>
+              <Avatar id={other} /><span className="contact-copy"><strong className="contact-name">{name}</strong>
+                <small>{peerRole(c)}</small>
                 <span className="contact-preview">{recent?.sharedPostId ? 'Đã chia sẻ tin phòng' : recent?.text || listing?.title || 'Bắt đầu cuộc trò chuyện'}</span>
               </span><small className="contact-time">{recent?.time}</small>
             </button>;
           })}
-          {!conversations.length && <Empty title="Chưa có cuộc trò chuyện">Mở tin phòng và nhắn tin với chủ trọ.</Empty>}
+          {!contacts.length && <Empty title="Chưa có cuộc trò chuyện">Mở tin phòng và nhắn tin với chủ trọ.</Empty>}
         </div>
       </aside>
       {current ? <section className="chat-pane" aria-label={`Hội thoại với ${person(peer).name}`}>
@@ -69,25 +94,39 @@ export function Chats() {
         </div>
         <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite">
           {twoParty ? <>
-            {roomContext && <button type="button" className="shared-post-card chat-room-event" onClick={() => navigate(post ? 'detail' : 'room-detail', post?.id || roomContext.id)}><img src={asset(post?.photo || roomContext.photo)} alt="" /><span><strong>{roomTitle}</strong><small>{shortMoney(roomContext.price)} / tháng</small></span></button>}
-            {current.type === 'ROOMMATE' && <p className="chat-connection-note">Hai bạn đã kết nối để trao đổi về việc ở ghép.</p>}
-            {messages.map((m, index) => <div key={m.id}>
-              {m.sentAt && m.sentAt.slice(0, 10) !== messages[index - 1]?.sentAt?.slice(0, 10) && <div className="chat-day-divider">{dateLabel(m.sentAt)}</div>}
-              <div className={`message-row ${m.senderId === me ? 'mine' : ''}`}>
-                {m.senderId !== me && <Avatar id={m.senderId} />}
-                <div className="message-bubble">
-                  {m.sharedPostId && <SharedPost id={m.sharedPostId} />}
-                  {m.text && <div className="message-text">{m.text}</div>}
-                  <small className="message-meta">{m.time}</small>
-                </div>
-              </div>
-            </div>)}
-            {!messages.length && <p className="muted tiny">Gửi lời chào để bắt đầu cuộc trò chuyện.</p>}
+            {timeline.map(({ conversation, messages }) => {
+              const info = roomInfo(conversation);
+              const detail = info.post ? ['detail', info.post.id] : info.roomContext ? ['room-detail', info.roomContext.id] : null;
+              const photo = info.post?.photo || info.roomContext?.photo;
+              const price = info.post?.price || info.roomContext?.price;
+              return <div key={`${conversation.id}:${messages[0]?.id ?? 'empty'}`}>
+                {conversation.type === 'ROOM_INQUIRY' ? <button type="button" className="shared-post-card chat-room-event" disabled={!detail} onClick={() => { if (detail) navigate(...detail); }}>
+                  {photo ? <img src={asset(photo)} alt="" /> : <Icon name="building-2" />}<span><strong>{info.title}</strong>{price > 0 && <small>{shortMoney(price)} / tháng</small>}</span>
+                </button> : <p className="chat-connection-note">Trao đổi ở ghép</p>}
+                {messages.map((m, index) => <div key={m.id}>
+                  {m.sentAt && m.sentAt.slice(0, 10) !== messages[index - 1]?.sentAt?.slice(0, 10) && <div className="chat-day-divider">{dateLabel(m.sentAt)}</div>}
+                  <div className={`message-row ${m.senderId === me ? 'mine' : ''}`}>
+                    {m.senderId !== me && <Avatar id={m.senderId} />}
+                    <div className="message-bubble">
+                      {m.sharedPostId && <SharedPost id={m.sharedPostId} />}
+                      {m.text && <div className="message-text">{m.text}</div>}
+                      <small className="message-meta">{m.time}</small>
+                    </div>
+                  </div>
+                </div>)}
+                {!messages.length && <p className="muted tiny">Gửi lời chào để bắt đầu cuộc trò chuyện.</p>}
+              </div>;
+            })}
             {inquiry && <ChatViewings conversation={current} post={post} />}
           </> : <Empty title="Hội thoại cần kiểm tra quyền truy cập">Chưa thể hiển thị nội dung của cuộc trò chuyện này.</Empty>}
         </div>
         <form className="chat-composer" aria-label="Soạn tin nhắn" onSubmit={sendMessage}>
-          {roomContext && <div className="chat-room-picker"><Icon name="building-2" /><span>Trao đổi về</span><strong>{roomTitle}</strong></div>}
+          {conversations.length > 1 ? <div className="chat-room-picker">
+            <label htmlFor="chat-room-context">Trao đổi về</label>
+            <select id="chat-room-context" value={current.id} disabled={sending} onChange={e => navigate('chats', e.target.value)}>
+              {conversations.map(c => <option key={c.id} value={c.id}>{c.type === 'ROOMMATE' ? 'Ở ghép' : roomInfo(c).title}</option>)}
+            </select>
+          </div> : inquiry && <div className="chat-room-picker"><Icon name="building-2" /><span>Trao đổi về</span><strong>{roomTitle}</strong></div>}
           <div className="chat-compose-row">
             <textarea name="message" aria-label="Nhập tin nhắn" placeholder="Nhập tin nhắn..." rows={1} maxLength={2000}
               value={drafts[current.id] || ''} onChange={e => setDrafts(prev => ({ ...prev, [current.id]: e.target.value }))}
@@ -98,10 +137,14 @@ export function Chats() {
         </form>
       </section> : <Empty title="Chọn một cuộc trò chuyện" />}
       {twoParty && <aside className="chat-context">
-        {inquiry ? <Section title="Phòng đã trao đổi">
-          {roomContext && <button type="button" className="chat-context-card" onClick={() => navigate(post ? 'detail' : 'room-detail', post?.id || roomContext.id)}>
-            <img src={asset(post?.photo || roomContext.photo)} alt="" /><strong>{roomTitle}</strong><small>{shortMoney(roomContext.price)} / tháng</small>
-          </button>}
+        {conversations.some(c => c.type === 'ROOM_INQUIRY') ? <Section title="Phòng đã trao đổi">
+          <div className="chat-context-list">{conversations.filter(c => c.type === 'ROOM_INQUIRY').map(c => {
+            const info = roomInfo(c);
+            const photo = info.post?.photo || info.roomContext?.photo;
+            return <button type="button" key={c.id} className={`context-choice ${c.id === current.id ? 'active' : ''}`} aria-pressed={c.id === current.id} disabled={sending} onClick={() => navigate('chats', c.id)}>
+              {photo && <img src={asset(photo)} alt="" />}<span><strong>{info.title}</strong></span>
+            </button>;
+          })}</div>
         </Section> : <Section title="Người đã kết nối"><div className="chat-peer-context"><Avatar id={peer} /><strong>{person(peer).name}</strong></div></Section>}
       </aside>}
     </div>

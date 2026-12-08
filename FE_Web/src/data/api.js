@@ -1,6 +1,9 @@
+import { displayFieldValue } from '../../../shared/api/labels.ts';
+import { localizeNotification, snapshotText, userFacingError } from '../../../shared/api/presentation.ts';
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
 import { roomSearchProfilePath } from '../../../shared/api/room-search-profile.ts';
 import { savedRoomSearchPath } from '../../../shared/api/room-saved-search.ts';
+import { chatPartner, groupChatConversations } from '../../../shared/api/chat.ts';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const SESSION_KEY = 'troday-session-v1';
@@ -44,7 +47,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
     if (response.status < 500 && payload?.error?.code !== 'REQUEST_IN_PROGRESS') pendingCommands.delete(commandScope);
     if (response.status === 401 && access) window.dispatchEvent(new CustomEvent('troday:unauthorized', { detail: access }));
     const fallback = ({ 400: 'Thông tin gửi lên không hợp lệ.', 401: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.', 403: 'Tài khoản không có quyền thực hiện thao tác này.', 404: 'Không tìm thấy dữ liệu yêu cầu.', 409: 'Dữ liệu đã thay đổi hoặc không còn đủ điều kiện.', 500: 'Máy chủ gặp lỗi khi xử lý. Vui lòng thử lại.' })[response.status];
-    throw new ApiError(payload?.detail || payload?.message || fallback || `Yêu cầu thất bại (HTTP ${response.status}).`, response.status, path);
+    throw new ApiError(userFacingError(payload?.detail || payload?.message, fallback || 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.'), response.status, path);
   }
   if (response.status === 204) { pendingCommands.delete(commandScope);return null; }
   if (payload?.success !== true || !Object.hasOwn(payload, 'data')) throw new ApiError('Máy chủ trả dữ liệu không đúng định dạng.', response.status, path);
@@ -115,7 +118,7 @@ export async function loadData(user, route, signal) {
   const get = async (path, fallback = [], optional404 = false) => {
     try {
       const url = new URL(path, 'http://local');
-      if (url.pathname === primaryEndpoint(route)) {
+      if (url.pathname !== '/conversations' && url.pathname === primaryEndpoint(route)) {
         const query = { ...defaultListQuery(route.view), ...route.listQuery,
           ...(route.view === 'discover' && route.semanticExplore ? { pageSize: 10 } : {}) };
         const value = await requestListPage(path, query, { signal });
@@ -151,14 +154,14 @@ export async function loadData(user, route, signal) {
   if (user) {
     data.profiles[me] = personData(user);
     const common = [
-      ['/me/notifications', rows => { data.notifications = list(rows).map(n => ({ ...n, id: id(n.id), userId: me, text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead })); }],
+      ['/me/notifications', rows => { data.notifications = list(rows).map(raw => { const n = localizeNotification(raw); return { ...n, id: id(n.id), userId: me, text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead }; }); }],
       ['/me/sessions', rows => { data.sessions = list(rows).map(s => ({ ...s, id: id(s.id) })); }],
     ];
     if (role === 'admin') common.push(
       ['/admin/posts', rows => list(rows).forEach(addPost)],
       ['/admin/users', rows => { data.users = list(rows).map(personData); data.users.forEach(u => { data.profiles[u.id] = u; }); data.lockedUsers = data.users.filter(u => u.status === 'LOCKED').map(u => u.id); }],
       ['/admin/reports', rows => { data.reports = list(rows); }],
-      ['/admin/moderation-actions', rows => { data.audit = list(rows).map(a => ({ ...a, id: id(a.id), actorId: id(a.actorUserId), date: a.occurredAt, target: a.afterSnapshot })); }],
+      ['/admin/moderation-actions', rows => { data.audit = list(rows).map(a => ({ ...a, id: id(a.id), action: displayFieldValue('action', a.action), actorId: id(a.actorUserId), date: a.occurredAt, target: snapshotText(a.afterSnapshot, 'status') })); }],
       ['/admin/identity-verifications', rows => { data.verifications.push(...list(rows).map(v => verificationData(v, 'identity'))); }],
       ['/admin/landlord-verifications', rows => { data.verifications.push(...list(rows).map(v => verificationData(v, 'landlord'))); }],
       ['/admin/house-verifications', rows => { data.houseVerifications = list(rows).map(v => ({ ...v, id: id(v.id), houseId: id(v.houseId), applicantId: id(v.applicantLandlordId), scope: v.scopeDescription })); }],
@@ -231,10 +234,24 @@ export async function loadData(user, route, signal) {
         ] : []),
       ]);
     }
-    const current = data.conversations.find(c => c.id === route.id) || (route.view === 'chats' && window.matchMedia('(min-width: 651px)').matches ? data.conversations[0] : null);
-    if (current && current.users.length === 2 && route.view === 'chats') {
-      current.messages = list(await get(`/conversations/${current.id}/messages`)).map(m => messageData(m, current.roomId));
-      const postIds = new Set([current.postId, ...current.messages.map(m => m.sharedPostId)]);
+    for (const conversation of data.conversations) {
+      for (const participant of conversation.participants || []) {
+        const userId = id(participant.userId);
+        if (userId && participant.fullName && !data.profiles[userId]) {
+          data.profiles[userId] = personData({ ...participant, id: userId });
+        }
+      }
+    }
+    if (route.view === 'chats') {
+      const groups = groupChatConversations(data.conversations.filter(c => c.users.includes(me)), me);
+      const current = groups.find(group => group.conversations.some(c => c.id === route.id))
+        || (route.id || window.matchMedia('(min-width: 651px)').matches ? groups[0] : undefined);
+      const conversations = current?.conversations.filter(c => chatPartner(c, me)) || [];
+      await Promise.all(conversations.map(async conversation => {
+        const rows = await get(`/conversations/${conversation.id}/messages`);
+        conversation.messages = list(rows).map(m => messageData(m, conversation.roomId));
+      }));
+      const postIds = new Set(conversations.flatMap(c => [c.postId, ...c.messages.map(m => m.sharedPostId)]));
       await Promise.all([...postIds].filter(p => p && !data.posts.some(x => x.id === p)).map(async p => {
         const post = await get(`/posts/${p}`, null, true);
         if (post) addPost(post);

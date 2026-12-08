@@ -9,6 +9,10 @@
     "ios": { "supportsTablet": true, "bundleIdentifier": "vn.troday.app" },
     "android": { "package": "vn.troday.app" },
     "web": { "bundler": "metro", "name": "Trọday" },
-    "plugins": ["expo-font", "expo-document-picker"]
+    "plugins": [
+      "expo-font",
+      "expo-document-picker",
+      ["expo-location", { "locationWhenInUsePermission": "Cho phép Trọday dùng vị trí hiện tại để tìm phòng trong bán kính bạn chọn." }]
+    ]
   }
 }

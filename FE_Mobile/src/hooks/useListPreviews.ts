@@ -31,14 +31,20 @@ export function useListPreviews(
         }
     }
     if (
-        ["viewing", "contract", "conversation", "invoice"].includes(kind ?? "")
+        ["viewing", "contract", "conversation", "invoice", "chat-history"].includes(kind ?? "")
     ) {
-        for (const row of (rows ?? []).slice(0, 20)) {
+        const visibleRows = kind === "chat-history" || kind === "conversation" ? rows ?? [] : (rows ?? []).slice(0, 20);
+        for (const row of visibleRows) {
             if (!isRecord(row)) continue;
             if (typeof row.roomId === "string" && !isRecord(row.room))
                 tasks.set(`room:${row.roomId}`, {
                     endpointId: 46,
                     params: { roomId: row.roomId },
+                });
+            if (kind === "chat-history" && typeof row.postId === "string")
+                tasks.set(`post:${row.postId}`, {
+                    endpointId: 58,
+                    params: { postId: row.postId },
                 });
             if (
                 kind === "conversation" &&
@@ -121,6 +127,9 @@ export function useListPreviews(
             : {}),
         ...(previews[`room:${row.roomId}`]
             ? { room: previews[`room:${row.roomId}`] }
+            : {}),
+        ...(previews[`post:${row.postId}`]
+            ? { post: previews[`post:${row.postId}`] }
             : {}),
         ...(previews[`message:${row.id}`]
             ? { lastMessage: previews[`message:${row.id}`] }

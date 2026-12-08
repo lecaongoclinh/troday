@@ -214,8 +214,13 @@ export class ApiClient {
         const headers: Record<string, string> = {
             Accept: options.response === "csv" ? "text/csv" : "application/json",
         };
+        // Free ngrok endpoints otherwise return a browser warning instead of API data.
+        const hostname = new URL(this.baseUrl).hostname;
+        if ([".ngrok-free.dev", ".ngrok-free.app", ".ngrok.io"].some(suffix => hostname.endsWith(suffix)))
+            headers["ngrok-skip-browser-warning"] = "1";
+        const roomReader = endpoint.id === "API-046" || endpoint.id === "API-049";
         if (isRefresh) headers["Refresh-Token"] = this.refreshToken!;
-        else if (protectedRoute && this.token)
+        else if ((protectedRoute || roomReader) && this.token)
             headers.Authorization = `Bearer ${this.token}`;
         let body =
             options.body === undefined

@@ -11,11 +11,14 @@ import {
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
+import { getCurrentPositionAsync, requestForegroundPermissionsAsync } from "expo-location";
 import type { FeatureKey, RootStackParamList } from "../../navigation/types";
 import type { RecordValue } from "../../api/types";
 import { isRecord, resourceEtag } from "../../api/types";
+import { ApiError } from "../../api/client";
 import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { endpoint, allowed } from "../../api/catalog";
 import { features, roleNavigation } from "../config";
 import { colors, fonts, ui } from "../../theme";
@@ -37,14 +40,17 @@ import {
 import { money } from "../../utils/format";
 import { DashboardOverview } from "../../components/DashboardOverview";
 import { InlineActions } from "../../components/ManagementCard";
-import { listActions } from "../resource-actions";
+import { canInviteRoommate, inviteRoommateTitle, listActions } from "../resource-actions";
 import { displayValue } from "../forms/labels";
 import { WorkflowActions } from "../../components/WorkflowActions";
 import { QuickActionButton } from "../../components/QuickActionButton";
+import { InvitationResponse, RoommateInvitation } from "../../components/RoommateInvitation";
+import { ViewingActions, viewingActionsAvailable } from "../../components/ViewingActions";
 import { actionTitle, profileFormValues } from "../interaction";
 import { useListPreviews } from "../../hooks/useListPreviews";
 import {
     conversationName,
+    roomName,
     messagePreview,
     record as asRecord,
 } from "../presentation";
@@ -52,8 +58,24 @@ import { RoomSearchProfilePanel } from "../forms/RoomSearchProfilePanel";
 import { RoommateProfilePanel } from "../forms/RoommateProfilePanel";
 import { RoommateSwipeGuide, RoommateSwipePanel } from "./RoommateSwipePanel";
 import { roomSearchParams, validateQuickRoomSearch } from "../../../../shared/api/room-saved-search.ts";
+import { SavedSearchSummary } from "../../components/SavedSearchSummary";
+import { groupChatConversations } from "../../../../shared/api/chat.ts";
 
-const provinceNames: Partial<Record<string, string>> = { "01": "Hà Nội", "79": "TP. Hồ Chí Minh" };
+const roomSortOptions = [
+    ["", "Phù hợp nhất"],
+    ["rentAsc", "Giá thấp đến cao"],
+    ["rentDesc", "Giá cao đến thấp"],
+    ["areaDesc", "Diện tích lớn nhất"],
+] as const;
+
+async function roomSearchWithLocation(values: RecordValue, q: string) {
+    const params = validateQuickRoomSearch(roomSearchParams({ ...values, q }));
+    if (!params.radiusKm || (params.lat && params.lng)) return params;
+    const permission = await requestForegroundPermissionsAsync();
+    if (!permission.granted) throw new Error("Cần cho phép vị trí để tìm trong bán kính.");
+    const { coords } = await getCurrentPositionAsync();
+    return { ...params, lat: String(coords.latitude), lng: String(coords.longitude) };
+}
 
 export function FeatureScreen({
     feature,
@@ -84,6 +106,8 @@ export function FeatureScreen({
         [filterOpen, setFilterOpen] = useState(false);
     const [draftFilters, setDraftFilters] = useState<RecordValue>({});
     const [savingSearch, setSavingSearch] = useState(false);
+    const [applyingSearch, setApplyingSearch] = useState(false);
+    const [roomSort, setRoomSort] = useState("");
     const canSaveSearch = feature === "discover" && app.role === "tenant" && Boolean(app.user);
     const savedSearch = useApi(canSaveSearch ? 184 : null);
     const roomProfile = useApi(canSaveSearch ? 182 : null);
@@ -94,44 +118,59 @@ export function FeatureScreen({
         : roomProfile.result?.data ? { useProfile: true } : {});
     const quickFilters = roomSearchParams(filters);
     const search = searchInput ?? quickFilters.q ?? "";
-    const restoredFilters = [
-        quickFilters.provinceCode && (provinceNames[quickFilters.provinceCode] ?? `Tỉnh/thành ${quickFilters.provinceCode}`),
-        quickFilters.maxRent && `Tối đa ${money(quickFilters.maxRent)}/tháng`,
-        quickFilters.minArea && `Từ ${quickFilters.minArea} m²`,
-        quickFilters.amenities,
-        quickFilters.radiusKm && `Trong ${quickFilters.radiusKm} km`,
-    ].filter(Boolean).join(" · ");
     let read = tab ?? config.read;
-    if (feature === "discover" && (filters.q || filters.useProfile || filters.useSavedSearch)) read = 180;
+    if (feature === "discover" && !roomSort && (filters.q || filters.useProfile || filters.useSavedSearch)) read = 180;
     if (feature === "dashboard" && app.role === "admin") read = 176;
     if (feature === "reports" && app.role === "admin") read = 158;
+    const invitationDirection = filters.direction === "outgoing" ? "outgoing" : "incoming";
+    const isTabSelected = (item: { id: number; status: string; direction?: string }) =>
+        read === item.id &&
+        (feature !== "viewings" || String(filters.status ?? "") === item.status) &&
+        (feature !== "roommates" || item.id !== 71 || invitationDirection === item.direction);
     const e = endpoint(read);
     const query: RecordValue = {
         ...(filters.useSavedSearch ? { useSavedSearch: true } : filters),
-        ...(e.pagination === "page"
+        ...(feature === "roommates" && read === 71 ? { direction: invitationDirection } : {}),
+        ...(feature === "discover" && read === 57 && roomSort ? { sort: roomSort } : {}),
+        ...(e.pagination === "page" && feature !== "chats"
             ? { page, pageSize: read === 180 ? 10 : 20 }
             : {}),
     };
     const state = useApi(feature === "files" || restoring ? null : read, {
         query,
-        all: feature === "verifications",
+        all: feature === "verifications" || feature === "chats",
     });
-    const applyQuickSearch = (values: RecordValue) => {
+    useForegroundRefresh((read === 71 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
+    const inviteContracts = useApi((feature === "roommates" || feature === "changes") && app.role === "tenant" ? 101 : null,
+        { query: { status: "ACTIVE" }, all: true });
+    const canInvite = Array.isArray(inviteContracts.result?.data) && inviteContracts.result.data.filter(isRecord)
+        .some(item => canInviteRoommate(item, app.user?.id, app.role));
+    const favorites = useApi(
+        feature === "discover" && app.user && allowed(endpoint(59), app.user.roles, app.role) ? 59 : null,
+        { all: true },
+    );
+    const favoriteRows = Array.isArray(favorites.result?.data) ? favorites.result.data : undefined;
+    const savedPostIds = favoriteRows && new Set(favoriteRows.filter(isRecord).map(row => row.postId));
+    const applyQuickSearch = async (values: RecordValue) => {
+        if (savingSearch || applyingSearch) return;
+        setApplyingSearch(true);
         try {
-            setFilters(validateQuickRoomSearch(roomSearchParams({ ...values, q: search })));
+            setFilters(await roomSearchWithLocation(values, search));
             setPage(1);
             setFilterOpen(false);
         } catch (error) {
             app.notify(error instanceof Error ? error.message : "Bộ lọc tìm phòng không hợp lệ.");
+        } finally {
+            setApplyingSearch(false);
         }
     };
     const searchQuickly = () => applyQuickSearch(quickFilters);
     const saveSearch = async (values: RecordValue) => {
         if (!canSaveSearch) { navigation.navigate("Auth", { mode: "login" }); return; }
-        if (savingSearch) return;
+        if (savingSearch || applyingSearch) return;
         setSavingSearch(true);
         try {
-            const body = validateQuickRoomSearch(roomSearchParams({ ...values, q: search }));
+            const body = await roomSearchWithLocation(values, search);
             if (!Object.keys(body).length) throw new Error("Nhập mô tả hoặc chọn ít nhất một bộ lọc để lưu.");
             const response = await app.client.request(endpoint(185), { body });
             const stored = roomSearchParams(response.data);
@@ -151,11 +190,12 @@ export function FeatureScreen({
     const searchByProfile = () => {
         if (filters.useProfile && page === 1) state.refresh();
         setFilters({ useProfile: true });
+        setRoomSort("");
         setSearch("");
         setPage(1);
     };
-    const create =
-        feature === "viewings" && app.role === "landlord" ? 97 : config.create;
+    const create = feature === "viewings" ? (app.role === "landlord" ? 97 : undefined)
+        : feature === "changes" && !canInvite ? undefined : config.create;
     const createAllowed =
         create && allowed(endpoint(create), app.user?.roles ?? [], app.role);
     const open = (
@@ -163,12 +203,16 @@ export function FeatureScreen({
         params: Record<string, string> = {},
         title?: string,
         kind?: string,
+        relatedId?: number,
+        postPreview?: RecordValue,
     ) =>
         navigation.navigate("Resource", {
             endpointId,
             params,
             title: title ?? config.title,
             kind,
+            relatedId,
+            postPreview,
         });
     function openItem(value: unknown) {
         if (!isRecord(value)) return;
@@ -206,13 +250,15 @@ export function FeatureScreen({
             open(159, { reportId: value.id }, "Chi tiết báo cáo", "report");
             return;
         }
-        if (read === 91) return;
+        if (read === 91 || read === 117) return;
         if (config.detail && config.param)
             open(
                 config.detail,
                 { [config.param]: value.id },
                 config.kind === "post" ? "Chi tiết phòng" : config.title,
                 config.kind,
+                feature === "services" ? 140 : undefined,
+                feature === "listings" || feature === "moderation" ? value : undefined,
             );
     }
     const data = state.result?.data;
@@ -226,15 +272,28 @@ export function FeatureScreen({
               (value) => isRecord(value) && value.status === filters.status,
           )
         : list;
+    const chatGroups = feature === "chats" && statusList
+        ? groupChatConversations(statusList.filter(isRecord), app.user?.id)
+        : undefined;
+    const chatPageSize = 20;
     const enrich = useListPreviews(
-        feature === "verifications"
-            ? statusList?.slice((page - 1) * 20, page * 20)
-            : list,
+        chatGroups
+            ? chatGroups.slice((page - 1) * chatPageSize, page * chatPageSize).flatMap(group => group.conversations)
+            : feature === "verifications" ? statusList?.slice((page - 1) * 20, page * 20) : list,
         cardKind(),
         state.result?.meta.timestamp,
     );
+    const chatQuery = search.trim().toLocaleLowerCase("vi-VN");
+    const matchingChats = chatGroups?.filter(group => !chatQuery || group.conversations.some(conversation => {
+        const item = enrich(conversation);
+        const searchable = [conversationName(item, app.user?.id), roomName(item), messagePreview(asRecord(item.lastMessage))];
+        return searchable.join(" ").toLocaleLowerCase("vi-VN").includes(chatQuery);
+    }));
+    const chatPages = Math.ceil((matchingChats?.length ?? 0) / chatPageSize);
+    const chatPage = Math.min(page, Math.max(1, chatPages));
     const pagination =
-        feature === "verifications" && statusList
+        matchingChats ? { page: chatPage, totalPages: chatPages }
+        : feature === "verifications" && statusList
             ? {
                   page,
                   pageSize: 20,
@@ -243,14 +302,12 @@ export function FeatureScreen({
               }
             : state.result?.meta.pagination;
     const visibleList =
-        feature === "chats" && search.trim()
-            ? statusList?.filter((value) => {
-                  if (!isRecord(value)) return false;
-                  const item = enrich(value);
-                  return `${conversationName(item, app.user?.id)} ${messagePreview(asRecord(item.lastMessage))}`
-                      .toLocaleLowerCase("vi-VN")
-                      .includes(search.trim().toLocaleLowerCase("vi-VN"));
-              })
+        matchingChats
+            ? matchingChats.slice((chatPage - 1) * chatPageSize, chatPage * chatPageSize).map(({ conversations }) => ({
+                ...conversations[0],
+                unreadCount: conversations.reduce((total, conversation) => total + Number(conversation.unreadCount ?? 0), 0),
+                roomCount: new Set(conversations.map(conversation => conversation.roomId).filter(Boolean)).size,
+            }))
             : feature === "verifications"
               ? statusList?.slice((page - 1) * 20, page * 20)
               : statusList;
@@ -285,7 +342,13 @@ export function FeatureScreen({
                         ["ACTIVE", "Hoạt động"],
                         ["LOCKED", "Đã khóa"],
                     ]
-                  : [];
+                  : feature === "residents" && read === 114
+                    ? [["ACTIVE", "Đang ở"], ["PLANNED", "Chờ vào ở"], ["LEFT", "Đã rời phòng"], ["", "Tất cả"]]
+                    : feature === "reports" && app.role === "admin"
+                      ? [["", "Tất cả"], ["PENDING", "Chờ xử lý"], ["INVESTIGATING", "Đang xử lý"], ["RESOLVED", "Đã xử lý"], ["DISMISSED", "Đã bác bỏ"]]
+                      : feature === "contracts"
+                        ? [["", "Tất cả"], ["PENDING_CONFIRMATION", "Chờ xác nhận"], ["CONFIRMED", "Đã xác nhận"], ["ACTIVE", "Đang hiệu lực"], ["TERMINATED", "Đã kết thúc"], ["EXPIRED", "Hết hạn"], ["CANCELLED", "Đã hủy"]]
+                        : [];
     const refreshAction = (
         <Pressable
             accessibilityRole="button"
@@ -319,6 +382,7 @@ export function FeatureScreen({
         initial: RecordValue = {},
         etag?: string,
         createOnly = false,
+        options?: { title?: string; lockedFields?: string[] },
     ) {
         navigation.navigate("Operation", {
             endpointId: id,
@@ -326,13 +390,20 @@ export function FeatureScreen({
             initial,
             etag,
             createOnly,
+            ...options,
         });
     }
     function footerFor(item: RecordValue) {
-        const actions = listActions(feature, read, item, app.user?.id, app.role)
+        if ((read === 91 || read === 95) && viewingActionsAvailable(item, app.user?.id, app.role, read === 91))
+            return <ViewingActions key={String(item.id)} viewing={item} proposal={read === 91} navigation={navigation} />;
+        const allowedActions = listActions(feature, read, item, app.user?.id, app.role)
             .filter((action) =>
                 allowed(endpoint(action.id), app.user?.roles ?? [], app.role),
-            )
+            );
+        const responseAction = allowedActions.find(action => action.id === 73);
+        if (responseAction) return <InvitationResponse requestId={responseAction.params.requestId} />;
+        const chatAction = allowedActions.find(action => action.id === 84);
+        const actions = allowedActions.filter(action => action !== chatAction)
             .map((action) => ({
                 id: action.id,
                 title: action.title,
@@ -342,8 +413,26 @@ export function FeatureScreen({
                         action.params,
                         action.initial,
                         resourceEtag(item),
+                        false,
+                        { lockedFields: action.lockedFields, title: action.title },
                     ),
             }));
+        if (chatAction) return (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 8 }}>
+                <QuickActionButton
+                    id={chatAction.id}
+                    title={chatAction.title}
+                    params={chatAction.params}
+                    announceSuccess={false}
+                    onSuccess={data => {
+                        if (!isRecord(data) || typeof data.id !== "string" || data.type !== "ROOMMATE")
+                            throw new ApiError("Máy chủ chưa trả về cuộc trò chuyện ở ghép.");
+                        open(78, { conversationId: data.id }, "Cuộc trò chuyện", "conversation");
+                    }}
+                />
+                <InlineActions actions={actions} />
+            </View>
+        );
         return actions.length ? <InlineActions actions={actions} /> : undefined;
     }
     function cardKind() {
@@ -667,12 +756,7 @@ export function FeatureScreen({
                         <Button secondary title="Lưu tìm kiếm" loading={savingSearch && !filterOpen}
                             disabled={restoring} onPress={() => saveSearch(quickFilters)} />
                     </View>
-                    {filters.useSavedSearch && (
-                        <View style={{ gap: 4 }}>
-                            <Text style={ui.muted}>Đang dùng tìm kiếm đã lưu</Text>
-                            {restoredFilters !== "" && <Text style={ui.text}>{restoredFilters}</Text>}
-                        </View>
-                    )}
+                    {filters.useSavedSearch && <SavedSearchSummary filters={quickFilters} />}
                     {savedSearch.error && <ErrorState error={savedSearch.error} retry={savedSearch.refresh} />}
                     {canSaveSearch && (
                         <RoomSearchProfilePanel active={filters.useProfile === true} onApply={searchByProfile} profile={roomProfile} />
@@ -834,6 +918,10 @@ export function FeatureScreen({
                         <Text style={ui.section}>Không gian dành cho bạn</Text>
                         <Icon name="home" size={19} />
                     </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                        {roomSortOptions.map(([key, title]) => <Button key={key} compact title={title}
+                            secondary={roomSort !== key} onPress={() => { setRoomSort(key); setPage(1); }} />)}
+                    </ScrollView>
                 </>
             ) : feature === "dashboard" ? null : (
                 <Heading
@@ -842,26 +930,16 @@ export function FeatureScreen({
                     compact={route.name === "Feature"}
                     accessory={refreshAction}
                     action={
-                        createAllowed ? (
+                        createAllowed && feature !== "roommates" ? (
                             <Button
                                 compact
                                 title={
                                     feature === "viewings"
-                                        ? app.role === "landlord"
-                                            ? "Hẹn xem phòng"
-                                            : "Đề nghị xem"
-                                        : feature === "roommates"
-                                          ? "Hồ sơ của tôi"
-                                          : actionTitle(endpoint(create))
+                                        ? "Tạo lịch xem"
+                                        : actionTitle(endpoint(create))
                                 }
                                 icon="plus"
                                 onPress={() => {
-                                    if (feature === "roommates") {
-                                        setTab(62);
-                                        setPage(1);
-                                        setFilters({});
-                                        return;
-                                    }
                                     operation(
                                         create as number,
                                         {},
@@ -882,6 +960,21 @@ export function FeatureScreen({
                     onPress={() => navigation.navigate("InvoiceBatch")}
                 />
             )}
+            {feature === "residents" && app.role === "landlord" && app.user && (
+                <Button secondary icon="download" title="Xuất danh sách" onPress={() => operation(116)} />
+            )}
+            {feature === "contracts" && app.role === "landlord" && app.user && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Button compact secondary title="Xem mẫu hợp đồng" onPress={() => navigation.navigate("Feature", { feature: "templates" })} />
+                    <Button compact secondary title="Nhập hợp đồng giấy" onPress={() => operation(113)} />
+                </View>
+            )}
+            {feature === "contracts" && app.role === "tenant" && app.user && (
+                <Button secondary title="Yêu cầu vào ở" onPress={() => navigation.navigate("Feature", { feature: "changes" })} />
+            )}
+            {feature === "roommates" && canInvite && (
+                <Button title={inviteRoommateTitle} icon="user-plus" onPress={() => operation(118)} />
+            )}
             {config.alternate && (
                 <ScrollView
                     horizontal
@@ -900,6 +993,8 @@ export function FeatureScreen({
                               { id: 95, title: "Sắp tới", status: "SCHEDULED" },
                               { id: 91, title: "Đề nghị", status: "" },
                               { id: 95, title: "Đã xem", status: "COMPLETED" },
+                              { id: 95, title: "Đã hủy", status: "CANCELLED" },
+                              { id: 95, title: "Không đến", status: "NO_SHOW" },
                           ]
                         : [
                               {
@@ -919,9 +1014,7 @@ export function FeatureScreen({
                                       feature === "roommates"
                                           ? ((
                                                 {
-                                                    71: "Lời mời",
                                                     62: "Hồ sơ",
-                                                    65: "Tiêu chí",
                                                 } as Record<number, string>
                                             )[item.id] ?? item.title)
                                           : feature === "verifications"
@@ -936,20 +1029,19 @@ export function FeatureScreen({
                             accessibilityRole="tab"
                             accessibilityLabel={item.title}
                             accessibilityState={{
-                                selected:
-                                    read === item.id &&
-                                    (feature !== "viewings" ||
-                                        String(filters.status ?? "") ===
-                                            item.status),
+                                selected: isTabSelected(item),
                             }}
-                            key={`${item.id}:${item.status}`}
+                            aria-selected={isTabSelected(item)}
+                            key={`${item.id}:${item.status}:${"direction" in item ? item.direction : ""}`}
                             onPress={() => {
                                 setTab(item.id);
                                 setPage(1);
                                 setFilters(
                                     feature === "verifications"
                                         ? filters
-                                        : item.status
+                                        : "direction" in item && item.direction
+                                          ? { direction: item.direction }
+                                          : item.status
                                           ? { status: item.status }
                                           : {},
                                 );
@@ -960,10 +1052,7 @@ export function FeatureScreen({
                                 paddingVertical: 10,
                                 paddingHorizontal: 12,
                                 backgroundColor:
-                                    read === item.id &&
-                                    (feature !== "viewings" ||
-                                        String(filters.status ?? "") ===
-                                            item.status)
+                                    isTabSelected(item)
                                         ? colors.white
                                         : "transparent",
                             }}
@@ -973,10 +1062,7 @@ export function FeatureScreen({
                                     fontFamily: fonts.medium,
                                     fontSize: 12,
                                     color:
-                                        read === item.id &&
-                                        (feature !== "viewings" ||
-                                            String(filters.status ?? "") ===
-                                                item.status)
+                                        isTabSelected(item)
                                             ? colors.teal
                                             : colors.muted,
                                 }}
@@ -1053,7 +1139,7 @@ export function FeatureScreen({
                         placeholder="Tìm cuộc trò chuyện hoặc phòng"
                         placeholderTextColor={colors.muted}
                         value={search}
-                        onChangeText={setSearch}
+                        onChangeText={value => { setSearch(value); setPage(1); }}
                         style={{
                             flex: 1,
                             minWidth: 0,
@@ -1106,11 +1192,17 @@ export function FeatureScreen({
                                 typeof record.id === "string"
                                     ? record.id
                                     : undefined;
+                            if (read === 71)
+                                return <RoommateInvitation key={id ?? index}
+                                    invitation={record} viewerId={app.user?.id} actions={footerFor(record)} />;
                             if (feature === "discover")
                                 return (
                                     <PostCard
                                         key={id ?? index}
                                         data={item}
+                                        saved={savedPostIds?.has(id)}
+                                        favoriteLoading={favorites.loading}
+                                        onReloadFavorites={favorites.refresh}
                                         onPress={() => openItem(item)}
                                     />
                                 );
@@ -1120,6 +1212,8 @@ export function FeatureScreen({
                                         {isRecord(record.post) ? (
                                             <PostCard
                                                 data={record.post}
+                                                saved
+                                                onReloadFavorites={state.refresh}
                                                 onPress={() =>
                                                     typeof record.postId ===
                                                         "string" &&
@@ -1144,7 +1238,7 @@ export function FeatureScreen({
                                                 </Text>
                                             </View>
                                         )}
-                                        {typeof record.postId === "string" && (
+                                        {!isRecord(record.post) && typeof record.postId === "string" && (
                                             <QuickActionButton
                                                 id={61}
                                                 title="Bỏ lưu"
@@ -1164,7 +1258,7 @@ export function FeatureScreen({
                                         kind={cardKind()}
                                         footer={footerFor(record)}
                                         onPress={
-                                            (config.detail &&
+                                            (config.detail && read !== 91 && read !== 117 &&
                                                 !(
                                                     feature === "roommates" &&
                                                     read !== 68
@@ -1196,8 +1290,8 @@ export function FeatureScreen({
                     <Button
                         secondary
                         title="Trang trước"
-                        disabled={page <= 1}
-                        onPress={() => setPage((p) => p - 1)}
+                        disabled={pagination.page <= 1}
+                        onPress={() => setPage(pagination.page - 1)}
                     />
                     <Text style={ui.muted}>
                         {pagination.totalPages
@@ -1209,9 +1303,9 @@ export function FeatureScreen({
                         title="Trang sau"
                         disabled={
                             !pagination.totalPages ||
-                            page >= pagination.totalPages
+                            pagination.page >= pagination.totalPages
                         }
-                        onPress={() => setPage((p) => p + 1)}
+                        onPress={() => setPage(pagination.page + 1)}
                     />
                 </View>
             )}
@@ -1247,6 +1341,7 @@ export function FeatureScreen({
                             { key: "maxRent", title: "Giá thuê tối đa (đ)" },
                             { key: "minArea", title: "Diện tích từ (m²)" },
                             { key: "amenities", title: "Tiện ích bắt buộc" },
+                            { key: "radiusKm", title: "Bán kính tìm kiếm (km)" },
                         ].map((f) => (
                             <View key={f.key} style={{ gap: 7 }}>
                                 <Text style={ui.text}>{f.title}</Text>
@@ -1270,16 +1365,19 @@ export function FeatureScreen({
                         ))}
                         {Boolean(draftFilters.radiusKm) && (
                             <View style={{ gap: 7 }}>
-                                <Text style={ui.text}>Trong bán kính {String(draftFilters.radiusKm)} km quanh vị trí đã lưu</Text>
                                 <Button secondary title="Bỏ bán kính" onPress={() => setDraftFilters(current => ({ ...current, radiusKm: undefined }))} />
                             </View>
                         )}
                         <Button
                             title="Áp dụng bộ lọc"
                             disabled={savingSearch}
+                            loading={applyingSearch}
                             onPress={() => applyQuickSearch(draftFilters)}
                         />
-                        <Button secondary title="Lưu tìm kiếm" loading={savingSearch} onPress={() => saveSearch(draftFilters)} />
+                        <Button secondary title="Lưu tìm kiếm" disabled={applyingSearch} loading={savingSearch} onPress={() => saveSearch(draftFilters)} />
+                        <Button secondary title="Xóa bộ lọc" onPress={() => {
+                            setSearch(""); setDraftFilters({}); setFilters({}); setRoomSort(""); setPage(1); setFilterOpen(false);
+                        }} />
                         <Button
                             secondary
                             title="Đóng"

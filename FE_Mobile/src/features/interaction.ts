@@ -39,7 +39,8 @@ const titles: Record<number, string> = {
     89: "Đọc tất cả thông báo",
     92: "Đề nghị xem phòng",
     97: "Hẹn lịch xem phòng",
-    103: "Soạn hợp đồng",
+    103: "Lập hợp đồng từ lịch đã xem",
+    118: "Mời người ở ghép vào phòng",
     109: "Xác nhận hợp đồng",
     147: "Lập hóa đơn",
     150: "Ghi nhận thanh toán",
@@ -56,6 +57,7 @@ export function submitTitle(e: Endpoint): string {
     if (id === 1) return "Tạo tài khoản";
     if (id === 2) return "Đăng nhập";
     if (id === 24) return "Gửi mã khôi phục";
+    if (id === 25) return "Xác minh mã";
     if (id === 22) return "Gửi mã xác minh";
     if (e.method === "PATCH" || [5, 63, 67, 143].includes(id))
         return "Lưu thay đổi";

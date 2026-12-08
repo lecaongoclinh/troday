@@ -65,31 +65,17 @@ export function AuthScreen({
           })
         }
       />
-      {mode === "reset" && (
-        <>
-          <Button
-            secondary
-            title="Xác minh mã đã nhận"
-            onPress={() => navigation.navigate("Operation", { endpointId: 25 })}
-          />
-          <Button
-            secondary
-            title="Đặt mật khẩu mới"
-            onPress={() => navigation.navigate("Operation", { endpointId: 26 })}
-          />
-        </>
-      )}
       <View style={ui.divider} />
       <Button
         secondary
         title={
-          mode === "register"
+          mode !== "login"
             ? "Đã có tài khoản? Đăng nhập"
             : "Chưa có tài khoản? Đăng ký"
         }
         onPress={() =>
           navigation.replace("Auth", {
-            mode: mode === "register" ? "login" : "register",
+            mode: mode !== "login" ? "login" : "register",
           })
         }
       />

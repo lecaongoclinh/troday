@@ -7,6 +7,7 @@ import { ApiError } from "../api/client";
 import type { RecordValue } from "../api/types";
 import { MutationAttempt } from "../features/forms/attempt";
 import { Button } from "./common";
+import type { IconName } from "./common";
 import { ui } from "../theme";
 
 export function QuickActionButton({
@@ -15,12 +16,18 @@ export function QuickActionButton({
     params,
     body,
     onSuccess,
+    announceSuccess = true,
+    icon,
+    secondary = true,
 }: {
     id: number;
     title: string;
     params?: Record<string, string>;
     body?: RecordValue;
     onSuccess?: (data: unknown) => void;
+    announceSuccess?: boolean;
+    icon?: IconName;
+    secondary?: boolean;
 }) {
     const { client, invalidate, notify } = useApp();
     const attempt = useRef(new MutationAttempt(randomUUID));
@@ -40,13 +47,14 @@ export function QuickActionButton({
             attempt.current.finish();
             attempt.current = new MutationAttempt(randomUUID);
             invalidate();
-            notify(
-                id === 60
-                    ? "Đã lưu tin phòng."
-                    : id === 61
-                      ? "Đã bỏ lưu tin phòng."
-                      : "Đã cập nhật.",
-            );
+            if (announceSuccess)
+                notify(
+                    id === 60
+                        ? "Đã lưu tin phòng."
+                        : id === 61
+                          ? "Đã bỏ lưu tin phòng."
+                          : "Đã cập nhật.",
+                );
             onSuccess?.(result.data);
         } catch (caught) {
             const err =
@@ -67,7 +75,8 @@ export function QuickActionButton({
         <View style={{ gap: 8 }}>
             <Button
                 title={title}
-                secondary
+                icon={icon}
+                secondary={secondary}
                 loading={busy}
                 onPress={() => void run()}
             />

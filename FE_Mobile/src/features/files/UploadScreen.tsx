@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { View, Text, ScrollView } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
+import { fetch } from "expo/fetch";
 import { CryptoDigestAlgorithm, digest, randomUUID } from "expo-crypto";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../../navigation/types";
@@ -51,9 +52,10 @@ export function UploadScreen(
 }
 function AvailableUploadScreen({
     navigation,
+    route,
 }: NativeStackScreenProps<RootStackParamList, "Upload">) {
     const app = useApp();
-    const [purpose, setPurpose] = useState("LANDLORD_PROOF"),
+    const [purpose, setPurpose] = useState(route.params?.purpose ?? "LANDLORD_PROOF"),
         [selected, setSelected] = useState(""),
         [busy, setBusy] = useState(false),
         [error, setError] = useState(""),
@@ -80,11 +82,13 @@ function AvailableUploadScreen({
             });
             if (result.canceled) return;
             const asset = result.assets[0];
+            if (asset.size && asset.size > 20_000_000) throw new Error("Tệp vượt quá 20 MB.");
             const bytes = asset.file
                 ? new Uint8Array(await asset.file.arrayBuffer())
                 : await new File(asset.uri).bytes();
             if (!bytes.length)
                 throw new Error("Tệp trống. Vui lòng chọn tệp khác.");
+            if (bytes.length > 20_000_000) throw new Error("Tệp vượt quá 20 MB.");
             const mimeType = asset.mimeType ?? "application/octet-stream";
             if (
                 purpose === "LANDLORD_PROOF" &&
@@ -141,10 +145,11 @@ function AvailableUploadScreen({
                     },
                 });
                 const data = result.data;
+                const uploadUrl = isRecord(data) ? safeHttpUrl(data.uploadUrl, app.client.baseUrl) : undefined;
                 if (
                     !isRecord(data) ||
                     typeof data.fileId !== "string" ||
-                    !safeHttpUrl(data.uploadUrl) ||
+                    !uploadUrl ||
                     !isRecord(data.requiredHeaders) ||
                     !Object.values(data.requiredHeaders).every(
                         (v) => typeof v === "string",
@@ -159,7 +164,7 @@ function AvailableUploadScreen({
                     );
                 current.session = {
                     fileId: data.fileId,
-                    uploadUrl: String(data.uploadUrl),
+                    uploadUrl,
                     requiredHeaders: data.requiredHeaders as Record<
                         string,
                         string
@@ -171,12 +176,16 @@ function AvailableUploadScreen({
                 const controller = new AbortController(),
                     timer = setTimeout(() => controller.abort(), 60000);
                 try {
-                    // This is the storage URL, not the API. Never send the API bearer token or cookies.
+                    const apiUpload = current.session.uploadUrl === `${app.client.baseUrl}/files/${current.session.fileId}/content`;
+                    const headers = new Headers(current.session.requiredHeaders);
+                    headers.delete("Authorization");
+                    if (apiUpload && app.client.token) headers.set("Authorization", `Bearer ${app.client.token}`);
                     const response = await fetch(current.session.uploadUrl, {
                         method: "PUT",
-                        headers: current.session.requiredHeaders,
+                        headers,
                         body: current.bytes as Uint8Array<ArrayBuffer>,
                         credentials: "omit",
+                        redirect: "error",
                         signal: controller.signal,
                     });
                     if (!response.ok)
@@ -244,7 +253,7 @@ function AvailableUploadScreen({
                         setSelected("");
                         setPhase("");
                     }}
-                    disabled={busy || !!job.current?.session}
+                    disabled={busy || !!job.current?.session || Boolean(route.params?.purpose)}
                 />
                 <Button
                     secondary

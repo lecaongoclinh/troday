@@ -7,6 +7,8 @@ import { money } from "../utils/format";
 import { displayFieldValue } from "../features/forms/labels";
 import {
     conversationName,
+    conversationPeer,
+    conversationRole,
     dateLabel,
     dateTile,
     messagePreview,
@@ -151,12 +153,14 @@ export function ResourcePresentation({
     explanations?: string[];
     footer?: React.ReactNode;
 }) {
-    const { user } = useApp();
+    const { user, role } = useApp();
     const room = record(data.room),
         house = record(data.house);
     const address = text(data.address, house.address, room.address);
     if (kind === "conversation") {
         const title = conversationName(data, user?.id);
+        const peerName = text(data.peerName, data.participantName, personName(record(conversationPeer(data, user?.id))));
+        const peerRole = conversationRole(data, user?.id, role);
         const message = record(data.lastMessage);
         const preview = Object.keys(message).length
             ? messagePreview(message)
@@ -177,21 +181,19 @@ export function ResourcePresentation({
                 ]}
             >
                 <PersonAvatar
-                    name={text(data.peerName, data.participantName)}
+                    name={peerName}
                     icon={data.type === "ROOMMATE" ? "users" : "message-circle"}
                 />
                 <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
                     <Text style={s.title} numberOfLines={1}>
                         {title}
                     </Text>
-                    <Text
-                        style={[ui.muted, { fontSize: 11 }]}
-                        numberOfLines={1}
-                    >
-                        {data.type === "ROOMMATE"
-                            ? "Bạn ở ghép"
-                            : "Trao đổi về phòng"}
-                    </Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <Tag text={peerRole} tone={peerRole === "Chủ trọ" ? "warning" : "normal"} />
+                        {Number(data.roomCount) > 1
+                            ? <Text style={[ui.muted, { fontSize: 11 }]}>{String(data.roomCount)} phòng</Text>
+                            : roomName(data) && <Text style={[ui.muted, { fontSize: 11 }]}>{roomName(data)}</Text>}
+                    </View>
                     <Text
                         style={[
                             ui.muted,
@@ -258,7 +260,12 @@ export function ResourcePresentation({
                 </View>
                 <View style={ui.divider} />
                 <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
-                    <StatusTag status={data.status} />
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                        <StatusTag status={data.status} />
+                        {kind === "viewing" && data.status === "COMPLETED" && Boolean(data.rentalDecision) && (
+                            <Tag text={displayFieldValue("rentalDecision", data.rentalDecision)} tone="muted" />
+                        )}
+                    </View>
                     <View style={[ui.row, { gap: 5 }]}>
                         {contact && (
                             <Text style={[ui.muted, { fontSize: 11 }]}>

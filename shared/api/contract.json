@@ -301,6 +301,12 @@
     ],
     "NewContract": [
       {
+        "name": "templateId",
+        "type": "id",
+        "required": false,
+        "rule": "Mẫu hợp đồng đang hoạt động nếu có."
+      },
+      {
         "name": "viewingId",
         "type": "id",
         "required": true,
@@ -404,10 +410,12 @@
       {
         "name": "applicantId",
         "type": "id",
-        "required": true,
-        "rule": "Người xin vào ACTIVE, khác người tạo yêu cầu; không có lượt ACTIVE khác.",
+        "required": false,
+        "rule": "Người thuê đang hoạt động. Chọn một trong applicantId và applicantContact.",
         "example": "22"
       },
+      { "name": "applicantContact", "type": "string", "required": false, "rule": "Email hoặc số điện thoại đăng nhập, tối đa 150 ký tự." },
+      { "name": "representativeConsent", "type": "boolean", "required": false, "rule": "Đại diện đồng ý cho người được mời vào ở." },
       {
         "name": "plannedMoveInDate",
         "type": "date",
@@ -1143,6 +1151,18 @@
     ],
     "PaperImport": [
       {
+        "name": "content",
+        "type": "string",
+        "required": true,
+        "rule": "Nội dung hợp đồng đã ký."
+      },
+      {
+        "name": "members",
+        "type": "PaperMember[]",
+        "required": true,
+        "rule": "Có đúng một đại diện gắn với tài khoản người thuê."
+      },
+      {
         "name": "paperDocumentFileId",
         "type": "id",
         "required": true,
@@ -1191,6 +1211,12 @@
         "rule": "Không âm.",
         "example": "3800000.00"
       }
+    ],
+    "PaperMember": [
+      { "name": "fullName", "type": "string", "required": true, "rule": "Họ tên thành viên." },
+      { "name": "tenantId", "type": "id", "required": false, "rule": "Đại diện cần có tài khoản người thuê." },
+      { "name": "representative", "type": "boolean", "required": false, "rule": "Thành viên đại diện hợp đồng." },
+      { "name": "moveInDate", "type": "date", "required": false, "rule": "Ngày vào ở thực tế nếu đã đến." }
     ],
     "JoinConsent": [
       {
@@ -2084,6 +2110,7 @@
       "access": "ADMIN: tài khoản ACTIVE có dòng admins",
       "input": "Decision",
       "inputFields": [
+        { "name": "evidenceChecked", "type": "boolean", "required": false, "rule": "Xác nhận đã đối chiếu minh chứng khi duyệt." },
         {
           "name": "decision",
           "type": "enum",
@@ -2197,6 +2224,7 @@
       "access": "ADMIN: tài khoản ACTIVE có dòng admins",
       "input": "Decision",
       "inputFields": [
+        { "name": "evidenceChecked", "type": "boolean", "required": false, "rule": "Xác nhận đã đối chiếu minh chứng khi duyệt." },
         {
           "name": "decision",
           "type": "enum",
@@ -2531,8 +2559,7 @@
       "dependencies": [
         "D09: idempotency store nếu chưa có khóa tự nhiên",
         "D01"
-      ],
-      "blockedReason": "Chức năng khôi phục mật khẩu hiện chưa khả dụng. Vui lòng liên hệ quản trị viên."
+      ]
     },
     {
       "id": "API-025",
@@ -2582,8 +2609,7 @@
       "status": 200,
       "dependencies": [
         "D09: idempotency store nếu chưa có khóa tự nhiên"
-      ],
-      "blockedReason": "Chức năng khôi phục mật khẩu hiện chưa khả dụng. Vui lòng liên hệ quản trị viên."
+      ]
     },
     {
       "id": "API-026",
@@ -2633,8 +2659,7 @@
       "status": 200,
       "dependencies": [
         "D09: idempotency store nếu chưa có khóa tự nhiên"
-      ],
-      "blockedReason": "Chức năng khôi phục mật khẩu hiện chưa khả dụng. Vui lòng liên hệ quản trị viên."
+      ]
     },
     {
       "id": "API-027",
@@ -2969,6 +2994,7 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": "HouseProof",
       "inputFields": [
+        { "name": "documents", "type": "HouseProofDocument[]", "required": true, "rule": "Tài liệu minh chứng quyền cho thuê." },
         {
           "name": "rightType",
           "type": "enum",
@@ -3165,6 +3191,7 @@
       "access": "ADMIN: tài khoản ACTIVE có dòng admins",
       "input": "HouseDecision",
       "inputFields": [
+        { "name": "evidenceChecked", "type": "boolean", "required": false, "rule": "Xác nhận đã đối chiếu minh chứng khi duyệt." },
         {
           "name": "decision",
           "type": "enum",
@@ -3630,7 +3657,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "status,roomId,houseId",
       "pagination": "page",
       "logic": "Lọc đúng các phòng thuộc mình; trả đủ mọi trạng thái.",
       "flowIds": [
@@ -3657,6 +3684,7 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": "Post",
       "inputFields": [
+        { "name": "imageFileIds", "type": "id[]", "required": false, "rule": "Tối đa 12 ảnh của tin đăng." },
         {
           "name": "roomId",
           "type": "id",
@@ -3725,6 +3753,7 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": "Post",
       "inputFields": [
+        { "name": "imageFileIds", "type": "id[]", "required": false, "rule": "Tối đa 12 ảnh của tin đăng." },
         {
           "name": "roomId",
           "type": "id",
@@ -3806,7 +3835,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "status,roomId,houseId",
       "pagination": "page",
       "logic": "Lọc trạng thái; đọc tin và ảnh riêng phục vụ kiểm duyệt, không dùng route public.",
       "flowIds": [
@@ -5424,7 +5453,7 @@
         "Middleware auth/session/role + object scope",
         "D09"
       ],
-      "blockedReason": "Thông báo trực tiếp chưa khả dụng. Hãy tải lại để nhận cập nhật."
+      "blockedReason": "Luồng sự kiện dùng kết nối SSE riêng thay cho request JSON."
     },
     {
       "id": "API-091",
@@ -5926,7 +5955,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "status,roomId,houseId",
       "pagination": "page",
       "logic": "Owner theo landlord; tenant theo lịch gốc/member/history được phép, giữ quyền xem lịch sử phù hợp; không chỉ lọc đại diện hiện tại.",
       "flowIds": [
@@ -5983,6 +6012,12 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": "NewContract",
       "inputFields": [
+        {
+          "name": "templateId",
+          "type": "id",
+          "required": false,
+          "rule": "Mẫu hợp đồng đang hoạt động nếu có."
+        },
         {
           "name": "viewingId",
           "type": "id",
@@ -6335,6 +6370,7 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": "MoveIn",
       "inputFields": [
+        { "name": "memberIds", "type": "id[]", "required": true, "rule": "Danh sách thành viên thực tế vào ở." },
         {
           "name": "moveInDate",
           "type": "date",
@@ -6475,6 +6511,18 @@
       "input": "PaperImport",
       "inputFields": [
         {
+          "name": "content",
+          "type": "string",
+          "required": true,
+          "rule": "Nội dung hợp đồng đã ký."
+        },
+        {
+          "name": "members",
+          "type": "PaperMember[]",
+          "required": true,
+          "rule": "Có đúng một đại diện gắn với tài khoản người thuê."
+        },
+        {
           "name": "paperDocumentFileId",
           "type": "id",
           "required": true,
@@ -6532,7 +6580,7 @@
       ],
       "query": "",
       "pagination": null,
-      "logic": "Chưa có procedure nhập giấy hoàn chỉnh; cần thiết kế transaction/FK/revision/history, quyền đặc biệt và kiểm tra capacity. Không cho client chọn source=PAPER_IMPORT trên POST /contracts để né quyền nhà.",
+      "logic": "Nhập chứng từ đã ký, tạo phiên bản và danh sách người ở trong một giao dịch. Chỉ chủ trọ đã được cấp quyền nhập mới thực hiện được.",
       "flowIds": [
         "cancel-contract"
       ],
@@ -6551,10 +6599,8 @@
       "status": 201,
       "dependencies": [
         "Middleware auth/session/role + object scope",
-        "D09: idempotency store nếu chưa có khóa tự nhiên",
-        "D11"
-      ],
-      "blockedReason": "Nhập hợp đồng giấy và thành viên hiện chưa khả dụng."
+        "D09: idempotency store nếu chưa có khóa tự nhiên"
+      ]
     },
     {
       "id": "API-114",
@@ -6568,7 +6614,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "status,roomId,houseId,contractId",
       "pagination": "page",
       "logic": "ACTIVE vẫn hiện khi contract cũ đóng sai; lọc houseId/roomId/contractId/status, không suy cư trú chỉ từ representative.",
       "flowIds": [
@@ -6697,10 +6743,12 @@
         {
           "name": "applicantId",
           "type": "id",
-          "required": true,
-          "rule": "Người xin vào ACTIVE, khác người tạo yêu cầu; không có lượt ACTIVE khác.",
+          "required": false,
+          "rule": "Người thuê đang hoạt động. Chọn một trong applicantId và applicantContact.",
           "example": "22"
         },
+        { "name": "applicantContact", "type": "string", "required": false, "rule": "Email hoặc số điện thoại đăng nhập, tối đa 150 ký tự." },
+        { "name": "representativeConsent", "type": "boolean", "required": false, "rule": "Đại diện đồng ý cho người được mời vào ở." },
         {
           "name": "plannedMoveInDate",
           "type": "date",
@@ -7945,7 +7993,7 @@
         {
           "name": "calculationMethodOverride",
           "type": "enum|null",
-          "required": true,
+          "required": false,
           "rule": "null kế thừa; hoặc METERED/PER_PERSON/PER_ROOM.",
           "example": null
         }
@@ -7978,8 +8026,7 @@
       "dependencies": [
         "Middleware auth/session/role + object scope",
         "D09: idempotency store nếu chưa có khóa tự nhiên"
-      ],
-      "blockedReason": "Lưu giá dịch vụ riêng của phòng hiện chưa khả dụng."
+      ]
     },
     {
       "id": "API-144",
@@ -8680,7 +8727,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "status,type",
       "pagination": "page",
       "logic": "Lọc type/status; giữ target gốc dù bài mất quyền công khai.",
       "flowIds": [
@@ -8792,7 +8839,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "status,role",
       "pagination": "page",
       "logic": "Lọc role/status/q; không trả password/refresh/OTP hash.",
       "flowIds": [
@@ -9202,8 +9249,7 @@
         "Middleware auth/session/role + object scope",
         "D09: idempotency store nếu chưa có khóa tự nhiên",
         "D05"
-      ],
-      "blockedReason": "Tải nội dung tệp lên hiện chưa khả dụng."
+      ]
     },
     {
       "id": "API-171",
@@ -9241,8 +9287,7 @@
       "dependencies": [
         "Middleware auth/session/role + object scope",
         "D09: idempotency store nếu chưa có khóa tự nhiên"
-      ],
-      "blockedReason": "Xác nhận nội dung tệp hiện chưa khả dụng."
+      ]
     },
     {
       "id": "API-172",
@@ -9310,8 +9355,7 @@
       "dependencies": [
         "Middleware auth/session/role + object scope",
         "D09: idempotency store nếu chưa có khóa tự nhiên"
-      ],
-      "blockedReason": "Tải nội dung tệp về hiện chưa khả dụng."
+      ]
     },
     {
       "id": "API-174",

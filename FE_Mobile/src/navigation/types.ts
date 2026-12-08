@@ -32,11 +32,14 @@ export type RootStackParamList = {
         params: Record<string, string>;
         title: string;
         kind?: string;
+        relatedId?: number;
+        postPreview?: RecordValue;
     };
     Operation: {
         endpointId: number;
         params?: Record<string, string>;
         initial?: RecordValue;
+        lockedFields?: string[];
         viewingContext?: { roomLabel: string; postId?: string };
         etag?: string;
         createOnly?: boolean;
@@ -44,5 +47,5 @@ export type RootStackParamList = {
     };
     Auth: { mode?: "login" | "register" | "reset" } | undefined;
     Connection: undefined;
-    Upload: undefined;
+    Upload: { purpose?: string } | undefined;
 };

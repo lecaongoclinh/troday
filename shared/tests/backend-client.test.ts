@@ -78,6 +78,22 @@ test("default browser transport retains the global fetch receiver", async () => 
         globalThis.fetch = original;
     }
 });
+
+test("free ngrok API requests skip the warning without sending browser cookies", async () => {
+    for (const host of ["demo.ngrok-free.dev", "demo.ngrok-free.app", "demo.ngrok.io", "localhost", "api.example.com", "demo.ngrok-free.dev.example.com"]) {
+        const isNgrok = ["demo.ngrok-free.dev", "demo.ngrok-free.app", "demo.ngrok.io"].includes(host);
+        const api = new ApiClient(`https://${host}/api/v1`, {
+            fetch: (async (_url, init) => {
+                const skip = new Headers(init?.headers).get("ngrok-skip-browser-warning");
+                assert.equal(skip, isNgrok ? "1" : null);
+                assert.equal(init?.credentials, "omit");
+                if (isNgrok && !skip) return new Response("ERR_NGROK_6024", { headers: { "Content-Type": "text/html" } });
+                return Response.json(success([]));
+            }) as typeof fetch,
+        });
+        assert.deepEqual((await api.request(e(57))).data, []);
+    }
+});
 test("unconfigured and protected requests never reach transport", async () => {
     let calls = 0;
     const api = client(() => {
@@ -396,7 +412,7 @@ test("incomplete BE operations are guarded before network or file side effects",
         return Response.json(success({}));
     });
     api.token = "opaque";
-    for (const n of [24, 25, 26, 90, 113, 143, 170, 171, 173])
+    for (const n of [90])
         await assert.rejects(
             api.request(e(n)),
             (err: ApiError) => err.code === "UNAVAILABLE",

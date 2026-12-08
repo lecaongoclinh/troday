@@ -1,6 +1,10 @@
 import raw from "./contract.json";
 import type { Endpoint, FieldSpec, Role } from "./types.ts";
-export const endpoints = raw.endpoints as Endpoint[];
+import { endpointTitle } from "./presentation.ts";
+export const endpoints = (raw.endpoints as Endpoint[]).map((e) => ({
+    ...e,
+    title: endpointTitle(e.id, e.title),
+}));
 export const schemas = raw.schemas as Record<string, FieldSpec[]>;
 export const groups = raw.groups;
 export function endpoint(id: number | string): Endpoint {

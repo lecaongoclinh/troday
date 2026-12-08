@@ -122,6 +122,7 @@ export function validate(
     for (const field of fields) {
         let value = raw[field.name];
         const name = field.name;
+        if (schema === "ViewingDecision" && name === "reason" && raw.decision !== "REJECT") continue;
         if (schema === "ContractChangeDecision") {
             if (raw.decision === "REJECT" && ["amendment", "proposalHash"].includes(name)) continue;
             if (raw.decision === "APPROVE" && name === "reason") continue;
@@ -432,8 +433,19 @@ export function validate(
         fields.some((f) => f.name === "targetContractId")
     )
         require("targetContractId");
+    if (schema === "JoinRequest" && !errors.applicantId && !errors.applicantContact
+        && Boolean(body.applicantId) === Boolean(body.applicantContact))
+        errors.applicantContact = "Chọn một kết nối hoặc nhập email/số điện thoại đăng nhập.";
     if (schema === "JoinConsent" && body.consent !== true)
         errors.consent = "Cần xác nhận đồng ý để tiếp tục.";
+    if (schema === "PaperImport" && Array.isArray(body.members)) {
+        const members = body.members.filter(isRecord);
+        const representatives = members.filter(member => member.representative === true);
+        if (representatives.length !== 1 || !representatives[0].tenantId)
+            errors.members = "Chọn đúng một người đại diện đã có tài khoản người thuê.";
+        else if (members.some(member => member.moveInDate) && !representatives[0].moveInDate)
+            errors.members = "Cần ghi ngày vào ở của người đại diện trước.";
+    }
     if (schema === "Handover" && body.consentRecorded !== true)
         errors.consentRecorded = "Cần ghi nhận sự đồng ý của người tiếp nhận.";
     if (

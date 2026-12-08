@@ -102,9 +102,11 @@ function InfoRow({ title, value }: { title: string; value: unknown }) {
 export function RentalDetails({
   data,
   kind,
+  actions,
 }: {
   data: RecordValue;
   kind: "contract" | "viewing";
+  actions?: React.ReactNode;
 }) {
   const number = text(data.contractNumber, data.number);
   const room = roomName(data);
@@ -251,6 +253,7 @@ export function RentalDetails({
                   : undefined
               }
             />
+            {actions}
             <InfoRow
               title="Thời gian xác nhận đã xem phòng"
               value={

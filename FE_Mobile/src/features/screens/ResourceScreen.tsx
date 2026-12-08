@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect } from "react";
+import React, { useState, useLayoutEffect } from "react";
 import {
     ScrollView,
     View,
@@ -9,6 +9,7 @@ import {
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../../navigation/types";
 import { useApi } from "../../hooks/useApi";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useApp } from "../../contexts/AppContext";
 import { endpoint, allowed } from "../../api/catalog";
 import { isRecord, resourceEtag } from "../../api/types";
@@ -18,22 +19,25 @@ import {
     RecordDetails,
     ResourceCard,
 } from "../../components/DataView";
-import { QuickActionButton } from "../../components/QuickActionButton";
 import {
     Button,
     EmptyState,
     ErrorState,
     Icon,
     Loading,
+    Tag,
 } from "../../components/common";
 import { colors, fonts, ui } from "../../theme";
 import { dateVN } from "../../utils/format";
-import { Chat, canViewPost, postRoomLabel } from "./ConversationThread";
+import { Chat } from "./ConversationThread";
+import { PostActions } from "./PostActions";
 import { RentalDetails } from "../../components/RentalDetails";
+import { ViewingActions } from "../../components/ViewingActions";
 import { useListPreviews } from "../../hooks/useListPreviews";
-import { relatedActionIds, resourceActionTitle } from "../resource-actions";
+import { canInviteRoommate, inviteRoommateTitle, relatedActionIds, resourceActionTitle } from "../resource-actions";
 import { InlineActions } from "../../components/ManagementCard";
 import { InvoiceDetails } from "../../components/InvoiceDetails";
+import { conversationName, conversationRole } from "../presentation";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Resource">;
 interface Related {
@@ -57,10 +61,15 @@ function changeProposal(data: RecordValue): RecordValue {
     }
 }
 export function ResourceScreen({ route, navigation }: Props) {
-    const { endpointId, params, title, kind } = route.params;
+    const { endpointId, params, title, kind, postPreview } = route.params;
     const { role, user } = useApp(),
         state = useApi(endpointId, { params });
-    const data = isRecord(state.result?.data) ? state.result.data : {};
+    useForegroundRefresh(kind === "viewing" && Boolean(user), state.refresh);
+    const previewFallback = kind === "post" && state.error?.status === 404 ? postPreview : undefined;
+    const data = isRecord(state.result?.data) ? state.result.data : previewFallback ?? {};
+    const chatReady = kind === "conversation" && Boolean(state.result) && !state.error;
+    const headerTitle = chatReady ? conversationName(data, user?.id) : title;
+    const peerRole = chatReady ? conversationRole(data, user?.id, role) : undefined;
     const preview = useListPreviews(
         [data],
         kind === "contract" || kind === "viewing" || kind === "invoice"
@@ -70,6 +79,14 @@ export function ResourceScreen({ route, navigation }: Props) {
     );
     useLayoutEffect(() => {
         navigation.setOptions({
+            title: headerTitle,
+            ...(kind === "conversation" ? { headerTitleAlign: "left" as const } : {}),
+            headerTitle: peerRole ? () => (
+                <View testID="conversation-header" style={{ minWidth: 0, maxWidth: "100%", gap: 2, alignItems: "flex-start" }}>
+                    <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.ink }}>{headerTitle}</Text>
+                    <Tag text={peerRole} tone={peerRole === "Chủ trọ" ? "warning" : "normal"} />
+                </View>
+            ) : headerTitle,
             headerRight: () => (
                 <Pressable
                     accessibilityRole="button"
@@ -88,22 +105,17 @@ export function ResourceScreen({ route, navigation }: Props) {
                 </Pressable>
             ),
         });
-    }, [navigation, state.refresh, state.loading]);
+    }, [navigation, state.refresh, state.loading, kind, headerTitle, peerRole]);
     const proposal = kind === "change" ? changeProposal(data) : {};
     const status = String(data.status ?? "");
-    const [tab, setTab] = useState(0);
-    const favorites = useApi(kind === "post" && user ? 59 : null, {
-        all: true,
-    });
-    const [saved, setSaved] = useState<boolean>();
-    useEffect(() => {
-        if (Array.isArray(favorites.result?.data))
-            setSaved(
-                favorites.result.data.some(
-                    (row) => isRecord(row) && row.postId === params.postId,
-                ),
-            );
-    }, [favorites.result?.data, params.postId]);
+    const residentForReview = kind === "contract" && role === "tenant" && Array.isArray(data.members)
+        ? data.members.filter(isRecord).find(item => item.tenantId === user?.id && ["ACTIVE", "LEFT"].includes(String(item.status)))
+        : undefined;
+    const evidenceFiles = [
+        data.identityFileId, data.paperDocumentFileId,
+        ...(Array.isArray(data.documents) ? data.documents.filter(isRecord).map(doc => doc.fileId) : []),
+        ...(Array.isArray(data.evidenceFileIds) ? data.evidenceFileIds : []),
+    ].filter(fileId => typeof fileId === "string" || typeof fileId === "number").map(String);
     const related: Related[] =
         kind === "house"
             ? [
@@ -139,7 +151,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                               { id: 48, title: "Người ở", kind: "resident" },
                               {
                                   id: 144,
-                                  title: "Giá dịch vụ riêng",
+                                  title: "Áp dụng dịch vụ",
                                   kind: "room-service",
                               },
                           ]
@@ -188,6 +200,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                             : []),
                     ]
                   : [];
+    const [tab, setTab] = useState(() => related.findIndex(item => item.id === route.params.relatedId) + 1);
     const scoped = {
         ...params,
         ...(typeof data.houseId === "string" ? { houseId: data.houseId } : {}),
@@ -200,6 +213,7 @@ export function ResourceScreen({ route, navigation }: Props) {
         title?: string;
         initial?: RecordValue;
         when?: boolean;
+        lockedFields?: string[];
     }[] =
         kind === "house"
             ? [
@@ -218,49 +232,13 @@ export function ResourceScreen({ route, navigation }: Props) {
                         initial: { roomId: params.roomId },
                     },
                 ]
-              : kind === "post"
-                ? [
-                      { id: 60, title: "Lưu tin phòng", when: saved === false },
-                      { id: 61, title: "Bỏ lưu tin", when: saved === true },
-                      {
-                          id: 76,
-                          title: "Nhắn tin chủ trọ",
-                          initial: { postId: params.postId },
-                      },
-                      {
-                          id: 156,
-                          title: "Báo cáo tin",
-                          initial: { reportedPostId: params.postId },
-                      },
-                  ]
-                : kind === "viewing"
-                  ? [
-                        {
-                            id: 98,
-                            title: "Ghi nhận buổi xem",
-                            when: status === "SCHEDULED",
-                        },
-                        {
-                            id: 99,
-                            title: "Hủy lịch xem",
-                            when: status === "SCHEDULED",
-                        },
-                        {
-                            id: 100,
-                            title: "Quyết định thuê",
-                            when: status === "COMPLETED",
-                        },
-                        {
-                            id: 103,
-                            title: "Soạn hợp đồng",
-                            initial: { viewingId: params.viewingId },
-                            when:
-                                status === "COMPLETED" &&
-                                data.rentalDecision === "AGREED",
-                        },
-                    ]
-                  : kind === "contract"
+              : kind === "contract"
                     ? [
+                          { id: 118, title: inviteRoommateTitle, when: canInviteRoommate(data, user?.id, role),
+                              initial: { contractId: data.id }, lockedFields: ["contractId"] },
+                          { id: 154, title: "Đánh giá phòng đã thuê", when: Boolean(residentForReview),
+                              initial: { roomTenantId: residentForReview?.id, roomId: data.roomId, contractId: data.id },
+                              lockedFields: ["roomTenantId", "roomId", "contractId"] },
                           {
                               id: 109,
                               title: "Xác nhận phiên bản hợp đồng",
@@ -373,19 +351,19 @@ export function ResourceScreen({ route, navigation }: Props) {
                                         when: status === "PENDING",
                                     },
                                 ]
-                              : kind === "report"
-                                ? [{ id: 160, title: "Xử lý báo cáo" }]
+                            : kind === "report"
+                                ? [{ id: 160, title: "Xử lý báo cáo", when: ["PENDING", "INVESTIGATING"].includes(status) }]
                                 : kind === "user"
                                   ? [
                                         {
                                             id: 163,
                                             title: "Khóa tài khoản",
-                                            when: status === "ACTIVE",
+                                            when: status === "ACTIVE" && data.id !== user?.id,
                                         },
                                         {
                                             id: 164,
                                             title: "Mở khóa tài khoản",
-                                            when: status === "LOCKED",
+                                            when: status === "LOCKED" && data.id !== user?.id,
                                         },
                                     ]
                                   : kind === "change"
@@ -521,12 +499,14 @@ export function ResourceScreen({ route, navigation }: Props) {
         id: number,
         initial: RecordValue = {},
         extra: Record<string, string> = {},
+        options?: { title?: string; lockedFields?: string[] },
     ) {
         navigation.navigate("Operation", {
             endpointId: id,
             params: { ...scoped, ...extra },
             initial,
             etag: state.result?.etag ?? resourceEtag(data),
+            ...options,
         });
     }
     if (kind === "conversation" && state.result && !state.error)
@@ -600,18 +580,21 @@ export function ResourceScreen({ route, navigation }: Props) {
             )}
             {state.loading && !state.result ? (
                 <Loading />
-            ) : state.error ? (
+            ) : state.error && !previewFallback ? (
                 <ErrorState error={state.error} retry={state.refresh} />
             ) : (
                 <>
                     {tab === 0 ? (
                         <>
                             {kind === "post" ? (
-                                <PostDetails data={data} />
+                                <PostDetails data={data} actions={params.postId && (
+                                    <PostActions key={params.postId} post={data} postId={params.postId} navigation={navigation} />
+                                )} />
                             ) : kind === "contract" || kind === "viewing" ? (
                                 <RentalDetails
                                     data={preview(data)}
                                     kind={kind}
+                                    actions={kind === "viewing" && <ViewingActions key={params.viewingId} viewing={data} navigation={navigation} />}
                                 />
                             ) : kind === "invoice" ? (
                                 <InvoiceDetails data={preview(data)} />
@@ -694,102 +677,18 @@ export function ResourceScreen({ route, navigation }: Props) {
                                             role,
                                         ),
                                 )
-                                .map((action) =>
-                                    [60, 61, 76].includes(action.id) ? (
-                                        <QuickActionButton
-                                            key={action.id}
-                                            id={action.id}
-                                            title={
-                                                action.title ??
-                                                endpoint(action.id).title
-                                            }
-                                            params={scoped}
-                                            body={action.initial}
-                                            onSuccess={(result) => {
-                                                if (
-                                                    action.id === 60 ||
-                                                    action.id === 61
-                                                )
-                                                    setSaved(action.id === 60);
-                                                if (
-                                                    action.id === 76 &&
-                                                    isRecord(result) &&
-                                                    typeof result.id ===
-                                                        "string"
-                                                )
-                                                    navigation.replace(
-                                                        "Resource",
-                                                        {
-                                                            endpointId: 78,
-                                                            params: {
-                                                                conversationId:
-                                                                    result.id,
-                                                            },
-                                                            title: "Tin nhắn",
-                                                            kind: "conversation",
-                                                        },
-                                                    );
-                                            }}
-                                        />
-                                    ) : (
-                                        <Button
-                                            key={action.id}
-                                            secondary
-                                            title={
-                                                action.title ??
-                                                endpoint(action.id).title
-                                            }
-                                            onPress={() =>
-                                                operation(
-                                                    action.id,
-                                                    action.initial,
-                                                )
-                                            }
-                                        />
-                                    ),
-                                )}
-                            {kind === "post" &&
-                                role === "tenant" &&
-                                user &&
-                                typeof data.roomId === "string" &&
-                                canViewPost(data) && (
+                                .map(action => (
                                     <Button
+                                        key={action.id}
                                         secondary
-                                        title="Đề nghị lịch xem"
-                                        icon="calendar"
-                                        onPress={() =>
-                                            navigation.navigate("Operation", {
-                                                endpointId: 92,
-                                                initial: {
-                                                    roomId: data.roomId,
-                                                    durationMinutes: 60,
-                                                },
-                                                viewingContext: {
-                                                    postId: params.postId,
-                                                    roomLabel:
-                                                        postRoomLabel(data),
-                                                },
-                                                title: "Đề nghị lịch xem phòng",
-                                            })
-                                        }
+                                        title={action.title ?? endpoint(action.id).title}
+                                        onPress={() => operation(action.id, action.initial, {}, { title: action.title, lockedFields: action.lockedFields })}
                                     />
-                                )}
-                            {kind === "post" && favorites.error && (
-                                <ErrorState
-                                    error={favorites.error}
-                                    retry={favorites.refresh}
-                                />
-                            )}
-                            {kind === "post" && !user && (
-                                <Button
-                                    title="Đăng nhập để lưu tin hoặc nhắn tin"
-                                    onPress={() =>
-                                        navigation.navigate("Auth", {
-                                            mode: "login",
-                                        })
-                                    }
-                                />
-                            )}
+                                ))}
+                            {Array.from(new Set(evidenceFiles)).map((fileId, index) => (
+                                <Button key={fileId} secondary icon="paperclip" title={`Xem minh chứng ${index + 1}`}
+                                    onPress={() => operation(173, {}, { fileId })} />
+                            ))}
                             {kind === "viewing" &&
                                 role === "landlord" &&
                                 status === "COMPLETED" && (
@@ -820,6 +719,10 @@ export function ResourceScreen({ route, navigation }: Props) {
                             )}
                         </>
                     ) : (
+                        <>
+                        {related[tab - 1]?.id === 140 && role === "landlord" && (
+                            <Button title="Thêm dịch vụ" icon="plus" onPress={() => operation(141)} />
+                        )}
                         <RelatedList
                             related={related[tab - 1]}
                             params={scoped}
@@ -827,6 +730,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                             etag={state.result?.etag}
                             context={data}
                         />
+                        </>
                     )}
                     {tab === 0 &&
                         Array.isArray(state.result?.data) &&
@@ -927,12 +831,20 @@ function RelatedList({
         related.kind === "room-service" && params.houseId ? 140 : null,
         { params: { houseId: params.houseId } },
     );
-    if (state.loading) return <Loading />;
+    if (state.loading || serviceMetadata.loading) return <Loading />;
     if (state.error)
         return <ErrorState error={state.error} retry={state.refresh} />;
+    if (serviceMetadata.error)
+        return <ErrorState error={serviceMetadata.error} retry={serviceMetadata.refresh} />;
     const raw = state.result?.data;
+    const houseServices = serviceMetadata.result?.data;
     const data =
-        related.id === 117 && Array.isArray(raw)
+        related.kind === "room-service" && Array.isArray(raw) && Array.isArray(houseServices)
+            ? houseServices.filter(isRecord).map(service => {
+                const setting = raw.find(item => isRecord(item) && item.houseServiceId === service.id) as RecordValue | undefined;
+                return { ...service, houseServiceId: service.id, ...setting, active: setting?.active === true, houseServiceActive: service.active };
+            })
+            : related.id === 117 && Array.isArray(raw)
             ? raw.filter(
                   (x) => isRecord(x) && x.contractId === params.contractId,
               )
@@ -990,20 +902,7 @@ function RelatedList({
                     return (
                         <View key={id ?? index} style={{ gap: 8 }}>
                             <ResourceCard
-                                data={
-                                    related.kind === "room-service" &&
-                                    Array.isArray(serviceMetadata.result?.data)
-                                        ? {
-                                              ...(serviceMetadata.result.data.find(
-                                                  (value) =>
-                                                      isRecord(value) &&
-                                                      value.id ===
-                                                          item.houseServiceId,
-                                              ) as RecordValue),
-                                              ...item,
-                                          }
-                                        : item
-                                }
+                                data={item}
                                 kind={related.kind}
                                 footer={
                                     rowActions.length ? (
@@ -1022,14 +921,9 @@ function RelatedList({
                                                                     action,
                                                                 params: scope,
                                                                 initial:
-                                                                    action ===
-                                                                        142 ||
-                                                                    action ===
-                                                                        143 ||
-                                                                    action ===
-                                                                        107
-                                                                        ? item
-                                                                        : {},
+                                                                    action === 143
+                                                                        ? { active: item.active, unitPriceOverride: item.unitPriceOverride === "" ? null : item.unitPriceOverride ?? null }
+                                                                        : action === 142 || action === 107 ? item : {},
                                                                 etag: resourceEtag(
                                                                     item,
                                                                 ),
@@ -1051,6 +945,7 @@ function RelatedList({
                                                   },
                                                   title: related.title,
                                                   kind: related.kind,
+                                                      postPreview: related.kind === "post" ? item : undefined,
                                               })
                                         : undefined
                                 }

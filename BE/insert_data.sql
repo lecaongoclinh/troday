@@ -5004,6 +5004,9 @@ INSERT INTO `notifications` (`user_id`, `type`, `title`, `content`, `resource_ty
 -- BEGIN TENANT01 WORKFLOW DATA
 -- Kịch bản Nguyễn Minh An: thuê tại Thành Thái, đang tìm bạn ở cùng và khảo sát chỗ ở khác.
 -- Khối này dùng được riêng trong một giao dịch. Định danh ổn định để không tạo bản trùng khi nạp lại.
+-- Workbench có thể bật Safe Updates; chỉ tắt trong khối này rồi trả về giá trị ban đầu.
+SET @t1_old_safe_updates = @@SESSION.sql_safe_updates;
+SET SESSION sql_safe_updates = 0;
 SET @t1_now = UTC_TIMESTAMP(6), @t1_today = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR);
 SET @t1_id = (SELECT u.id FROM users u JOIN tenants t ON t.id = u.id
               WHERE u.email = 'tenant01@troday.example' AND u.status = 'ACTIVE');
@@ -5265,6 +5268,7 @@ WHERE n.resource_id IS NOT NULL AND NOT EXISTS (
       AND existing.event_key = CONCAT('seed-tenant01:', n.type, ':', n.resource_id));
 
 DROP TEMPORARY TABLE seed_tenant01_contexts;
+SET SESSION sql_safe_updates = @t1_old_safe_updates;
 -- END TENANT01 WORKFLOW DATA
 
 -- api_request_replays, post_embeddings và roommate_pair_feedback được tạo từ hoạt động ứng dụng.
