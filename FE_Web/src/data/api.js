@@ -3,7 +3,7 @@ import { localizeNotification, snapshotText, userFacingError } from '../../../sh
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
 import { roomSearchProfilePath } from '../../../shared/api/room-search-profile.ts';
 import { savedRoomSearchPath } from '../../../shared/api/room-saved-search.ts';
-import { chatPartner, groupChatConversations } from '../../../shared/api/chat.ts';
+import { chatMessagePage, chatMessageQuery, chatPartner, chatUnreadCount, groupChatConversations } from '../../../shared/api/chat.ts';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const SESSION_KEY = 'troday-session-v1';
@@ -71,6 +71,13 @@ export function contractData(c) { return { ...c, id: id(c.id), roomId: id(c.room
 export function invoiceData(i) { return { ...i, id: id(i.id), contractId: id(i.contractId), roomId: id(i.roomId), payerMemberId: id(i.payerId), code: i.invoiceNumber || `HĐ-${i.id}`, due: i.dueDate, items: (i.items || []).map(x => ({ ...x, price: num(x.unitPrice), quantity: num(x.quantity) })) }; }
 export function conversationData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), postId: id(c.postId), users: (c.participants || []).map(p => id(p.userId)), messages: [] }; }
 export function messageData(m, roomId) { return { ...m, id: id(m.id), senderId: id(m.senderId), sharedPostId: id(m.sharedPostId), roomId, text: m.content || '', time: m.sentAt?.slice(11, 16) || '' }; }
+export function chatMessagesPath(conversationId, before) {
+  return `/conversations/${conversationId}/messages?${new URLSearchParams(chatMessageQuery(before))}`;
+}
+export function chatHistoryPage(rows, conversation, before) {
+  const page = chatMessagePage(list(rows), before);
+  return { ...page, messages: page.messages.map(message => messageData(message, conversation.roomId)) };
+}
 export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.tenantId), location: p.preferredLocation || '', available: p.availableFrom, habits: p.habits || '' }; }
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
@@ -191,7 +198,13 @@ export async function loadData(user, route, signal) {
     );
     if (['landlord', 'admin'].includes(role)) common.push(['/contract-templates', rows => { data.templates = list(rows).map(t => ({ ...t, id: id(t.id) })); }]);
     const needed = ({ discover: ['/me/favorites', '/me/notifications'], profile: ['/me/notifications','/me/sessions','/me/identity-verifications','/me/landlord-verifications'], users: ['/admin/users','/me/notifications'], audit: ['/admin/moderation-actions','/admin/users','/me/notifications'], reports: ['/admin/reports','/me/notifications'], templates: ['/contract-templates','/me/notifications'], moderation: ['/admin/posts','/me/notifications'], verifications: ['/admin/identity-verifications','/admin/landlord-verifications','/admin/house-verifications','/me/notifications'] })[route.view];
-    await Promise.all(common.filter(([path]) => !needed || needed.includes(path)).map(async ([path, apply, fallback, optional]) => apply(await get(path, fallback, optional))));
+    const requests = common.filter(([path]) => !needed || needed.includes(path)).map(async ([path, apply, fallback, optional]) => apply(await get(path, fallback, optional)));
+    if (role === 'tenant' || role === 'landlord') {
+      requests.push(get('/me/notification-counts', null, true).then(counts => {
+        data.messagesUnread = chatUnreadCount(counts?.messagesUnread);
+      }));
+    }
+    await Promise.all(requests);
     if (role === 'tenant' && route.view === 'contracts' && !data.contracts.some(c => c.status === 'ACTIVE' && c.tenantId === me)) {
       try {
         const active = list(await allPages('/contracts?status=ACTIVE', { signal }));
@@ -248,8 +261,11 @@ export async function loadData(user, route, signal) {
         || (route.id || window.matchMedia('(min-width: 651px)').matches ? groups[0] : undefined);
       const conversations = current?.conversations.filter(c => chatPartner(c, me)) || [];
       await Promise.all(conversations.map(async conversation => {
-        const rows = await get(`/conversations/${conversation.id}/messages`);
-        conversation.messages = list(rows).map(m => messageData(m, conversation.roomId));
+        const rows = await get(chatMessagesPath(conversation.id), null);
+        if (rows !== null) {
+          conversation.history = chatHistoryPage(rows, conversation);
+          conversation.messages = conversation.history.messages;
+        }
       }));
       const postIds = new Set(conversations.flatMap(c => [c.postId, ...c.messages.map(m => m.sharedPostId)]));
       await Promise.all([...postIds].filter(p => p && !data.posts.some(x => x.id === p)).map(async p => {

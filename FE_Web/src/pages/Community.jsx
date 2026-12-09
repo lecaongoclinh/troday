@@ -1,17 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
-import { request, send } from '../data/api';
-import { chatPartner, chatTimeline, groupChatConversations } from '../../../shared/api/chat.ts';
+import { chatHistoryPage, chatMessagesPath, postData, request, roomData, send } from '../data/api';
+import { chatMessageUnread, chatPartner, chatTimeline, chatUnreadCount, groupChatConversations, mergeChatMessages, refreshChatPage } from '../../../shared/api/chat.ts';
 import { ROLES } from '../data/navigation';
 import { asset, dateLabel, shortMoney } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } from '../components/ui';
 import { ViewingActions, ViewingProposalActions } from './Rentals';
 
 export function Chats() {
-  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts } = useApp();
+  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts, reload } = useApp();
   const logRef = useRef();
+  const olderRequest = useRef(null), anchor = useRef(null), touchStart = useRef(null);
+  const followingLatest = useRef(true), openedThread = useRef(null);
+  const readMessages = useRef(new Map());
+  const [readingLatest, setReadingLatest] = useState(true);
+  const [history, setHistory] = useState({ key: null, pages: {}, posts: {} });
+  const [loadingOlder, setLoadingOlder] = useState(false), [olderError, setOlderError] = useState('');
   const [query, setQuery] = useState('');
   const [sending, setSending] = useState(false), sendKeys = useRef(new Map());
   const visible = data.conversations.filter(c => c.users.includes(me));
@@ -31,20 +37,130 @@ export function Chats() {
   const { roomContext, post, title: roomTitle } = inquiry ? roomInfo(current) : {};
   const canView = post?.public && roomContext?.status === 'AVAILABLE';
   const peerRole = c => c.type === 'ROOMMATE' ? 'Bạn ở ghép' : role === 'landlord' ? 'Người thuê' : 'Chủ trọ';
-  const timeline = twoParty ? chatTimeline(conversations, c => c.messages) : [];
+  const historyKey = group?.key;
+  const savedHistory = history.key === historyKey ? history : null;
+  const pageFor = c => savedHistory?.pages[c.id] ?? c.history;
+  const timeline = twoParty ? chatTimeline(conversations, c => pageFor(c)?.messages ?? c.messages) : [];
   const lastMessageId = timeline.at(-1)?.messages.at(-1)?.id;
+  const hasOlder = twoParty && conversations.some(c => pageFor(c)?.before);
+  const emptyThread = twoParty && conversations.every(c => pageFor(c)?.messages.length === 0);
   const readState = JSON.stringify(twoParty ? conversations.flatMap(c => {
-    const last = c.messages.at(-1);
+    const last = c.messages.findLast(message => message.senderId !== me
+      && (c.lastReadAt === undefined || chatMessageUnread(message, c, me)));
     return last?.id ? [[c.id, last.id]] : [];
   }) : []);
   const threadOpen = Boolean(route.id);
   useEffect(() => {
-    if (document.hidden || (!threadOpen && window.matchMedia('(max-width: 650px)').matches) || !logRef.current?.getClientRects().length) return;
-    for (const [conversationId, lastReadMessageId] of JSON.parse(readState)) {
-      request(`/conversations/${conversationId}/read-state`, { method: 'PUT', body: { lastReadMessageId } }).catch(() => {});
+    anchor.current = null;
+    setLoadingOlder(false);
+    setOlderError('');
+    return () => {
+      olderRequest.current?.abort();
+      olderRequest.current = null;
+    };
+  }, [historyKey]);
+  useEffect(() => {
+    if (!historyKey) return;
+    setHistory(previous => {
+      const sameGroup = previous.key === historyKey;
+      const pages = sameGroup ? { ...previous.pages } : {};
+      for (const conversation of data.conversations) {
+        if (conversation.history) {
+          pages[conversation.id] = refreshChatPage(pages[conversation.id], conversation.history);
+        }
+      }
+      return { key: historyKey, pages, posts: sameGroup ? previous.posts : {} };
+    });
+  }, [data.conversations, historyKey]);
+  useEffect(() => {
+    const markRead = async () => {
+      if (!readingLatest || document.hidden || (!threadOpen && window.matchMedia('(max-width: 650px)').matches)
+        || !logRef.current?.getClientRects().length) return;
+      const pending = JSON.parse(readState).filter(([conversationId, lastReadMessageId]) =>
+        readMessages.current.get(conversationId) !== lastReadMessageId);
+      if (!pending.length) return;
+      const results = await Promise.allSettled(pending.map(async ([conversationId, lastReadMessageId]) => {
+        readMessages.current.set(conversationId, lastReadMessageId);
+        try {
+          await request(`/conversations/${conversationId}/read-state`, { method: 'PUT', body: { lastReadMessageId } });
+        } catch (error) {
+          if (readMessages.current.get(conversationId) === lastReadMessageId) readMessages.current.delete(conversationId);
+          throw error;
+        }
+      }));
+      if (results.some(result => result.status === 'fulfilled')) void reload({ background: true });
+    };
+    void markRead();
+    document.addEventListener('visibilitychange', markRead);
+    return () => document.removeEventListener('visibilitychange', markRead);
+  }, [readState, readingLatest, reload, threadOpen]);
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (!log?.getClientRects().length) {
+      openedThread.current = null;
+      return;
     }
-  }, [readState, threadOpen]);
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [group?.key, lastMessageId]);
+    const opening = openedThread.current !== historyKey;
+    openedThread.current = historyKey;
+    if (anchor.current?.key === historyKey) {
+      const { id, offset } = anchor.current;
+      const row = log.querySelector(`[data-chat-message="${CSS.escape(id)}"]`);
+      if (row) log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top - offset;
+      anchor.current = null;
+    } else if (opening || followingLatest.current) {
+      followingLatest.current = true;
+      log.scrollTop = log.scrollHeight;
+      setReadingLatest(true);
+    }
+  }, [historyKey, history, lastMessageId, threadOpen]);
+
+  const loadOlder = async () => {
+    if (!hasOlder || olderRequest.current) return;
+    const controller = new AbortController();
+    olderRequest.current = controller;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const pages = await Promise.all(conversations.filter(c => pageFor(c)?.before).map(async c => {
+        const before = pageFor(c).before;
+        const rows = await request(chatMessagesPath(c.id, before), { signal: controller.signal });
+        return { id: c.id, before, page: chatHistoryPage(rows, c, before) };
+      }));
+      const postIds = new Set(pages.flatMap(({ page }) => page.messages.map(m => m.sharedPostId).filter(Boolean)));
+      const posts = await Promise.all([...postIds].filter(id => !savedHistory?.posts[id] && !data.posts.some(p => p.id === id)).map(async id => {
+        const post = await request(`/posts/${id}`, { signal: controller.signal }).catch(() => null);
+        return [id, post];
+      }));
+      if (controller.signal.aborted) return;
+      const log = logRef.current;
+      if (log) {
+        const top = log.getBoundingClientRect().top;
+        const row = [...log.querySelectorAll('[data-chat-message]')].find(el => el.getBoundingClientRect().bottom > top);
+        if (row) anchor.current = { key: historyKey, id: row.dataset.chatMessage, offset: row.getBoundingClientRect().top - top };
+      }
+      followingLatest.current = false;
+      setReadingLatest(false);
+      setHistory(previous => {
+        if (previous.key !== historyKey) return previous;
+        const merged = { ...previous.pages };
+        for (const { id, before, page } of pages) {
+          const current = merged[id];
+          if (current?.before === before) {
+            merged[id] = { messages: mergeChatMessages(page.messages, current.messages), before: page.before };
+          }
+        }
+        return { ...previous, pages: merged, posts: { ...previous.posts, ...Object.fromEntries(posts) } };
+      });
+    } catch {
+      if (!controller.signal.aborted) setOlderError('Chưa tải được tin nhắn cũ.');
+    } finally {
+      if (olderRequest.current === controller) {
+        olderRequest.current = null;
+        setLoadingOlder(false);
+      }
+    }
+  };
+
   const sendMessage = async e => {
     e.preventDefault();
     const text = drafts[current?.id]?.trim();
@@ -56,11 +172,16 @@ export function Chats() {
       sendKeys.current.set(current.id, attempt);
     }
     const result = await run(() => execute(() => send(`/conversations/${current.id}/messages`, { type: 'TEXT', content: text, clientMessageKey: attempt.key })), '');
-    if (result) { sendKeys.current.delete(current.id); setDrafts(prev => ({ ...prev, [current.id]: '' })); }
+    if (result) {
+      sendKeys.current.delete(current.id);
+      setDrafts(prev => ({ ...prev, [current.id]: '' }));
+      followingLatest.current = true;
+      if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+    }
     setSending(false);
   };
   return <>
-    <PageHeader title="Tin nhắn" description="Trao đổi với chủ trọ và những người đã kết nối." />
+    <h1 className="sr-only">Tin nhắn</h1>
     <div className={`chat-shell ${route.id ? 'thread-open' : ''}`}>
       <aside className="chat-contacts">
         <div className="chat-contact-head">
@@ -70,30 +191,51 @@ export function Chats() {
         <div className="contact-list">
           {contacts.map(contact => {
             const c = contact.conversations[0];
-            const other = c.users.find(id => id !== me), recent = c.messages.at(-1);
+            const other = c.users.find(id => id !== me), recent = c.messages.at(-1) ?? c.lastMessage;
+            const unread = contact.conversations.reduce((sum, conversation) => sum + chatUnreadCount(conversation.unreadCount), 0);
             const name = person(other).name;
             if (!name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'))) return null;
             const listing = data.posts.find(p => p.id === c.postId);
-            return <button type="button" key={contact.key} className={`contact ${group?.key === contact.key ? 'active' : ''}`} onClick={() => navigate('chats', group?.key === contact.key ? current.id : c.id)}>
+            return <button type="button" key={contact.key} className={`contact ${group?.key === contact.key ? 'active' : ''}${unread ? ' contact-unread' : ''}`} onClick={() => navigate('chats', group?.key === contact.key ? current.id : c.id)}>
               <Avatar id={other} /><span className="contact-copy"><strong className="contact-name">{name}</strong>
                 <small>{peerRole(c)}</small>
-                <span className="contact-preview">{recent?.sharedPostId ? 'Đã chia sẻ tin phòng' : recent?.text || listing?.title || 'Bắt đầu cuộc trò chuyện'}</span>
-              </span><small className="contact-time">{recent?.time}</small>
+                <span className="contact-preview">{recent?.sharedPostId ? 'Đã chia sẻ tin phòng' : recent?.text || recent?.content || listing?.title || 'Bắt đầu cuộc trò chuyện'}</span>
+              </span><span className="contact-status">
+                <small className="contact-time">{recent?.time ?? recent?.sentAt?.slice(11, 16)}</small>
+                {unread > 0 && <span className="chat-unread-dot" role="img" aria-label={`${unread} tin chưa đọc`} />}
+              </span>
             </button>;
           })}
           {!contacts.length && <Empty title="Chưa có cuộc trò chuyện">Mở tin phòng và nhắn tin với chủ trọ.</Empty>}
         </div>
       </aside>
-      {current ? <section className="chat-pane" aria-label={`Hội thoại với ${person(peer).name}`}>
+      {current ? <section className={`chat-pane${emptyThread ? ' chat-pane-empty' : ''}`} aria-label={`Hội thoại với ${person(peer).name}`}>
         <div className="chat-pane-head">
           <Button className="mobile-back" icon="arrow-left" aria-label="Danh sách tin nhắn" onClick={() => navigate('chats')} />
           <Avatar id={peer} />
           <div className="chat-person-name"><strong>{person(peer).name}</strong><small>{peerRole(current)}{roomContext?.code ? ` · ${roomContext.code}` : ''}</small></div>
+          {emptyThread && <Button variant="small" aria-label="Tải lại tin nhắn" icon="refresh-cw" onClick={() => reload({ background: true })} />}
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
         </div>
-        <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite">
+        <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite"
+          onScroll={({ currentTarget: log }) => {
+            followingLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 96;
+            setReadingLatest(followingLatest.current);
+            if (!followingLatest.current && log.scrollTop <= 4 && !olderError) void loadOlder();
+          }}
+          onWheel={event => { if (event.deltaY < 0 && event.currentTarget.scrollTop <= 4 && !olderError) void loadOlder(); }}
+          onTouchStart={event => { touchStart.current = event.currentTarget.scrollTop <= 4 ? event.touches[0]?.clientY : null; }}
+          onTouchEnd={event => {
+            if (touchStart.current != null && event.changedTouches[0]?.clientY - touchStart.current > 42 && !olderError) void loadOlder();
+            touchStart.current = null;
+          }}>
           {twoParty ? <>
+            {(hasOlder || loadingOlder || olderError) && <div className="chat-history-controls">
+              {loadingOlder ? <span role="status" aria-label="Đang tải tin nhắn cũ" className="chat-history-spinner" />
+                : <><button type="button" onClick={loadOlder}>{olderError ? 'Thử lại' : 'Tải tin nhắn cũ hơn'}</button>
+                  {olderError && <p role="alert">{olderError}</p>}</>}
+            </div>}
             {timeline.map(({ conversation, messages }) => {
               const info = roomInfo(conversation);
               const detail = info.post ? ['detail', info.post.id] : info.roomContext ? ['room-detail', info.roomContext.id] : null;
@@ -102,21 +244,26 @@ export function Chats() {
               return <div key={`${conversation.id}:${messages[0]?.id ?? 'empty'}`}>
                 {conversation.type === 'ROOM_INQUIRY' ? <button type="button" className="shared-post-card chat-room-event" disabled={!detail} onClick={() => { if (detail) navigate(...detail); }}>
                   {photo ? <img src={asset(photo)} alt="" /> : <Icon name="building-2" />}<span><strong>{info.title}</strong>{price > 0 && <small>{shortMoney(price)} / tháng</small>}</span>
-                </button> : <p className="chat-connection-note">Trao đổi ở ghép</p>}
-                {messages.map((m, index) => <div key={m.id}>
+                </button> : <p className="chat-connection-note">{emptyThread ? 'Hai bạn đã kết nối để trao đổi về việc ở ghép.' : 'Trao đổi ở ghép'}</p>}
+                {messages.map((m, index) => <div key={m.id} data-chat-message={m.id}>
                   {m.sentAt && m.sentAt.slice(0, 10) !== messages[index - 1]?.sentAt?.slice(0, 10) && <div className="chat-day-divider">{dateLabel(m.sentAt)}</div>}
-                  <div className={`message-row ${m.senderId === me ? 'mine' : ''}`}>
+                  <div className={`message-row ${m.senderId === me ? 'mine' : ''}${chatMessageUnread(m, conversation, me) ? ' message-unread' : ''}`}>
                     {m.senderId !== me && <Avatar id={m.senderId} />}
                     <div className="message-bubble">
-                      {m.sharedPostId && <SharedPost id={m.sharedPostId} />}
+                      {m.sharedPostId && <SharedPost id={m.sharedPostId} olderPost={savedHistory?.posts[m.sharedPostId]} />}
                       {m.text && <div className="message-text">{m.text}</div>}
                       <small className="message-meta">{m.time}</small>
                     </div>
+                    {chatMessageUnread(m, conversation, me) && <span className="chat-unread-dot" role="img" aria-label="Chưa đọc" />}
                   </div>
                 </div>)}
-                {!messages.length && <p className="muted tiny">Gửi lời chào để bắt đầu cuộc trò chuyện.</p>}
               </div>;
             })}
+            {emptyThread && <div className="chat-empty-state">
+              <span><Icon name="message-circle" /></span>
+              <h2>Bắt đầu cuộc trò chuyện</h2>
+              <p>Gửi lời chào để bắt đầu trao đổi.</p>
+            </div>}
             {inquiry && <ChatViewings conversation={current} post={post} />}
           </> : <Empty title="Hội thoại cần kiểm tra quyền truy cập">Chưa thể hiển thị nội dung của cuộc trò chuyện này.</Empty>}
         </div>
@@ -128,10 +275,10 @@ export function Chats() {
             </select>
           </div> : inquiry && <div className="chat-room-picker"><Icon name="building-2" /><span>Trao đổi về</span><strong>{roomTitle}</strong></div>}
           <div className="chat-compose-row">
-            <textarea name="message" aria-label="Nhập tin nhắn" placeholder="Nhập tin nhắn..." rows={1} maxLength={2000}
+            <textarea name="message" aria-label="Nhập tin nhắn" placeholder={emptyThread ? 'Viết lời nhắn của bạn…' : 'Nhập tin nhắn...'} rows={1} maxLength={2000}
               value={drafts[current.id] || ''} onChange={e => setDrafts(prev => ({ ...prev, [current.id]: e.target.value }))}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendMessage(e); } }} />
-            <Button type="submit" variant="primary" icon="send" aria-label="Gửi tin nhắn" disabled={sending || !twoParty || !drafts[current.id]?.trim()} />
+            <Button type="submit" variant="primary" icon="send" aria-label="Gửi tin nhắn" disabled={sending || !twoParty || !drafts[current.id]?.trim()}>{emptyThread && 'Gửi tin nhắn'}</Button>
           </div>
           <small className="composer-help">Enter để gửi · Shift + Enter để xuống dòng</small>
         </form>
@@ -177,7 +324,12 @@ function ChatViewings({ conversation, post }) {
     })}
   </section>);
 }
-function SharedPost({ id }) { const { data, room, navigate } = useApp(); const p = data.posts.find(p => p.id === id), r = room(p?.roomId); return p && r && p.status === 'APPROVED' ? <button type="button" className="shared-post-card" onClick={() => navigate('detail', id)}><img src={asset(p.photo)} alt="" /><span><strong>{p.title}</strong><small>{shortMoney(r.price)} / tháng · {r.area} m²</small></span></button> : <p className="muted tiny">Tin phòng không còn hiển thị.</p>; }
+function SharedPost({ id, olderPost }) {
+  const { data, room, navigate } = useApp();
+  const p = data.posts.find(p => p.id === id) ?? (olderPost && postData(olderPost));
+  const r = room(p?.roomId) ?? (olderPost?.room && roomData(olderPost.room));
+  return p && r && p.status === 'APPROVED' ? <button type="button" className="shared-post-card" onClick={() => navigate('detail', id)}><img src={asset(p.photo)} alt="" /><span><strong>{p.title}</strong><small>{shortMoney(r.price)} / tháng · {r.area} m²</small></span></button> : <p className="muted tiny">Tin phòng không còn hiển thị.</p>;
+}
 
 export function Roommates() {
   const { data, route, me, person, execute, run, openRoommateChat, openDialog } = useApp();

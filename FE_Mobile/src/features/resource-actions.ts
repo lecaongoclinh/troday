@@ -214,14 +214,5 @@ export function listActions(
                   ]
                 : []),
         ];
-    if (feature === "notifications")
-        return [
-            {
-                id: 88,
-                title: item.isRead ? "Đánh dấu chưa đọc" : "Đánh dấu đã đọc",
-                params: { notificationId: id },
-                initial: { isRead: !item.isRead },
-            },
-        ];
     return [];
 }

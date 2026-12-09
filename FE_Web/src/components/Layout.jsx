@@ -31,6 +31,7 @@ export default function Layout({ children }) {
       ? role === 'tenant' ? 'discover' : role === 'admin' ? 'moderation' : 'listings'
       : route.view;
   const unread = data.notifications.filter(notification => notification.userId === me && !notification.read).length;
+  const messagesUnread = data.messagesUnread ?? 0;
   const mobile = role === 'tenant'
     ? ['discover', 'favorites', 'chats', 'contracts']
     : role === 'landlord'
@@ -43,10 +44,14 @@ export default function Layout({ children }) {
       type="button"
       className={`nav-link ${active === id ? 'active' : ''}`}
       aria-current={active === id ? 'page' : undefined}
+      aria-label={id === 'chats' ? `${label}${messagesUnread ? `, ${messagesUnread} tin chưa đọc` : ''}` : undefined}
       onClick={() => navigate(id)}
       data-view={id}
     >
-      <Icon name={glyph} />
+      {id === 'chats' ? <span className="nav-message-icon" aria-hidden="true">
+        <Icon name={glyph} />
+        {messagesUnread > 0 && <span className="chat-unread-badge">{messagesUnread > 99 ? '99+' : messagesUnread}</span>}
+      </span> : <Icon name={glyph} />}
       <span>{label}</span>
     </button>
   );

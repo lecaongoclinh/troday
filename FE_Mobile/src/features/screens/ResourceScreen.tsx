@@ -62,7 +62,7 @@ function changeProposal(data: RecordValue): RecordValue {
 }
 export function ResourceScreen({ route, navigation }: Props) {
     const { endpointId, params, title, kind, postPreview } = route.params;
-    const { role, user } = useApp(),
+    const { role, user, invalidate } = useApp(),
         state = useApi(endpointId, { params });
     useForegroundRefresh(kind === "viewing" && Boolean(user), state.refresh);
     const previewFallback = kind === "post" && state.error?.status === 404 ? postPreview : undefined;
@@ -92,7 +92,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                     accessibilityRole="button"
                     accessibilityLabel="Tải lại"
                     disabled={state.loading}
-                    onPress={state.refresh}
+                    onPress={kind === "conversation" ? invalidate : state.refresh}
                     style={{
                         minWidth: 44,
                         minHeight: 44,
@@ -105,7 +105,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                 </Pressable>
             ),
         });
-    }, [navigation, state.refresh, state.loading, kind, headerTitle, peerRole]);
+    }, [navigation, state.refresh, state.loading, kind, headerTitle, peerRole, invalidate]);
     const proposal = kind === "change" ? changeProposal(data) : {};
     const status = String(data.status ?? "");
     const residentForReview = kind === "contract" && role === "tenant" && Array.isArray(data.members)

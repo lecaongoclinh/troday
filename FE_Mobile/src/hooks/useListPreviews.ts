@@ -3,6 +3,7 @@ import { useApp } from "../contexts/AppContext";
 import { endpoint } from "../api/catalog";
 import { isRecord } from "../api/types";
 import type { RecordValue } from "../api/types";
+import { chatMessagePage } from "../../../shared/api/chat.ts";
 
 // Optional read-only context: deduplicate rooms and limit concurrent requests.
 // A missing preview never blocks opening the underlying resource.
@@ -50,7 +51,7 @@ export function useListPreviews(
                 kind === "conversation" &&
                 typeof row.id === "string" &&
                 row.lastMessageId &&
-                !isRecord(row.lastMessage)
+                (!isRecord(row.lastMessage) || String(row.lastMessage.id) !== String(row.lastMessageId))
             )
                 tasks.set(`message:${row.id}`, {
                     endpointId: 79,
@@ -97,12 +98,12 @@ export function useListPreviews(
                             params: task.params,
                             signal: controller.signal,
                             ...(task.endpointId === 79
-                                ? { query: { limit: 1 } }
+                                ? { query: { limit: 1 }, all: true }
                                 : {}),
                         });
-                        const value = Array.isArray(result.data)
-                            ? result.data.at(-1)
-                            : result.data;
+                        const value = task.endpointId === 79 && Array.isArray(result.data)
+                            ? chatMessagePage(result.data.filter(isRecord)).messages.at(-1)
+                            : Array.isArray(result.data) ? result.data.at(-1) : result.data;
                         if (isRecord(value)) data[key] = value;
                     }),
                 );

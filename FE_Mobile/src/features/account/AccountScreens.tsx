@@ -124,7 +124,7 @@ export function ConnectionScreen({
           Địa chỉ bao gồm tiền tố /api/v1. Thay đổi kết nối sẽ đăng xuất tài
           khoản hiện tại.
         </Text>
-        {error && (
+        {Boolean(error) && (
           <Text accessibilityRole="alert" style={ui.error}>
             {error}
           </Text>

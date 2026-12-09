@@ -173,6 +173,7 @@ export function ResourcePresentation({
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Xem ${title}`}
+                accessibilityHint={unread > 0 ? `${unread} tin chưa đọc` : undefined}
                 onPress={onPress}
                 disabled={!onPress}
                 style={({ pressed }) => [
@@ -199,7 +200,7 @@ export function ResourcePresentation({
                             ui.muted,
                             unread > 0 && {
                                 color: colors.ink,
-                                fontFamily: fonts.medium,
+                                fontFamily: fonts.bold,
                             },
                         ]}
                         numberOfLines={1}
@@ -214,11 +215,7 @@ export function ResourcePresentation({
                         </Text>
                     )}
                     {unread > 0 ? (
-                        <View style={s.unread}>
-                            <Text style={s.unreadText}>
-                                {unread > 99 ? "99+" : unread}
-                            </Text>
-                        </View>
+                        <View testID="conversation-unread-dot" style={s.unread} />
                     ) : (
                         <Icon
                             name="chevron-right"
@@ -456,17 +453,9 @@ const s = StyleSheet.create({
         borderBottomColor: colors.line,
     },
     unread: {
-        minWidth: 20,
-        height: 20,
-        paddingHorizontal: 5,
-        borderRadius: 10,
-        backgroundColor: colors.teal,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    unreadText: {
-        color: colors.white,
-        fontSize: 10,
-        fontFamily: fonts.semibold,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: colors.red,
     },
 });

@@ -7,6 +7,7 @@ import com.troday.api.controller.*;
 import com.troday.api.dto.ApiResponseDto;
 import com.troday.api.service.*;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Real Spring/Jackson/controller contract; repositories and DB are out of scope. */
-@WebMvcTest({AccountController.class, PostController.class, ViewingController.class, BillingController.class})
+@WebMvcTest({AccountController.class, PostController.class, ViewingController.class, BillingController.class, MessagingController.class})
 @Import(WebConfig.class)
 class FrontendContractTest {
     @Autowired MockMvc mvc;
@@ -33,6 +34,7 @@ class FrontendContractTest {
     @MockitoBean RoomSearchProfiles roomSearchProfiles;
     @MockitoBean ViewingService viewings;
     @MockitoBean BillingService billing;
+    @MockitoBean MessagingService messaging;
     @MockitoBean org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test void loginUsesBackendEnvelopeAndStringId() throws Exception {
@@ -53,6 +55,17 @@ class FrontendContractTest {
         mvc.perform(get("/api/v1/posts")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].id").value("101"))
                 .andExpect(jsonPath("$.meta.pagination.page").value(1));
+    }
+
+    @Test void chatCursorPageKeepsAllMessagesReturnedByTheService() throws Exception {
+        var latest = IntStream.rangeClosed(71, 101).mapToObj(id -> Map.of("id", id)).toList();
+        doReturn(ApiResponseDto.ok("/api/v1", "GET", latest))
+                .when(messaging).messageList(any(HttpServletRequest.class), eq(5L));
+        mvc.perform(get("/api/v1/conversations/5/messages").param("limit", "31"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(31))
+                .andExpect(jsonPath("$.data[30].id").value("101"))
+                .andExpect(jsonPath("$.meta.pagination").doesNotExist());
     }
 
     @Test void proposalReceivesTheFieldsTheFrontendSends() throws Exception {

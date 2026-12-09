@@ -19,6 +19,10 @@ import { features, roleNavigation } from "../features/config";
 import { FeatureScreen } from "../features/screens/FeatureScreen";
 import { colors, fonts, ui } from "../theme";
 import { Icon } from "./common";
+import { useApi } from "../hooks/useApi";
+import { useForegroundRefresh } from "../hooks/useForegroundRefresh";
+import { isRecord } from "../api/types";
+import { chatUnreadCount } from "../../../shared/api/chat.ts";
 
 export function AppShell() {
     const app = useApp(),
@@ -34,6 +38,12 @@ export function AppShell() {
             : app.role === "admin"
               ? ["dashboard", "verifications", "moderation", "profile"]
               : ["discover", "favorites", "chats", "profile"];
+    const signedIn = Boolean(app.user);
+    const counts = useApi(signedIn ? 87 : null);
+    useForegroundRefresh(signedIn, counts.refresh);
+    const unreadCounts = signedIn && isRecord(counts.result?.data) ? counts.result.data : undefined;
+    const unread = nav.includes("chats") ? chatUnreadCount(unreadCounts?.messagesUnread) : 0;
+    const unreadNotifications = chatUnreadCount(unreadCounts?.notificationsUnread);
     useEffect(() => {
         setActive(
             app.role === "landlord" || app.role === "admin"
@@ -68,6 +78,7 @@ export function AppShell() {
                     <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Thông báo"
+                        accessibilityHint={unreadNotifications > 0 ? `${unreadNotifications} thông báo chưa đọc` : undefined}
                         style={s.headerButton}
                         onPress={() =>
                             navigation.navigate("Feature", {
@@ -76,6 +87,9 @@ export function AppShell() {
                         }
                     >
                         <Icon name="bell" size={22} color={colors.ink} />
+                        {unreadNotifications > 0 && (
+                            <UnreadCountBadge count={unreadNotifications} testID="notification-unread-badge" />
+                        )}
                     </Pressable>
                     <Pressable
                         accessibilityRole="button"
@@ -101,6 +115,7 @@ export function AppShell() {
                         key={key}
                         accessibilityRole="tab"
                         accessibilityLabel={features[key].title}
+                        accessibilityHint={key === "chats" && unread > 0 ? `${unread} tin chưa đọc` : undefined}
                         accessibilityState={{ selected: active === key }}
                         onPress={() => setActive(key)}
                         style={s.tab}
@@ -117,6 +132,7 @@ export function AppShell() {
                                 name={features[key].icon}
                                 color={active === key ? colors.teal : "#97A291"}
                             />
+                            {key === "chats" && unread > 0 && <UnreadCountBadge count={unread} testID="chat-unread-badge" />}
                         </View>
                         <Text
                             style={[
@@ -209,6 +225,7 @@ export function AppShell() {
                                     key={key}
                                     accessibilityRole="button"
                                     accessibilityLabel={`Mở ${features[key].title}`}
+                                    accessibilityHint={key === "chats" && unread > 0 ? `${unread} tin chưa đọc` : undefined}
                                     style={[
                                         ui.card,
                                         {
@@ -222,7 +239,10 @@ export function AppShell() {
                                         setMenu(false);
                                     }}
                                 >
-                                    <Icon name={features[key].icon} size={24} />
+                                    <View style={s.menuIcon}>
+                                        <Icon name={features[key].icon} size={24} />
+                                        {key === "chats" && unread > 0 && <UnreadCountBadge count={unread} testID="chat-unread-badge" />}
+                                    </View>
                                     <Text style={[ui.text, { fontSize: 12 }]}>
                                         {features[key].title}
                                     </Text>
@@ -234,6 +254,11 @@ export function AppShell() {
             </Modal>
         </SafeAreaView>
     );
+}
+function UnreadCountBadge({ count, testID }: { count: number; testID: string }) {
+    return <View testID={testID} accessible={false} pointerEvents="none" style={s.unreadBadge}>
+        <Text style={s.unreadBadgeText}>{count > 99 ? "99+" : count}</Text>
+    </View>;
 }
 const s = StyleSheet.create({
     app: { flex: 1, backgroundColor: colors.page },
@@ -301,6 +326,13 @@ const s = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
+    menuIcon: { alignSelf: "flex-start" },
+    unreadBadge: {
+        position: "absolute", top: -4, right: -3, minWidth: 17, height: 17,
+        paddingHorizontal: 3, borderRadius: 9, backgroundColor: colors.red,
+        borderColor: colors.white, borderWidth: 1, justifyContent: "center", alignItems: "center",
+    },
+    unreadBadgeText: { color: colors.white, fontFamily: fonts.bold, fontSize: 9, lineHeight: 12 },
     tabText: {
         fontFamily: fonts.medium,
         color: colors.muted,
