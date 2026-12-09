@@ -29,6 +29,13 @@ async function main() {
         profile: {},
     };
     let currentUser = fixtureUser;
+    const fixtureNotifications = [
+        { id: 701, type: "NEW_MESSAGE", title: "Tin nhắn mới", content: "Bạn có tin nhắn mới",
+            messagePreview: { senderName: "Bảo Ngọc", content: "Mình có thể xem phòng lúc 18 giờ không?" },
+            resourceType: "CONVERSATION", resourceId: 401, isRead: true, createdAt: "2026-12-09T13:20:00" },
+        { id: 702, type: "SYSTEM", title: "Lịch bảo trì", content: "Hệ thống bảo trì từ 22 giờ.",
+            isRead: false, createdAt: "2026-12-09T13:10:00" },
+    ];
     const fixtureInvoices = ["DRAFT", "PAID", "OVERDUE", "UNPAID"].map(
         (status, index) => ({
             id: 18 - index,
@@ -177,6 +184,11 @@ async function main() {
         lastMessageAt: "2026-11-30T09:20:00+07:00",
         participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 8, fullName: "Nguyễn Minh An", role: "LANDLORD" }],
     };
+    const relatedConversation = {
+        ...fixtureConversation, id: 403, roomId: 202, postId: null, lastMessageId: null, lastMessageAt: null,
+    };
+    let includeRelatedConversation = false;
+    let holdRelatedHistory = false;
     const fixtureRoommateConversation = {
         id: 402, type: "ROOMMATE", lastMessageAt: "2026-11-30T08:00:00Z",
         participants: [{ userId: 7, fullName: "Mobile API User", role: "TENANT" }, { userId: 9, fullName: "Trần Thu Hà", role: "TENANT" }],
@@ -192,6 +204,15 @@ async function main() {
             sentAt: "2026-11-30T09:20:00+07:00",
         },
     ];
+    const chatReads = new Map();
+    function chatReadData(id, messages) {
+        const last = chatReads.get(`${currentUser.id}:${id}`);
+        return {
+            lastReadAt: last?.sentAt ?? null,
+            lastReadMessageId: last?.id ?? null,
+            unreadCount: messages.filter(m => m.senderId !== currentUser.id && (!last || m.id > last.id)).length,
+        };
+    }
     const fixtureMatch = {
         profile: {
             id: 26,
@@ -247,7 +268,7 @@ async function main() {
                 authorization: req.headers.authorization,
                 idempotencyKey: req.headers["idempotency-key"],
             });
-            const respond = (data, status = 200) => {
+            const respond = (data, status = 200, pagination) => {
                 res.writeHead(status, { "Content-Type": "application/json" });
                 res.end(
                     JSON.stringify(
@@ -258,6 +279,7 @@ async function main() {
                                   method: req.method,
                                   data,
                                   timestamp: new Date().toISOString(),
+                                  ...(pagination ? { meta: { pagination } } : {}),
                               }
                             : { status, error: "Unauthorized" },
                     ),
@@ -328,6 +350,18 @@ async function main() {
                 return respond({ id: 302, status: "ACTIVE", purpose: "CONTRACT" });
             }
             if (url.pathname === "/api/v1/me") return respond(currentUser);
+            if (url.pathname === "/api/v1/me/notification-counts") return respond({
+                messagesUnread: chatReadData(401, fixtureMessages).unreadCount + chatReadData(402, roommateMessages).unreadCount,
+                notificationsUnread: fixtureNotifications.filter(item => !item.isRead).length,
+            });
+            if (url.pathname === "/api/v1/me/notifications") return respond(fixtureNotifications);
+            const notificationRead = url.pathname.match(/^\/api\/v1\/me\/notifications\/(\d+)\/read-state$/);
+            if (notificationRead && req.method === "PUT") {
+                const item = fixtureNotifications.find(row => row.id === Number(notificationRead[1]));
+                if (!item || body.isRead !== true) return respond(null, 422);
+                item.isRead = true;
+                return respond(item);
+            }
             if (url.pathname === "/api/v1/landlord/dashboard")
                 return respond({
                     houseCount: 8,
@@ -451,9 +485,29 @@ async function main() {
                 return respond(fixtureRoomService);
             }
             if (url.pathname === "/api/v1/conversations")
-                return respond([fixtureConversation, fixtureRoommateConversation]);
-            if (url.pathname === "/api/v1/conversations/401/messages")
-                return respond(fixtureMessages);
+                return respond([
+                    { ...fixtureConversation, ...chatReadData(401, fixtureMessages) },
+                    { ...fixtureRoommateConversation, ...chatReadData(402, roommateMessages) },
+                    ...(includeRelatedConversation ? [relatedConversation] : []),
+                ]);
+            const readChat = url.pathname.match(/^\/api\/v1\/conversations\/(401|402)\/read-state$/);
+            if (readChat && req.method === "PUT") {
+                const id = Number(readChat[1]), messages = id === 401 ? fixtureMessages : roommateMessages;
+                const message = messages.find(m => String(m.id) === String(body.lastReadMessageId));
+                if (message) chatReads.set(`${currentUser.id}:${id}`, message);
+                return respond({ conversationId: id, ...chatReadData(id, messages) });
+            }
+            if (url.pathname === "/api/v1/conversations/401/messages") {
+                const page = Number(url.searchParams.get("page") ?? 1);
+                const pageSize = Number(url.searchParams.get("pageSize") ?? 20);
+                const total = fixtureMessages.length;
+                const items = fixtureMessages.slice((page - 1) * pageSize, page * pageSize);
+                return respond({ items }, 200, { page, pageSize, total, totalPages: Math.ceil(total / pageSize) });
+            }
+            if (url.pathname === "/api/v1/conversations/403/messages") {
+                if (holdRelatedHistory) return;
+                return respond([]);
+            }
             if (url.pathname === "/api/v1/conversations/401/viewing-timeline")
                 return respond({
                     viewings: [fixtureViewing],
@@ -598,9 +652,9 @@ async function main() {
                     participants: [{ userId: 7 }, { userId: 8 }],
                 });
             if (url.pathname === "/api/v1/conversations/401")
-                return respond(fixtureConversation);
+                return respond({ ...fixtureConversation, ...chatReadData(401, fixtureMessages) });
             if (url.pathname === "/api/v1/conversations/402")
-                return respond(fixtureRoommateConversation);
+                return respond({ ...fixtureRoommateConversation, ...chatReadData(402, roommateMessages) });
             if (url.pathname === "/api/v1/conversations/402/messages")
                 return respond(roommateMessages);
             if (url.pathname === "/api/v1/conversations/402/post-shares" && req.method === "POST") {
@@ -998,6 +1052,24 @@ async function main() {
             checks.push(
                 "Login success notice automatically closes after 2.5 seconds",
             );
+            const notificationBadge = `document.querySelector('[data-testid="notification-unread-badge"]')`;
+            await waitFor(`${notificationBadge}?.textContent === '1'`);
+            await click(byLabel("Thông báo"));
+            await waitFor(`document.body.innerText.includes('Bảo Ngọc') &&
+                document.body.innerText.includes('Mình có thể xem phòng lúc 18 giờ không?') &&
+                document.body.innerText.includes('Hệ thống bảo trì từ 22 giờ.')`);
+            assert.equal(await evaluate(`document.body.innerText.includes('Bạn có tin nhắn mới')`), false);
+            assert.equal(await evaluate(`document.body.innerText.includes('Đánh dấu chưa đọc')`), false);
+            await screenshot("notifications-mobile");
+            await click(`document.querySelector('[data-testid="notification-702"]')`);
+            await waitFor(`!document.querySelector('[data-testid="notification-unread-dot"]')`);
+            assert.ok(fixtureNotifications[1].isRead);
+            await evaluate("history.back()");
+            await waitFor(`Boolean(${byLabel("Thông báo")}) && !${notificationBadge}`);
+            fixtureNotifications[1].isRead = false;
+            for (const stream of eventStreams) stream.write("event:notification\ndata:{}\n\n");
+            await waitFor(`${notificationBadge}?.textContent === '1'`);
+            checks.push("Notification bell updates live and the feed shows previews and marks individual items as read");
             await waitFor(`Boolean(${byLabel("Lưu tin")}) && (${byLabel("Lưu tin")}).getAttribute('aria-disabled') !== 'true'`);
             const favoriteWritesBefore = fixtureCalls.filter(call => call.path === "/api/v1/me/favorites/101" && call.method === "PUT").length;
             favoriteDelay = 1800;
@@ -1223,6 +1295,11 @@ async function main() {
             await waitFor(
                 `!!document.querySelector('textarea[aria-label="Nội dung tin nhắn"]')`,
             );
+            assert.ok(await evaluate(`(() => {
+                const input = document.querySelector('textarea[aria-label="Nội dung tin nhắn"]').getBoundingClientRect();
+                const send = (${byLabel("Gửi tin nhắn")}).getBoundingClientRect();
+                return input.right <= send.left && Math.abs(input.bottom - send.bottom) < 2 && Math.abs(input.top - send.top) < 2;
+            })()`), "The send button sits to the right of the mobile composer");
             await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes('Nguyễn Minh An')`);
             assert.ok(await evaluate(`document.querySelector('[data-testid="conversation-header"]').innerText.includes('Chủ trọ')`));
             await screenshot("conversation-header-landlord");
@@ -1359,6 +1436,7 @@ async function main() {
             await waitFor(
                 `document.body.innerText.includes('Bạn đến xem phòng lúc 18:30 nhé.')&&document.body.innerText.includes('Phòng A203')`,
             );
+            await waitFor(`!document.querySelector('[data-testid="chat-unread-badge"]')`);
             for (const [name, role] of [["Nguyễn Minh An", "Chủ trọ"], ["Trần Thu Hà", "Bạn ở ghép"]]) {
                 const contact = byLabel(`Xem ${name}`);
                 await waitFor(`Boolean(${contact})`);
@@ -1375,13 +1453,17 @@ async function main() {
             await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
             await screenshot("conversation-list-redesign");
             checks.push("Conversation list shows peer names with landlord/roommate tags, supports name and room search, and fits 320px");
+            const roommateHistory = roommateMessages.splice(0);
             await click(byLabel("Xem Trần Thu Hà"));
             await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes('Trần Thu Hà')`);
             assert.ok(await evaluate(`document.querySelector('[data-testid="conversation-header"]').innerText.includes('Bạn ở ghép')`));
+            await waitFor(`document.querySelector('[data-testid="chat-message-log"]')?.innerText.includes('Bắt đầu cuộc trò chuyện')`);
             await screenshot("conversation-header-roommate");
             await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
             await waitFor(`Boolean(${byLabel("Xem Nguyễn Minh An")})`);
+            roommateMessages.push(...roommateHistory);
             checks.push("Opening either chat type replaces the top-left Messages title with the peer name and role tag");
+            fixtureConversation.lastMessage = { ...fixtureMessages[0] };
             fixtureMessages.push({
                 id: 902,
                 senderId: 8,
@@ -1395,6 +1477,8 @@ async function main() {
             await waitFor(
                 `document.body.innerText.includes('Hẹn gặp bạn tại phòng A203.')`,
             );
+            await waitFor(`document.querySelector('[data-testid="chat-unread-badge"]')?.textContent === '1' &&
+                !!document.querySelector('[data-testid="conversation-unread-dot"]')`);
             checks.push("Authenticated server events refresh the conversation list without a manual reload");
             await input("Tìm cuộc trò chuyện", "không có cuộc trò chuyện này");
             await waitFor(
@@ -1404,6 +1488,64 @@ async function main() {
             await waitFor(
                 `document.body.innerText.includes('Hẹn gặp bạn tại phòng A203.')`,
             );
+            const backlog = Array.from({ length: 140 }, (_, index) => ({
+                id: 600 + index,
+                senderId: 8,
+                type: "TEXT",
+                content: `Lịch sử chat ${index + 1}`,
+                sentAt: "2026-11-29T08:00:00+07:00",
+            }));
+            fixtureMessages.unshift(...backlog);
+            const chatLog = `document.querySelector('[data-testid="chat-message-log"]')`;
+            const chatAtBottom = `(() => { const log = ${chatLog}; return log && log.scrollTop > 0
+                && log.scrollHeight - log.clientHeight - log.scrollTop < 4; })()`;
+            includeRelatedConversation = true;
+            const beforeOpeningChat = fixtureCalls.length;
+            await click(byLabel("Xem Nguyễn Minh An"));
+            await waitFor(`${chatLog}?.nextElementSibling?.querySelectorAll('[role="radio"]').length === 2`);
+            await waitFor(`(() => {
+                const log = ${chatLog};
+                const latest = Array.from(log?.querySelectorAll('[dir="auto"]') ?? [])
+                    .find(el => el.textContent === "Hẹn gặp bạn tại phòng A203.");
+                const bubble = latest?.getBoundingClientRect();
+                const viewport = log?.getBoundingClientRect();
+                return bubble && viewport && bubble.top >= viewport.top && bubble.bottom <= viewport.bottom && ${chatAtBottom};
+            })()`);
+            assert.ok(!fixtureCalls.slice(beforeOpeningChat).some(call => call.path === "/api/v1/conversations/401/messages" && call.query.before));
+            assert.equal(await evaluate(`!!(${byLabel("Cài đặt thông báo hội thoại")})`), false);
+            await evaluate(`${chatLog}.scrollTop = 140`);
+            await waitFor(`!!(${byLabel("Về tin mới nhất")})`);
+            await evaluate(`${chatLog}.scrollTop = 0`);
+            await waitFor(`${chatLog}?.innerText.includes("Lịch sử chat 100")`);
+            assert.ok(fixtureCalls.slice(beforeOpeningChat).some(call => call.path === "/api/v1/conversations/401/messages" && call.query.before));
+            const appendIncoming = (id, content) => {
+                fixtureMessages.push({ id, senderId: 8, type: "TEXT", content, sentAt: `2026-11-30T09:${id - 870}:00+07:00` });
+                fixtureConversation.lastMessageId = id;
+            };
+            appendIncoming(903, "Tin mới lúc đang xem lịch sử");
+            for (const stream of eventStreams) stream.write('event:message\ndata:{"conversationId":401}\n\n');
+            await waitFor(`${chatLog}?.innerText.includes("Tin mới lúc đang xem lịch sử")`);
+            assert.equal(await evaluate(chatAtBottom), false);
+            await click(byLabel("Về tin mới nhất"));
+            await waitFor(chatAtBottom);
+            appendIncoming(904, "Tin nhận qua nút tải lại");
+            await click(byLabel("Tải lại"));
+            await waitFor(`${chatLog}?.innerText.includes("Tin nhận qua nút tải lại") && ${chatAtBottom}`);
+            await waitFor(`!document.querySelector('[data-testid="chat-unread-badge"]') &&
+                (${byLabel("Tải lại")})?.getAttribute('aria-disabled') !== 'true'`);
+            holdRelatedHistory = true;
+            const beforeIncoming = fixtureCalls.length;
+            await click(byLabel("Tải lại"));
+            assert.ok(fixtureCalls.slice(beforeIncoming).some(call => call.path === "/api/v1/conversations/403/messages"));
+            appendIncoming(905, "Tin đến khi hội thoại khác đang tải");
+            for (const stream of eventStreams) stream.write('event:message\ndata:{"conversationId":401}\n\n');
+            await waitFor(`${chatLog}?.innerText.includes("Tin đến khi hội thoại khác đang tải") && ${chatAtBottom}`);
+            holdRelatedHistory = false;
+            includeRelatedConversation = false;
+            fixtureMessages.splice(0, backlog.length);
+            await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
+            await waitFor(`!!(${byLabel("Xem Nguyễn Minh An")})`);
+            checks.push("Chat opens with the newest message visible, loads older messages only when scrolling up, and follows incoming messages at the bottom");
             await click(byLabel("Tiện ích", "tab"));
             await click(byLabel("Mở Tìm bạn ở ghép"));
             await waitFor(

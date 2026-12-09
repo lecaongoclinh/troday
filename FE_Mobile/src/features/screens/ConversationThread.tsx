@@ -1,6 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+    ActivityIndicator,
+    AppState,
+    FlatList,
     Image,
+    Platform,
     Pressable,
     ScrollView,
     Text,
@@ -8,6 +12,7 @@ import {
     View,
     useWindowDimensions,
 } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { randomUUID } from "expo-crypto";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../../navigation/types";
@@ -30,12 +35,12 @@ import {
     Loading,
     Tag,
 } from "../../components/common";
-import { colors, ui } from "../../theme";
+import { colors, fonts, ui } from "../../theme";
 import { dateTime, money } from "../../utils/format";
 import { MutationAttempt } from "../forms/attempt";
 import { displayFieldValue, displayValue } from "../forms/labels";
 import { messagePreview, roomName } from "../presentation";
-import { chatPartner, chatTimeline, groupChatConversations } from "../../../../shared/api/chat.ts";
+import { chatMessageUnread, chatPartner, chatTimeline, groupChatConversations } from "../../../../shared/api/chat.ts";
 
 type Navigation = NativeStackNavigationProp<RootStackParamList, "Resource">;
 
@@ -72,39 +77,111 @@ export function Chat({
     const peer = chatPartner(conversation, me);
     const list = useApi(peer ? 77 : null, { all: true });
     const rows = Array.isArray(list.result?.data) ? list.result.data.filter(isRecord) : [];
-    const group = groupChatConversations([{ ...conversation, id: conversationId }, ...rows], me)[0];
+    const current = rows.find(item => item.id === conversationId) ?? { ...conversation, id: conversationId };
+    const group = groupChatConversations([current, ...rows], me)[0];
     const conversations = peer ? group.conversations : [];
     const enrich = useListPreviews(conversations, "chat-history");
     const threads = conversations.map(enrich);
     const [selectedId, setSelectedId] = useState(conversationId);
     const active = threads.find(item => item.id === selectedId) ?? threads[0];
     const activeId = typeof active?.id === "string" ? active.id : conversationId;
-    const { history, refresh } = useChatHistory(conversations.map(item => String(item.id)), list.refresh);
+    const { history, refresh, hasOlder, loadingOlder, olderError, loadOlder } =
+        useChatHistory(conversations.map(item => String(item.id)), list.refresh);
+    const showOlderControls = hasOlder || loadingOlder || Boolean(olderError);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const attempts = useRef(new Map<string, { messageKey: string; request: MutationAttempt }>());
     const readMessages = useRef(new Map<string, string>());
-    const log = useRef<React.ElementRef<typeof ScrollView>>(null);
+    const webLog = useRef<React.ElementRef<typeof ScrollView>>(null);
+    const nativeLog = useRef<FlatList<React.JSX.Element>>(null);
     const followNewMessages = useRef(true);
+    const [readingLatest, setReadingLatest] = useState(true);
+    const position = useRef({ offset: 0, height: 0, viewport: 0 });
+    const prependPosition = useRef<typeof position.current | null>(null);
+    const pullStart = useRef<number | null>(null);
     const currentAttempt = attempts.current.get(activeId);
     const text = drafts[activeId] ?? "";
     const sections = chatTimeline(threads.filter(item => history[String(item.id)]), item => history[String(item.id)].messages);
+    const latestMessageId = sections.at(-1)?.messages.at(-1)?.id;
     const firstRoomSection = sections.find(section => section.conversation.type === "ROOM_INQUIRY");
     const historyErrors = threads.filter(item => history[String(item.id)]?.error);
-    const { client } = app;
-    useEffect(() => {
-        if (!focused || !activeId || !me) return;
-        const latest = history[activeId]?.messages.findLast(message => typeof message.id === "string" && message.senderId !== me);
-        if (!latest || typeof latest.id !== "string" || readMessages.current.get(activeId) === latest.id) return;
-        const messageId = latest.id;
-        readMessages.current.set(activeId, messageId);
-        void client.request(endpoint(81), {
-            params: { conversationId: activeId }, body: { lastReadMessageId: messageId },
-        }).then(list.refresh).catch(() => {
-            if (readMessages.current.get(activeId) === messageId) readMessages.current.delete(activeId);
+    const emptyThread = threads.length > 0 && threads.every(item => {
+        const page = history[String(item.id)];
+        return page && !page.error && !page.messages.length;
+    });
+    const { client, invalidate } = app;
+    const readState = JSON.stringify(threads.flatMap(item => {
+        const id = String(item.id);
+        const latest = history[id]?.messages.findLast(message => typeof message.id === "string" && message.senderId !== me
+            && (item.lastReadAt === undefined || chatMessageUnread(message, item, me)));
+        return latest ? [[id, latest.id]] : [];
+    }));
+    const followLatest = useCallback(() => {
+        if (!followNewMessages.current || prependPosition.current) return;
+        webLog.current?.scrollToEnd({ animated: false });
+        nativeLog.current?.scrollToOffset({ offset: 0, animated: false });
+        setReadingLatest(true);
+    }, []);
+    useLayoutEffect(() => {
+        if (focused && latestMessageId != null) followLatest();
+    }, [focused, followLatest, latestMessageId]);
+
+    function jumpToLatest() {
+        prependPosition.current = null;
+        followNewMessages.current = true;
+        followLatest();
+    }
+
+    function loadPrevious() {
+        void loadOlder(() => {
+            followNewMessages.current = false;
+            setReadingLatest(false);
+            if (Platform.OS === "web") prependPosition.current = { ...position.current };
         });
-    }, [activeId, client, focused, history, list.refresh, me]);
+    }
+
+    function handleLogScroll({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) {
+        const previous = position.current;
+        const scrollRange = contentSize.height - layoutMeasurement.height;
+        const offsetFromOldest = Platform.OS === "web" ? contentOffset.y : scrollRange - contentOffset.y;
+        const nearLatest = scrollRange - offsetFromOldest < 96;
+        const movedTowardOlder = Platform.OS === "web"
+            ? contentOffset.y < previous.offset - 1
+            : contentOffset.y > previous.height - previous.viewport - previous.offset + 1;
+        position.current = { offset: offsetFromOldest, height: contentSize.height, viewport: layoutMeasurement.height };
+        // Layout changes also emit scroll events. Follow the user only when the offset actually moves.
+        if (nearLatest || movedTowardOlder) {
+            followNewMessages.current = nearLatest;
+            setReadingLatest(nearLatest);
+        }
+        if (movedTowardOlder && previous.offset > 12 && offsetFromOldest <= 12 && !olderError) loadPrevious();
+    }
+
+    useEffect(() => {
+        if (!focused || !readingLatest || !me) return;
+        const markRead = async () => {
+            if (AppState.currentState && AppState.currentState !== "active") return;
+            const pending = (JSON.parse(readState) as [string, string][])
+                .filter(([id, messageId]) => readMessages.current.get(id) !== messageId);
+            if (!pending.length) return;
+            const results = await Promise.allSettled(pending.map(async ([id, messageId]) => {
+                readMessages.current.set(id, messageId);
+                try {
+                    await client.request(endpoint(81), {
+                        params: { conversationId: id }, body: { lastReadMessageId: messageId },
+                    });
+                } catch (error) {
+                    if (readMessages.current.get(id) === messageId) readMessages.current.delete(id);
+                    throw error;
+                }
+            }));
+            if (results.some(result => result.status === "fulfilled")) invalidate();
+        };
+        void markRead();
+        const subscription = AppState.addEventListener("change", markRead);
+        return () => subscription.remove();
+    }, [client, focused, invalidate, me, readState, readingLatest]);
 
     async function send() {
         if (!peer || !active || busy || !text.trim()) return;
@@ -133,7 +210,7 @@ export function Chat({
             });
             attempts.current.delete(activeId);
             setDrafts(previous => ({ ...previous, [activeId]: "" }));
-            followNewMessages.current = true;
+            jumpToLatest();
             refresh();
             app.invalidate();
         } catch (caught) {
@@ -155,60 +232,113 @@ export function Chat({
         description="Cuộc trò chuyện cần có đúng hai người tham gia."
     />;
 
+    const logRows = [
+        showOlderControls && <View key="older" style={{ minHeight: 34, alignItems: "center", justifyContent: "center" }}>
+            {loadingOlder ? (
+                <ActivityIndicator color={colors.teal} accessibilityLabel="Đang tải tin nhắn cũ" />
+            ) : <>
+                <Pressable accessibilityRole="button" onPress={loadPrevious} style={{ padding: 8 }}>
+                    <Text style={[ui.text, { color: colors.teal }]}>{olderError ? "Thử lại" : "Tải tin nhắn cũ hơn"}</Text>
+                </Pressable>
+                {!!olderError && <Text accessibilityRole="alert" style={ui.error}>{olderError}</Text>}
+            </>}
+        </View>,
+        list.error && <ErrorState key="conversation-error" error={list.error} retry={list.refresh} />,
+        threads.some(item => !history[String(item.id)]) && <Loading key="loading" />,
+        ...sections.flatMap(section => {
+            const { conversation: item, messages } = section;
+            const post = linkedRoomPost(item);
+            const error = history[String(item.id)]?.error;
+            return [
+                <View key={`context:${item.id}:${messages[0]?.id ?? "empty"}`} style={{ gap: 8 }}>
+                    {section === firstRoomSection && <Text style={ui.section}>Phòng đã trao đổi</Text>}
+                    {post && typeof item.postId === "string" ? (
+                        <RoomLink post={post} id={item.postId} navigation={navigation} />
+                    ) : emptyThread && item.type === "ROOMMATE" ? (
+                        <Text style={ui.muted}>Hai bạn đã kết nối để trao đổi về việc ở ghép.</Text>
+                    ) : (
+                        <View style={[ui.card, ui.row]}>
+                            <Icon name={item.type === "ROOMMATE" ? "users" : "home"} size={18} />
+                            <Text style={[ui.text, { flex: 1 }]}>{chatContextLabel(item)}</Text>
+                        </View>
+                    )}
+                </View>,
+                ...messages.map((message, index) => (
+                    <ChatMessage
+                        key={String(message.id ?? `${item.id}:${index}`)}
+                        message={message}
+                        mine={message.senderId === me}
+                        unread={chatMessageUnread(message, item, me)}
+                        navigation={navigation}
+                    />
+                )),
+                !messages.length && error && <ErrorState key={`empty:${item.id}`} error={error} retry={refresh} />,
+            ];
+        }),
+        emptyThread && <EmptyState
+            key="empty"
+            icon="message-circle"
+            title="Bắt đầu cuộc trò chuyện"
+            description="Gửi lời chào để bắt đầu trao đổi."
+        />,
+        historyErrors.some(item => history[String(item.id)].messages.length > 0) && (
+            <ErrorState key="message-error" error={new ApiError("Chưa tải được tin nhắn mới.")} retry={refresh} />
+        ),
+    ].filter(React.isValidElement);
+
     return (
         <View style={{ flex: 1, backgroundColor: colors.page }}>
             {active.type === "ROOM_INQUIRY" && (
                 <ChatViewingContext key={activeId} conversation={active} peerId={String(peer.userId)} navigation={navigation} />
             )}
-            <ScrollView
-                ref={log}
-                testID="chat-message-log"
-                style={{ flex: 1 }}
-                contentContainerStyle={ui.body}
-                keyboardShouldPersistTaps="handled"
-                scrollEventThrottle={16}
-                onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-                    followNewMessages.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 96;
-                }}
-                onContentSizeChange={() => {
-                    if (followNewMessages.current) log.current?.scrollToEnd({ animated: false });
-                }}
-            >
-                {list.error && <ErrorState error={list.error} retry={list.refresh} />}
-                {threads.some(item => !history[String(item.id)]) && <Loading />}
-                {sections.map(section => {
-                    const { conversation: item, messages } = section;
-                    const post = linkedRoomPost(item);
-                    const error = history[String(item.id)]?.error;
-                    return (
-                        <View key={`${item.id}:${messages[0]?.id ?? "empty"}`} style={{ gap: 8 }}>
-                            {section === firstRoomSection && <Text style={ui.section}>Phòng đã trao đổi</Text>}
-                            {post && typeof item.postId === "string" ? (
-                                <RoomLink post={post} id={item.postId} navigation={navigation} />
-                            ) : (
-                                <View style={[ui.card, ui.row]}>
-                                    <Icon name={item.type === "ROOMMATE" ? "users" : "home"} size={18} />
-                                    <Text style={[ui.text, { flex: 1 }]}>{chatContextLabel(item)}</Text>
-                                </View>
-                            )}
-                            {messages.map((message, index) => (
-                                <ChatMessage
-                                    key={String(message.id ?? index)}
-                                    message={message}
-                                    mine={message.senderId === me}
-                                    navigation={navigation}
-                                />
-                            ))}
-                            {!messages.length && (error
-                                ? <ErrorState error={error} retry={refresh} />
-                                : <Text style={ui.muted}>Gửi lời chào để bắt đầu cuộc trò chuyện.</Text>)}
-                        </View>
-                    );
-                })}
-                {historyErrors.some(item => history[String(item.id)].messages.length > 0) && (
-                    <ErrorState error={new ApiError("Chưa tải được tin nhắn mới.")} retry={refresh} />
-                )}
-            </ScrollView>
+            {Platform.OS === "web" ? (
+                <ScrollView
+                    ref={webLog}
+                    testID="chat-message-log"
+                    style={{ flex: 1 }}
+                    contentContainerStyle={ui.body}
+                    keyboardShouldPersistTaps="handled"
+                    scrollEventThrottle={16}
+                    onLayout={event => {
+                        position.current.viewport = event.nativeEvent.layout.height;
+                        followLatest();
+                    }}
+                    onScroll={handleLogScroll}
+                    onTouchStart={event => {
+                        pullStart.current = position.current.offset <= 12 ? event.nativeEvent.pageY : null;
+                    }}
+                    onTouchEnd={event => {
+                        if (pullStart.current != null && event.nativeEvent.pageY - pullStart.current > 42 && !olderError)
+                            loadPrevious();
+                        pullStart.current = null;
+                    }}
+                    onContentSizeChange={(_, height) => {
+                        const previous = prependPosition.current;
+                        position.current.height = height;
+                        if (previous) {
+                            prependPosition.current = null;
+                            webLog.current?.scrollTo({ y: Math.max(0, previous.offset + height - previous.height), animated: false });
+                        } else followLatest();
+                    }}
+                >
+                    {logRows}
+                </ScrollView>
+            ) : (
+                <FlatList
+                    ref={nativeLog}
+                    testID="chat-message-log"
+                    inverted
+                    data={logRows.reverse()}
+                    keyExtractor={row => String(row.key)}
+                    renderItem={({ item }) => item}
+                    style={{ flex: 1 }}
+                    contentContainerStyle={[ui.body, { paddingTop: 28, paddingBottom: 18 }]}
+                    maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 96 }}
+                    keyboardShouldPersistTaps="handled"
+                    scrollEventThrottle={16}
+                    onScroll={handleLogScroll}
+                />
+            )}
             <View
                 style={{
                     padding: 12,
@@ -218,15 +348,20 @@ export function Chat({
                     borderColor: colors.line,
                 }}
             >
-                <Pressable accessibilityRole="button" accessibilityLabel="Cài đặt thông báo hội thoại"
-                    style={{ alignSelf: "flex-end", padding: 8 }} onPress={() => navigation.navigate("Operation", {
-                        endpointId: 82, params: { conversationId: activeId }, title: "Thông báo hội thoại",
-                        initial: { muted: Array.isArray(active.participants)
-                            ? active.participants.filter(isRecord).find(item => item.userId === me)?.muted === true : false },
-                        lockedFields: ["archived", "deleted"],
-                    })}>
-                    <Icon name="bell" size={18} />
-                </Pressable>
+                {!readingLatest && latestMessageId != null && (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Về tin mới nhất"
+                        onPress={() => {
+                            jumpToLatest();
+                            refresh();
+                        }}
+                        style={[ui.row, { alignSelf: "flex-end", backgroundColor: colors.soft, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 16 }]}
+                    >
+                        <Icon name="arrow-down" size={15} />
+                        <Text style={[ui.text, { color: colors.teal, fontSize: 12 }]}>Về tin mới nhất</Text>
+                    </Pressable>
+                )}
                 {threads.length > 1 ? (
                     <View style={{ gap: 5 }}>
                         <Text style={ui.muted}>Trao đổi về</Text>
@@ -260,24 +395,41 @@ export function Chat({
                         </Text>
                     </View>
                 )}
-                <TextInput
-                    accessibilityLabel="Nội dung tin nhắn"
-                    editable={!busy && !currentAttempt?.request.uncertain}
-                    style={[ui.input, { minHeight: 58, maxHeight: 150, textAlignVertical: "top", borderWidth: 0 }]}
-                    multiline
-                    value={text}
-                    onChangeText={value => setDrafts(previous => ({ ...previous, [activeId]: value }))}
-                    placeholder="Viết lời nhắn của bạn…"
-                    maxLength={2000}
-                />
+                <View style={[ui.row, { alignItems: "flex-end" }]}>
+                    <TextInput
+                        accessibilityLabel="Nội dung tin nhắn"
+                        editable={!busy && !currentAttempt?.request.uncertain}
+                        style={[ui.input, {
+                            flex: 1, minWidth: 0, minHeight: 48, maxHeight: 150,
+                            paddingVertical: 10, textAlignVertical: "center",
+                            borderColor: colors.line, borderRadius: 16,
+                        }]}
+                        multiline
+                        numberOfLines={Platform.OS === "web" ? 1 : undefined}
+                        value={text}
+                        onChangeText={value => setDrafts(previous => ({ ...previous, [activeId]: value }))}
+                        placeholder="Nhập tin nhắn…"
+                        placeholderTextColor={colors.muted}
+                        maxLength={2000}
+                    />
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={currentAttempt?.request.uncertain ? "Thử gửi lại" : "Gửi tin nhắn"}
+                        accessibilityState={{ busy, disabled: busy || !text.trim() }}
+                        disabled={busy || !text.trim()}
+                        onPress={() => void send()}
+                        style={({ pressed }) => ({
+                            width: 48, height: 48, borderRadius: 16,
+                            alignItems: "center", justifyContent: "center",
+                            backgroundColor: colors.teal,
+                            opacity: busy || !text.trim() ? 0.45 : pressed ? 0.8 : 1,
+                        })}
+                    >
+                        {busy ? <ActivityIndicator size="small" color={colors.white} />
+                            : <Icon name={currentAttempt?.request.uncertain ? "rotate-ccw" : "send"} color={colors.white} />}
+                    </Pressable>
+                </View>
                 {!!errors[activeId] && <Text accessibilityRole="alert" style={ui.error}>{errors[activeId]}</Text>}
-                <Button
-                    title={currentAttempt?.request.uncertain ? "Thử gửi lại" : "Gửi tin nhắn"}
-                    icon="send"
-                    loading={busy}
-                    disabled={!text.trim()}
-                    onPress={() => void send()}
-                />
             </View>
         </View>
     );
@@ -295,9 +447,10 @@ function chatContextLabel(conversation: RecordValue) {
     return roomName(conversation) ?? (conversation.roomId ? `Phòng #${conversation.roomId}` : "Phòng đã trao đổi");
 }
 
-function ChatMessage({ message, mine, navigation }: {
+function ChatMessage({ message, mine, unread, navigation }: {
     message: RecordValue;
     mine: boolean;
+    unread: boolean;
     navigation: Navigation;
 }) {
     return (
@@ -313,7 +466,7 @@ function ChatMessage({ message, mine, navigation }: {
             {typeof message.sharedPostId === "string" ? (
                 <SharedRoom postId={message.sharedPostId} navigation={navigation} />
             ) : (
-                <Text style={[ui.text, { color: mine ? colors.white : colors.ink }]}>
+                <Text style={[ui.text, { color: mine ? colors.white : colors.ink }, unread && { fontFamily: fonts.bold }]}>
                     {messagePreview(message)}
                 </Text>
             )}
@@ -322,6 +475,8 @@ function ChatMessage({ message, mine, navigation }: {
                     {dateTime(message.sentAt)}
                 </Text>
             )}
+            {unread && <View accessibilityLabel="Chưa đọc" accessible testID="chat-message-unread"
+                style={{ position: "absolute", right: -14, top: 20, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.red }} />}
         </View>
     );
 }

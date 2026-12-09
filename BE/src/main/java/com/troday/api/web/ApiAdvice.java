@@ -29,13 +29,21 @@ public class ApiAdvice implements ResponseBodyAdvice<Object> {
         if (!(body instanceof ApiResponseDto<?> envelope)) return body;
         HttpServletRequest request=((ServletServerHttpRequest)req).getServletRequest();
         Object data=envelope.data();
-        for(JsonNode route:routes)if(route.path("method").asText().equals(req.getMethod().name()) && req.getURI().getPath().matches(route.path("path").asText().replaceAll("\\{[^}]+}","[^/]+"))){res.setStatusCode(HttpStatusCode.valueOf(route.path("status").asInt(200)));break;}
+        boolean cursorPagination = false;
+        for (JsonNode route : routes) {
+            if (route.path("method").asText().equals(req.getMethod().name())
+                && req.getURI().getPath().matches(route.path("path").asText().replaceAll("\\{[^}]+}", "[^/]+"))) {
+                res.setStatusCode(HttpStatusCode.valueOf(route.path("status").asInt(200)));
+                cursorPagination = "cursor".equals(route.path("pagination").asText());
+                break;
+            }
+        }
         JsonNode resource=mapper.valueToTree(data);
         for(String key:List.of("rowVersion","contentVersion","profileVersion"))if(resource.hasNonNull(key)){res.getHeaders().setETag("\""+resource.path(key).asText()+"\"");break;}
         Map<String,Object> meta=new LinkedHashMap<>();
         meta.put("requestId",Objects.toString(request.getAttribute("requestId"),UUID.randomUUID().toString()));
         meta.put("timestamp",envelope.timestamp());
-        if (HttpMethod.GET.equals(req.getMethod())) {
+        if (HttpMethod.GET.equals(req.getMethod()) && !cursorPagination) {
             Map<?,?> container=data instanceof Map<?,?> m?m:null;
             Object rows=container==null?data:container.get("items");
             if(container!=null && container.get("page") instanceof Number && container.get("totalItems") instanceof Number) {

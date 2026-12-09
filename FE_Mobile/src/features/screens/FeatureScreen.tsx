@@ -44,6 +44,7 @@ import { canInviteRoommate, inviteRoommateTitle, listActions } from "../resource
 import { displayValue } from "../forms/labels";
 import { WorkflowActions } from "../../components/WorkflowActions";
 import { QuickActionButton } from "../../components/QuickActionButton";
+import { NotificationCard } from "../../components/NotificationCard";
 import { InvitationResponse, RoommateInvitation } from "../../components/RoommateInvitation";
 import { ViewingActions, viewingActionsAvailable } from "../../components/ViewingActions";
 import { actionTitle, profileFormValues } from "../interaction";
@@ -59,7 +60,7 @@ import { RoommateProfilePanel } from "../forms/RoommateProfilePanel";
 import { RoommateSwipeGuide, RoommateSwipePanel } from "./RoommateSwipePanel";
 import { roomSearchParams, validateQuickRoomSearch } from "../../../../shared/api/room-saved-search.ts";
 import { SavedSearchSummary } from "../../components/SavedSearchSummary";
-import { groupChatConversations } from "../../../../shared/api/chat.ts";
+import { compareChatRecency, groupChatConversations } from "../../../../shared/api/chat.ts";
 
 const roomSortOptions = [
     ["", "Phù hợp nhất"],
@@ -140,7 +141,7 @@ export function FeatureScreen({
         query,
         all: feature === "verifications" || feature === "chats",
     });
-    useForegroundRefresh((read === 71 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
+    useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     const inviteContracts = useApi((feature === "roommates" || feature === "changes") && app.role === "tenant" ? 101 : null,
         { query: { status: "ACTIVE" }, all: true });
     const canInvite = Array.isArray(inviteContracts.result?.data) && inviteContracts.result.data.filter(isRecord)
@@ -273,7 +274,7 @@ export function FeatureScreen({
           )
         : list;
     const chatGroups = feature === "chats" && statusList
-        ? groupChatConversations(statusList.filter(isRecord), app.user?.id)
+        ? groupChatConversations(statusList.filter(isRecord).sort((a, b) => compareChatRecency(b, a)), app.user?.id)
         : undefined;
     const chatPageSize = 20;
     const enrich = useListPreviews(
@@ -1195,6 +1196,8 @@ export function FeatureScreen({
                             if (read === 71)
                                 return <RoommateInvitation key={id ?? index}
                                     invitation={record} viewerId={app.user?.id} actions={footerFor(record)} />;
+                            if (feature === "notifications")
+                                return <NotificationCard key={id ?? index} notification={record} />;
                             if (feature === "discover")
                                 return (
                                     <PostCard
@@ -1276,8 +1279,10 @@ export function FeatureScreen({
                 ) : (
                     <EmptyState
                         icon={config.icon}
-                        title="Chưa có dữ liệu"
-                        description="Thông tin mới sẽ xuất hiện tại đây khi được cập nhật."
+                        title={feature === "notifications" ? "Chưa có thông báo" : "Chưa có dữ liệu"}
+                        description={feature === "notifications"
+                            ? "Các cập nhật mới sẽ xuất hiện tại đây."
+                            : "Thông tin mới sẽ xuất hiện tại đây khi được cập nhật."}
                     />
                 )
             ) : data !== undefined ? (

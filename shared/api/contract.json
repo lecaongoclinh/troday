@@ -4908,7 +4908,7 @@
       "access": "USER: tài khoản ACTIVE; chỉ dữ liệu của mình",
       "input": null,
       "inputFields": [],
-      "output": "Conversation[] hoặc nhóm theo peer với contexts[]",
+      "output": "Conversation[] với lastMessage, unreadCount, lastReadAt và lastReadMessageId của người xem",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -4939,7 +4939,7 @@
       "access": "USER: tài khoản ACTIVE; chỉ dữ liệu của mình",
       "input": null,
       "inputFields": [],
-      "output": "Conversation,participants,context,relationshipLabel",
+      "output": "Conversation với participants, lastMessage, unreadCount, lastReadAt và lastReadMessageId của người xem",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -5068,7 +5068,7 @@
           "example": "1001"
         }
       ],
-      "output": "{conversationId,lastReadAt,unreadCount}",
+      "output": "{conversationId,lastReadAt,lastReadMessageId,unreadCount}",
       "headers": [
         "Authorization: Bearer <accessToken>",
         "Content-Type: application/json"
@@ -5290,7 +5290,7 @@
       "access": "USER: tài khoản ACTIVE; chỉ dữ liệu của mình",
       "input": null,
       "inputFields": [],
-      "output": "Notification[] {id,type,title,content,isRead,resource,createdAt}",
+      "output": "Notification[] {id,type,title,content,isRead,resourceType,resourceId,createdAt,messagePreview?:{senderName,content}}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],

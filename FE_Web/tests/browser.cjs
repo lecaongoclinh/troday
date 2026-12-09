@@ -86,7 +86,17 @@ async function mockBackend() {
   const notifications = [{ id: 1501, type: 'CONTRACT_SENT', title: 'Contract confirmation requested', content: 'Nội dung máy chủ', isRead: false, resourceType: 'CONVERSATION', resourceId: 501 }];
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
-  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null;
+  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null, heldOlderMessages = null;
+  const readCursors = new Map();
+  const compareMessages = (a, b) => a.sentAt.localeCompare(b.sentAt) || a.id - b.id;
+  const threadMessages = id => messages.filter(m => (m.conversationId || 501) === id).sort(compareMessages);
+  const readData = (id, userId) => {
+    const cursor = readCursors.get(`${userId}:${id}`);
+    return {
+      lastReadAt: cursor?.sentAt ?? null, lastReadMessageId: cursor?.id ?? null,
+      unreadCount: threadMessages(id).filter(m => m.senderId !== userId && (!cursor || compareMessages(m, cursor) > 0)).length,
+    };
+  };
   const roommateVotes = new Map();
   const roommateMatches = [[1801, 4, 'Phạm Gia Hân'], [1802, 5, 'Nguyễn Ngọc Mai'], [1803, 6, 'Lê Minh Phương']]
     .map(([id, tenantId, displayName]) => ({
@@ -103,7 +113,7 @@ async function mockBackend() {
       idempotencyKey: req.headers['idempotency-key'] });
     const reply = (data, status = 200) => {
       let pagination;
-      if (method === 'GET' && status < 400 && (Array.isArray(data) || Array.isArray(data?.items))) {
+      if (method === 'GET' && status < 400 && !route.endsWith('/messages') && (Array.isArray(data) || Array.isArray(data?.items))) {
         const rows = (Array.isArray(data) ? data : data.items).filter(row => (!url.searchParams.get('status') || row.status === url.searchParams.get('status')) && (!url.searchParams.get('q') || JSON.stringify(row).toLowerCase().includes(url.searchParams.get('q').toLowerCase())));
         const page = Number(url.searchParams.get('page') || 1), pageSize = Number(url.searchParams.get('pageSize') || 20);
         pagination = { page, pageSize, total: rows.length, totalPages: Math.ceil(rows.length / pageSize) };
@@ -131,6 +141,11 @@ async function mockBackend() {
     if (route === '/me/sessions') return reply([{ id: 41, createdAt: '2026-11-01T10:00:00', expiresAt: '2026-12-01T10:00:00', revokedAt: '', isCurrent: true }, { id: 42, createdAt: '2026-11-01T10:00:00', expiresAt: '2026-12-01T10:00:00', revokedAt: '', isCurrent: false }]);
     if (method === 'DELETE' && route.startsWith('/me/sessions/')) return reply({ id: suffixId, revoked: true });
     if (route === '/me/notifications') return reply(notifications);
+    if (route === '/me/notification-counts') return reply({
+      notificationsUnread: notifications.filter(n => !n.isRead).length,
+      messagesUnread: conversations.filter(c => c.participants.length === 2 && c.participants.some(p => p.userId === user.id))
+        .reduce((sum, c) => sum + readData(c.id, user.id).unreadCount, 0),
+    });
     if (/^\/me\/notifications\/\d+\/read-state$/.test(route)) { notifications.find(n => n.id === suffixId).isRead = true; return reply(notifications.find(n => n.id === suffixId)); }
     if (route === '/me/notifications/read-all') { notifications.forEach(n => n.isRead = true); return reply({ updatedCount: 1 }); }
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
@@ -169,10 +184,29 @@ async function mockBackend() {
     if (/^\/roommate-requests\/\d+\/response$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = body.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED'; return reply({ request: i, conversationId: null }); }
     if (/^\/roommate-requests\/\d+\/conversation$/.test(route)) { if (!conversations.some(c => c.id === 502)) conversations.push({ id: 502, type: 'ROOMMATE', participants: [{ userId: 1, joinedAt: '2026-11-01' }, { userId: 4, joinedAt: '2026-11-01' }] }); return reply(conversations.find(c => c.id === 502)); }
     if (/^\/roommate-requests\/\d+\/(?:cancel|end)$/.test(route)) { const i = invites.find(i => i.id === suffixId); i.status = 'CANCELLED'; return reply(i); }
-    if (route === '/conversations') return reply(conversations);
+    if (route === '/conversations') return reply(conversations.map(c => ({ ...c, ...readData(c.id, user.id), lastMessage: threadMessages(c.id).at(-1) })));
     if (route === '/conversations/room-inquiries') return reply(conversations[0]);
-    if (/^\/conversations\/\d+\/messages$/.test(route)) { if (method === 'GET') return reply(messages.filter(m => (m.conversationId || 501) === suffixId)); const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: body.type, content: body.content, sentAt: '2026-11-13T14:00:00' }; messages.push(m); return reply({ message: m, eventId: `message:${m.id}` }); }
-    if (/^\/conversations\/\d+\/read-state$/.test(route)) return reply({ conversationId: suffixId, unreadCount: 0 });
+    if (/^\/conversations\/\d+\/messages$/.test(route)) {
+      if (method === 'GET') {
+        const before = url.searchParams.get('before');
+        if (before && heldOlderMessages) {
+          const held = heldOlderMessages;
+          heldOlderMessages = null;
+          await held;
+        }
+        const rows = threadMessages(suffixId);
+        const end = before ? rows.findIndex(m => String(m.id) === before) : rows.length;
+        return reply(rows.slice(0, end).slice(-Number(url.searchParams.get('limit') || 30)));
+      }
+      const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: body.type, content: body.content, sentAt: '2026-11-13T14:00:00' };
+      messages.push(m);
+      return reply({ message: m, eventId: `message:${m.id}` });
+    }
+    if (/^\/conversations\/\d+\/read-state$/.test(route)) {
+      const cursor = threadMessages(suffixId).find(m => String(m.id) === String(body.lastReadMessageId));
+      if (cursor) readCursors.set(`${user.id}:${suffixId}`, cursor);
+      return reply({ conversationId: suffixId, ...readData(suffixId, user.id) });
+    }
     if (/^\/conversations\/\d+\/post-shares$/.test(route)) { const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: 'POST_SHARE', sentAt: '2026-11-13T14:00:00', sharedPostId: body.postId }; messages.push(m); return reply(m); }
     if (/^\/conversations\/\d+\/preferences$/.test(route)) return reply({ conversationId: suffixId, ...body });
     if (route === '/viewing-proposals') { if (method === 'GET') return reply(proposals); const p = { ...body, id: ++sequence, tenantId: user.id, landlordId: 2, status: 'PENDING' }; proposals.push(p); return reply(p); }
@@ -322,7 +356,7 @@ async function mockBackend() {
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, favorites, proposals, viewings, contracts, invoices, posts, changes, conversations, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
+  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, favorites, proposals, viewings, contracts, invoices, posts, changes, conversations, messages, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
 async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
@@ -416,8 +450,17 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useSavedSearch === 'true' && c.authorization));
   const profileReadsStart = fixture.calls.length;await navigate('profile');assert.ok(fixture.calls.slice(profileReadsStart).filter(c => c.method === 'GET' && c.route !== '/events').length <= 6, 'FE-05: profile does not load rental datasets'); await setInput('input[name=fullName]', 'Tên đã cập nhật API'); await evaluate('document.querySelector("main form").requestSubmit()');
   await waitFor('document.querySelector(".profile-identity h2").textContent === "Tên đã cập nhật API"');
+  fixture.conversations.push({ id: 510, type: 'ROOMMATE', participants: [1, 5].map(userId => ({ userId })) });
+  await navigate('chats', '510');
+  await waitFor('!!document.querySelector(".chat-empty-state") && !!document.querySelector(".contact-unread .chat-unread-dot")');
+  assert.equal(await evaluate('document.querySelector(".chat-empty-state h2").textContent'), 'Bắt đầu cuộc trò chuyện');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".chat-unread-badge")].map(badge => badge.textContent)'), ['1', '1']);
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".contact-unread .contact-preview")).fontWeight'), '700');
+  await shot('chat-empty');
+  fixture.conversations.pop();
   await navigate('chats', '501'); await setInput('.chat-composer textarea', 'Tin nhắn qua API'); await evaluate('document.querySelector(".chat-composer").requestSubmit()');
   await waitFor('__troday.getState().conversations[0].messages.some(m => m.text === "Tin nhắn qua API")');
+  await waitFor('!document.querySelector(".chat-unread-badge")');
   const sent = fixture.calls.find(c => c.method === 'POST' && c.route === '/conversations/501/messages'); assert.equal(sent.body.type, 'TEXT'); assert.ok(sent.body.clientMessageKey);
   fixture.fail('POST', '/conversations/501/messages'); await setInput('.chat-composer textarea', 'Giữ bản nháp khi lỗi'); await evaluate('document.querySelector(".chat-composer").requestSubmit()'); await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Giữ bản nháp khi lỗi');
   await navigate('profile');await navigate('chats', '501');assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Giữ bản nháp khi lỗi', 'FE-03: draft survives navigation');
@@ -425,6 +468,38 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const mobileReads = fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length;
   await navigate('chats');await new Promise(resolve => setTimeout(resolve,100));assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length,mobileReads,'FE-02: closed mobile pane never marks read');
   await navigate('chats', '501');await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await navigate('profile');
+  const chatBacklog = Array.from({ length: 45 }, (_, index) => ({
+    id: 7000 + index, conversationId: 501, senderId: 2, type: 'TEXT',
+    sentAt: '2026-11-10T10:00:00', content: `Tin cũ ${index + 1}`,
+  }));
+  fixture.messages.push(...chatBacklog);
+  await navigate('chats', '501');
+  await waitFor('document.querySelectorAll("[data-chat-message]").length === 30');
+  const shellHeight = await evaluate('document.querySelector(".chat-shell").getBoundingClientRect().height');
+  assert.ok(await evaluate('(() => { const log = document.querySelector(".chat-pane-body"); return log.scrollHeight > log.clientHeight && log.scrollTop > 0; })()'));
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-chat-message="7000"]'))`), false);
+  const releaseOlder = fixture.delayNextOlderMessages();
+  let firstMessage;
+  let initialOffset;
+  try {
+    firstMessage = await evaluate('document.querySelector("[data-chat-message]").dataset.chatMessage');
+    await evaluate(`(() => {
+      const log = document.querySelector(".chat-pane-body");
+      log.scrollTop = 0;
+      log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+    })()`);
+    await waitFor('Boolean(document.querySelector(".chat-history-spinner"))');
+    initialOffset = await evaluate(`document.querySelector('[data-chat-message="${firstMessage}"]').getBoundingClientRect().top - document.querySelector('.chat-pane-body').getBoundingClientRect().top`);
+  } finally {
+    releaseOlder();
+  }
+  await waitFor(`Boolean(document.querySelector('[data-chat-message="7000"]'))`);
+  const finalOffset = await evaluate(`document.querySelector('[data-chat-message="${firstMessage}"]').getBoundingClientRect().top - document.querySelector('.chat-pane-body').getBoundingClientRect().top`);
+  assert.equal(await evaluate('document.querySelector(".chat-shell").getBoundingClientRect().height'), shellHeight);
+  assert.ok(Math.abs(finalOffset - initialOffset) < 4, `Prepending chat history moved message ${firstMessage} from ${initialOffset}px to ${finalOffset}px`);
+  assert.ok(fixture.calls.some(call => call.route === '/conversations/501/messages' && call.query.before === firstMessage && call.query.limit === '31'));
+  fixture.messages.splice(-chatBacklog.length);
   const otherPost = fixture.posts.find(p => p.id === 203);
   otherPost.status = 'APPROVED';
   fixture.conversations.push({ ...fixture.conversations[0], id: 509, postId: 203, roomId: 103 });

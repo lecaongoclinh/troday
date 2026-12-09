@@ -66,8 +66,10 @@ export function useRealtimeUpdates(baseUrl: string, accessToken: string | undefi
             clearTimeout(update);
         }
         const subscription = AppState.addEventListener("change", state => {
-            if (state === "active") void connect();
-            else stop();
+            if (state === "active") {
+                invalidate();
+                void connect();
+            } else stop();
         });
         void connect();
         return () => { subscription.remove(); stop(); };
