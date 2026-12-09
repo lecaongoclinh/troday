@@ -14,6 +14,7 @@ public class RoommateProfile {
     @Column(name = "budget_min") private java.math.BigDecimal budgetMin;
     @Column(name = "budget_max") private java.math.BigDecimal budgetMax;
     @Column(name = "preferred_location") private String preferredLocation;
+    @Column(name = "preferred_area_code", length = 5) private String preferredAreaCode;
     @Column(name = "preferred_gender") private String preferredGender;
     @Column(name = "profile_version", nullable = false) private Long profileVersion = 1L;
     @Column(nullable = false) private boolean active;
@@ -25,6 +26,7 @@ public class RoommateProfile {
     public java.math.BigDecimal getBudgetMin(){return budgetMin;} public void setBudgetMin(java.math.BigDecimal v){budgetMin=v;}
     public java.math.BigDecimal getBudgetMax(){return budgetMax;} public void setBudgetMax(java.math.BigDecimal v){budgetMax=v;}
     public String getPreferredLocation(){return preferredLocation;} public void setPreferredLocation(String v){preferredLocation=v;}
+    public String getPreferredAreaCode(){return preferredAreaCode;} public void setPreferredAreaCode(String v){preferredAreaCode=v;}
     public String getPreferredGender(){return preferredGender;} public void setPreferredGender(String v){preferredGender=v;}
     public Long getProfileVersion(){return profileVersion;} public void setProfileVersion(Long v){profileVersion=v;}
     public boolean isActive(){return active;} public void setActive(boolean v){active=v;}

@@ -4223,11 +4223,11 @@
           "example": "3000000.00"
         },
         {
-          "name": "preferredLocation",
+          "name": "preferredAreaCode",
           "type": "string",
           "required": true,
-          "rule": "1–500 ký tự.",
-          "example": "Quận trung tâm"
+          "rule": "Mã tỉnh/thành hoặc phường/xã trong danh mục khu vực ở ghép.",
+          "example": "01"
         },
         {
           "name": "preferredGender",
@@ -9627,6 +9627,25 @@
       "flowIds": [],
       "group": "posts",
       "errorCodes": ["401 UNAUTHENTICATED", "403 FORBIDDEN", "422 VALIDATION_ERROR"],
+      "status": 200,
+      "dependencies": []
+    },
+    {
+      "id": "API-186",
+      "method": "GET",
+      "path": "/roommate-areas",
+      "title": "Danh mục khu vực ở ghép",
+      "access": "TENANT: người thuê đã đăng nhập",
+      "input": "",
+      "inputFields": [],
+      "output": "[{code, provinceCode, label}]",
+      "headers": ["Authorization: Bearer <accessToken>"],
+      "query": "",
+      "pagination": null,
+      "logic": "Trả mã khu vực, mã tỉnh/thành và tên hiển thị dùng để chọn khu vực ở ghép.",
+      "flowIds": [],
+      "group": "roommates",
+      "errorCodes": ["401 UNAUTHENTICATED"],
       "status": 200,
       "dependencies": []
     }

@@ -100,6 +100,7 @@ export const labels: Record<string, string> = {
     budgetMin: "Ngân sách tối thiểu (đ)",
     budgetMax: "Ngân sách tối đa (đ)",
     preferredLocation: "Khu vực mong muốn",
+    preferredAreaCode: "Mã khu vực muốn ở",
     preferredGender: "Giới tính mong muốn",
     active: "Đang sử dụng",
     requirementsSnapshot: "Nhu cầu bổ sung",

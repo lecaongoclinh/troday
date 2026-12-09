@@ -688,6 +688,7 @@ CREATE TABLE `roommate_profiles` (
   `budget_min` DECIMAL(15,2),
   `budget_max` DECIMAL(15,2),
   `preferred_location` VARCHAR(500),
+  `preferred_area_code` VARCHAR(5),
   `preferred_gender` VARCHAR(30),
   `requirements_snapshot` JSON,
   `profile_version` BIGINT NOT NULL DEFAULT 1,

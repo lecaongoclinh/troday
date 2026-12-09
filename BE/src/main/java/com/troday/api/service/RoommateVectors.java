@@ -83,11 +83,11 @@ class RoommateVectors {
     private static Vector vector(RoommateProfile profile, Map<Long, RoommateFeatures.Preference> criteria, String gender, boolean query) {
         Map<String, Double> values = new LinkedHashMap<>();
         List<String> text = new ArrayList<>();
-        var area = RoommateFeatures.area(profile.getPreferredLocation());
-        if (!area.full().isBlank()) {
-            values.put("khu-vuc:" + area.full(), 2.0);
-            if (!area.city().isBlank()) values.put("thanh-pho:" + area.city(), 2.0);
-            text.add("Khu vực ở ghép " + RoomVectors.clean(profile.getPreferredLocation()));
+        var area = RoommateAreas.BY_CODE.get(profile.getPreferredAreaCode());
+        if (area != null) {
+            values.put("khu-vuc:" + area.code(), 2.0);
+            values.put("tinh-thanh:" + area.provinceCode(), 2.0);
+            text.add("Khu vực ở ghép " + area.label());
         }
         if (profile.getBudgetMin() != null && profile.getBudgetMax() != null) {
             long min = Math.round(6 * Math.log1p(profile.getBudgetMin().doubleValue() / 500_000));

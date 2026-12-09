@@ -8,7 +8,8 @@ import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
 import { colors, ui } from "../../theme";
 import {
-    blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateDraft, roommateProfileBody,
+    blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas,
+    roommateDraft, roommateProfileBody, searchRoommateAreas,
     type Choice, type HabitDraft, type LifestyleCriterion, type RoommateDraft,
 } from "../../../../shared/api/roommate-profile.ts";
 
@@ -63,6 +64,8 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
     const criteria = useApi(65, { all: true });
     const lifestyle = useApi(current ? 66 : null, { all: true });
     const [open, setOpen] = useState(false);
+    const [searchingArea, setSearchingArea] = useState(false);
+    const areas = useApi(open ? 186 : null);
     const [draft, setDraft] = useState<RoommateDraft>(() => roommateDraft(null, null));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
@@ -72,10 +75,12 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
     const failed = criteria.error ?? lifestyle.error;
     const change = <K extends keyof RoommateDraft>(key: K, value: RoommateDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
     const editLabel = current ? "Sửa hồ sơ ở ghép" : "Tạo hồ sơ ở ghép";
+    const areaChoices = searchingArea ? searchRoommateAreas(roommateAreas(areas.result?.data), draft.preferredLocation) : [];
 
     function edit() {
         setDraft(roommateDraft(current, rows(lifestyle.result?.data)));
         setError("");
+        setSearchingArea(false);
         setOpen(true);
     }
     async function save() {
@@ -97,7 +102,6 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
         }
     }
     const profileFields = [
-        ["preferredLocation", "Khu vực muốn ở", "Ví dụ Hòa Khánh, Đà Nẵng"],
         ["availableFrom", "Có thể ở ghép từ", "YYYY-MM-DD"],
         ["budgetMin", "Ngân sách tối thiểu (đ/người/tháng)", ""],
         ["budgetMax", "Ngân sách tối đa (đ/người/tháng)", ""],
@@ -120,11 +124,31 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
                         choices={isRecord(current) && current.housingStatus === "IN_SYSTEM"
                             ? [["IN_SYSTEM", "Có phòng trên Trọday"], ...housingChoices] : housingChoices}
                         disabled={saving} onChange={value => change("housingStatus", value)} />
+                    <View style={styles.field}>
+                        <Text style={ui.text}>Khu vực muốn ở</Text>
+                        <TextInput accessibilityLabel="Khu vực muốn ở" style={ui.input} value={draft.preferredLocation}
+                            placeholder="Tìm tỉnh, thành phố, phường hoặc xã" maxLength={500} editable={!saving}
+                            onFocus={() => { if (!draft.preferredAreaCode) setSearchingArea(true); }}
+                            onChangeText={value => {
+                                setDraft(previous => ({ ...previous, preferredLocation: value, preferredAreaCode: "" }));
+                                setSearchingArea(true);
+                            }} />
+                        {draft.preferredAreaCode ? <Text style={ui.text}>Đã chọn khu vực</Text>
+                            : draft.preferredLocation ? <Text style={ui.text}>Vui lòng chọn khu vực từ danh sách.</Text> : null}
+                        {searchingArea && (areas.error ? <ErrorState error={areas.error} retry={areas.refresh} />
+                            : !areas.result ? <Loading />
+                            : areaChoices.length ? areaChoices.map(area =>
+                                <Button key={area.code} compact secondary title={area.label} disabled={saving} onPress={() => {
+                                    setDraft(previous => ({ ...previous, preferredLocation: area.label, preferredAreaCode: area.code }));
+                                    setSearchingArea(false);
+                                }} />)
+                            : <Text accessibilityLiveRegion="polite" style={ui.text}>Không tìm thấy khu vực.</Text>)}
+                    </View>
                     {profileFields.map(([key, label, placeholder]) => <View key={key} style={styles.field}>
                         <Text style={ui.text}>{label}</Text>
                         <TextInput accessibilityLabel={label} style={ui.input} value={draft[key]} placeholder={placeholder}
                             keyboardType={key.startsWith("budget") ? "decimal-pad" : "default"}
-                            maxLength={key === "preferredLocation" ? 500 : 18} editable={!saving}
+                            maxLength={18} editable={!saving}
                             onChangeText={value => change(key, value)} />
                     </View>)}
                     <ChoiceField label="Giới tính bạn ở ghép mong muốn" value={draft.preferredGender} choices={genderChoices}

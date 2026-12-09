@@ -3,6 +3,7 @@ import com.fasterxml.jackson.databind.JsonNode; import com.troday.api.dto.ApiRes
 @RestController @RequestMapping("/api/v1") public class RoommateController {
  private final RoommateService service; public RoommateController(RoommateService service){this.service=service;}
  @GetMapping("/me/roommate-profile") public ApiResponseDto<?> myProfile(HttpServletRequest r){return service.myProfile(r);}
+ @GetMapping("/roommate-areas") public ApiResponseDto<?> areas(HttpServletRequest r){return service.areas(r);}
  @PutMapping("/me/roommate-profile") public ApiResponseDto<?> saveProfile(HttpServletRequest r,@RequestBody JsonNode b){return service.saveProfile(r,b);}
  @GetMapping("/roommate-profiles/{profileId}") public ApiResponseDto<?> profile(HttpServletRequest r,@PathVariable Long profileId){return service.publicProfile(r,profileId);}
  @GetMapping("/lifestyle-criteria") public ApiResponseDto<?> criteria(HttpServletRequest r){return service.criterionList(r);}

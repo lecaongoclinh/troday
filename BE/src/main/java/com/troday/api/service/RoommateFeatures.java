@@ -4,11 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.troday.api.entity.RoommateProfile;
 
 import java.math.BigDecimal;
-import java.text.Normalizer;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -16,7 +14,6 @@ final class RoommateFeatures {
     record Preference(String code, String name, String type, JsonNode self, JsonNode preferred, boolean mandatory, int importance) {}
     record Direction(double score, double coverage, int compared) {}
     record Pair(double[] values, List<String> explanations) {}
-    record Area(String full, String city) {}
 
     private RoommateFeatures() {}
 
@@ -42,10 +39,11 @@ final class RoommateFeatures {
         boolean budgetMissing = a.getBudgetMin() == null || a.getBudgetMax() == null
             || b.getBudgetMin() == null || b.getBudgetMax() == null;
         double budget = budgetMissing ? 0 : overlap(a.getBudgetMin(), a.getBudgetMax(), b.getBudgetMin(), b.getBudgetMax());
-        Area al = area(a.getPreferredLocation()), bl = area(b.getPreferredLocation());
-        boolean locationMissing = al.full().isBlank() || bl.full().isBlank();
-        double locationMatch = locationMissing ? 0 : al.full().equals(bl.full()) ? 1
-            : !al.city().isBlank() && al.city().equals(bl.city()) ? 0.5 : 0;
+        var al = RoommateAreas.BY_CODE.get(a.getPreferredAreaCode());
+        var bl = RoommateAreas.BY_CODE.get(b.getPreferredAreaCode());
+        boolean locationMissing = al == null || bl == null;
+        double locationMatch = locationMissing ? 0 : al.code().equals(bl.code()) ? 1
+            : al.provinceCode().equals(bl.provinceCode()) ? 0.5 : 0;
         boolean dateMissing = a.getAvailableFrom() == null || b.getAvailableFrom() == null;
         double date = dateMissing ? 0 : Math.max(0, 1 - Math.abs(ChronoUnit.DAYS.between(a.getAvailableFrom(), b.getAvailableFrom())) / 30.0);
         boolean housing = a.getHousingStatus() != null && b.getHousingStatus() != null
@@ -54,24 +52,13 @@ final class RoommateFeatures {
         var explanations = new java.util.ArrayList<String>();
         if (budget > 0) explanations.add("Khoảng ngân sách có phần giao nhau");
         if (locationMatch == 1) explanations.add("Cùng khu vực mong muốn");
-        else if (locationMatch > 0) explanations.add("Cùng thành phố, khác khu vực mong muốn");
+        else if (locationMatch > 0) explanations.add("Cùng tỉnh hoặc thành phố");
         if (!dateMissing && date >= 0.75) explanations.add("Thời điểm có thể ở ghép gần nhau");
         if (ab.compared() + ba.compared() > 0 && (ab.score() + ba.score()) / 2 >= 0.75)
             explanations.add("Các tiêu chí sinh hoạt đã đối chiếu có mức đáp ứng cao");
         return new Pair(new double[]{budget, budgetMissing ? 1 : 0, locationMatch, locationMissing ? 1 : 0,
             date, dateMissing ? 1 : 0, housing ? 1 : 0, (ab.score()+ba.score())/2, Math.min(ab.score(), ba.score()),
             (ab.coverage()+ba.coverage())/2, ab.compared()+ba.compared()}, explanations);
-    }
-
-    static Area area(String raw) {
-        String full = Normalizer.normalize(RoomVectors.clean(raw), Normalizer.Form.NFD)
-            .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replace('đ', 'd')
-            .replaceAll("[^a-z0-9]+", " ").strip()
-            .replaceAll("\\b(?:thanh pho|tp)\\s+", "")
-            .replaceAll("\\b(?:tphcm|hcm|sai gon)\\b", "ho chi minh");
-        String city = List.of("ha noi", "da nang", "ho chi minh").stream()
-            .filter(name -> (" " + full + " ").contains(" " + name + " ")).findFirst().orElse("");
-        return new Area(full, city);
     }
 
     static double overlap(BigDecimal a, BigDecimal b, BigDecimal c, BigDecimal d) {

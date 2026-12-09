@@ -134,7 +134,7 @@ class Regressions(unittest.TestCase):
 
     def test_08_criteria_replace_and_accept_chat_end(self):
         for user in (self.a,self.b):
-            data('/me/roommate-profile',user['accessToken'],{'housingStatus':'NO_ACCOMMODATION','availableFrom':str(TODAY),'preferredLocation':'Ha Noi','budgetMin':0,'budgetMax':10000000,'active':True},'PUT')
+            data('/me/roommate-profile',user['accessToken'],{'housingStatus':'NO_ACCOMMODATION','availableFrom':str(TODAY),'preferredAreaCode':'01','budgetMin':0,'budgetMax':10000000,'active':True},'PUT')
         criterion=data('/admin/lifestyle-criteria',self.admin['accessToken'],{'code':'reg-'+uuid.uuid4().hex[:12],'name':'Regression Boolean','category':'TEST','valueType':'BOOLEAN','allowedValues':[True,False],'active':True},'POST')
         invalid={'criteria':[{'criterionId':criterion['id'],'selfValue':{'bad':True},'preferredValue':'bad','importance':1,'isMandatory':False}]}
         self.assertIn(call('/me/roommate-profile/lifestyles',self.a['accessToken'],invalid,'PUT')[0],(400,422))
@@ -556,9 +556,18 @@ class Regressions(unittest.TestCase):
 
     def test_27_pair_feedback_is_explicit_private_and_bound_to_profile_versions(self):
         first, second = self.new_user(), self.new_user()
+        areas = data('/roommate-areas', first['accessToken'])
+        area = next(area for area in areas if area['code'] == '00166')
+        self.assertEqual('01', area['provinceCode'])
         body = {'housingStatus': 'NO_ACCOMMODATION', 'availableFrom': str(TODAY), 'active': True,
-                'preferredLocation': 'Cầu Giấy', 'budgetMin': 2000000, 'budgetMax': 3500000}
-        left = data('/me/roommate-profile', first['accessToken'], body, 'PUT')
+                'budgetMin': 2000000, 'budgetMax': 3500000}
+        profile_path = '/me/roommate-profile'
+        self.assertEqual(422, call(profile_path, first['accessToken'], {**body, 'preferredLocation': 'Cầu Giấy'}, 'PUT')[0])
+        self.assertEqual(422, call(profile_path, first['accessToken'], {**body, 'preferredAreaCode': '99999'}, 'PUT')[0])
+        body['preferredAreaCode'] = area['code']
+        left = data(profile_path, first['accessToken'], {**body, 'preferredLocation': 'Tên nhập tay'}, 'PUT')
+        self.assertEqual(area['label'], left['preferredLocation'])
+        self.assertEqual(area['code'], left['preferredAreaCode'])
         right = data('/me/roommate-profile', second['accessToken'], body, 'PUT')
         matches = [next(match for match in rows(data('/roommate-matches', user['accessToken']))
                         if match['profile']['id'] == target['id'])

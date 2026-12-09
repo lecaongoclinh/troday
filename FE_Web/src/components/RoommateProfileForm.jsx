@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { send } from '../data/api';
+import { request, send } from '../data/api';
 import { Button, Field } from './ui';
-import { blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateDraft, roommateProfileBody } from '../../../shared/api/roommate-profile.ts';
+import { blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas, roommateDraft, roommateProfileBody, searchRoommateAreas } from '../../../shared/api/roommate-profile.ts';
 
 function Options({ choices, value, onChange, name }) {
   return <select name={name} value={value} onChange={event => onChange(event.target.value)}>
@@ -22,7 +22,21 @@ export default function RoommateProfileForm() {
   const [draft, setDraft] = useState(() => roommateDraft(data.roommateProfile, data.lifestyles));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [areas, setAreas] = useState(null);
+  const [areaError, setAreaError] = useState(false);
+  const [areaRetry, setAreaRetry] = useState(0);
+  const [searchingArea, setSearchingArea] = useState(false);
   const inFlight = useRef(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    request('/roommate-areas', { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setAreas(roommateAreas(result));
+    }).catch(() => {
+      if (!controller.signal.aborted) setAreaError(true);
+    });
+    return () => controller.abort();
+  }, [areaRetry]);
+  const areaChoices = searchingArea && areas ? searchRoommateAreas(areas, draft.preferredLocation) : [];
   const criteria = criterionOptions(data.criteria);
   const hasRoom = data.contracts.some(contract =>
     contract.members.some(member => member.tenantId === me && member.status === 'ACTIVE'));
@@ -58,7 +72,29 @@ export default function RoommateProfileForm() {
       <div className="form-grid">
         <Field label="Tình trạng chỗ ở">{hasRoom ? <input readOnly value="Đang ở trong hệ thống" />
           : <Options choices={housingChoices} value={housingStatus} onChange={change('housingStatus')} />}</Field>
-        {field('preferredLocation', 'Khu vực muốn ở', { required: true, maxLength: 500, placeholder: 'Ví dụ Tân Phú, TP. Hồ Chí Minh' })}
+        <div className="field">
+          <label htmlFor="roommate-area-search">Khu vực muốn ở</label>
+          <input id="roommate-area-search" name="preferredLocation" value={draft.preferredLocation}
+            autoComplete="off" maxLength={500} placeholder="Tìm tỉnh, thành phố, phường hoặc xã"
+            onFocus={() => { if (!draft.preferredAreaCode) setSearchingArea(true); }}
+            onChange={event => {
+              const preferredLocation = event.target.value;
+              setDraft(previous => ({ ...previous, preferredLocation, preferredAreaCode: '' }));
+              setSearchingArea(true);
+            }} />
+          {draft.preferredAreaCode ? <small>Đã chọn khu vực</small>
+            : draft.preferredLocation && <small>Vui lòng chọn khu vực từ danh sách.</small>}
+          {searchingArea && (areaError ? <Button onClick={() => {
+            setAreaError(false);
+            setAreaRetry(attempt => attempt + 1);
+          }}>Tải lại danh sách khu vực</Button> : !areas ? <small role="status">Đang tải khu vực…</small>
+            : !areaChoices.length ? <small role="status">Không tìm thấy khu vực.</small>
+              : <div className="field" role="group" aria-label="Khu vực gợi ý">{areaChoices.map(area =>
+                <Button key={area.code} onClick={() => {
+                  setDraft(previous => ({ ...previous, preferredLocation: area.label, preferredAreaCode: area.code }));
+                  setSearchingArea(false);
+                }}>{area.label}</Button>)}</div>)}
+        </div>
         {field('availableFrom', 'Có thể ở ghép từ', { type: 'date', required: true })}
         <Field label="Giới tính bạn ở ghép mong muốn"><Options choices={genderChoices} value={draft.preferredGender} onChange={change('preferredGender')} /></Field>
         {field('budgetMin', 'Ngân sách tối thiểu (đ/người/tháng)', { type: 'number', min: 0, step: '0.01' })}

@@ -113,7 +113,7 @@ async function mockBackend() {
       idempotencyKey: req.headers['idempotency-key'] });
     const reply = (data, status = 200) => {
       let pagination;
-      if (method === 'GET' && status < 400 && !route.endsWith('/messages') && (Array.isArray(data) || Array.isArray(data?.items))) {
+      if (method === 'GET' && status < 400 && route !== '/roommate-areas' && !route.endsWith('/messages') && (Array.isArray(data) || Array.isArray(data?.items))) {
         const rows = (Array.isArray(data) ? data : data.items).filter(row => (!url.searchParams.get('status') || row.status === url.searchParams.get('status')) && (!url.searchParams.get('q') || JSON.stringify(row).toLowerCase().includes(url.searchParams.get('q').toLowerCase())));
         const page = Number(url.searchParams.get('page') || 1), pageSize = Number(url.searchParams.get('pageSize') || 20);
         pagination = { page, pageSize, total: rows.length, totalPages: Math.ceil(rows.length / pageSize) };
@@ -151,10 +151,11 @@ async function mockBackend() {
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
     if (route === '/me/favorites') return reply([...favorites].map(postId => ({ postId, post: posts.some(p => p.id === postId) ? post(posts.find(p => p.id === postId)) : null })));
     if (route.startsWith('/me/favorites/')) { method === 'PUT' ? favorites.add(suffixId) : favorites.delete(suffixId); return reply({ postId: suffixId, saved: method === 'PUT' }); }
+    if (route === '/roommate-areas') return reply([{ code: '01', provinceCode: '01', label: 'Thành phố Hà Nội' }]);
     if (route === '/me/roommate-profile') {
       if (method === 'GET') return roommateProfile ? reply(roommateProfile) : reply('Chưa có hồ sơ', 404);
       if (body.criteria) lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) })));
-      roommateProfile = { id: 1801, tenantId: user.id, ...body, profileVersion: (roommateProfile?.profileVersion || 0) + 1 };
+      roommateProfile = { id: 1801, tenantId: user.id, ...body, preferredLocation: 'Thành phố Hà Nội', profileVersion: (roommateProfile?.profileVersion || 0) + 1 };
       return reply(roommateProfile);
     }
     if (route === '/me/room-search-profile') {
@@ -547,7 +548,12 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('discover'); await navigate('roommates');
   assert.ok(await evaluate('!document.querySelector(".roommate-swipe-guide[open]")'));
   await click('Tạo hồ sơ ở ghép'); await waitFor('Boolean(document.querySelector("dialog form"))');
-  await setInput('dialog input[name=preferredLocation]', 'Hà Nội');
+  await setInput('dialog input[name=preferredLocation]', 'ha noi');
+  await submit();
+  await waitFor('document.querySelector("dialog .form-error")?.textContent.includes("chọn khu vực từ danh sách")');
+  assert.ok(!fixture.calls.some(c => c.method === 'PUT' && c.route === '/me/roommate-profile'));
+  await waitFor('[...document.querySelectorAll("dialog button")].some(button => button.textContent === "Thành phố Hà Nội")');
+  await click('Thành phố Hà Nội', 'dialog');
   await evaluate(`for (const [name, value] of [['selfValue', 'false'], ['preferredValue', 'true']]) {
     const field = document.querySelector('dialog select[name="1-' + name + '"]');
     field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
@@ -567,6 +573,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await chooseHabit('3-preferredValue', 'Rất yên tĩnh');
   await submit(); await waitFor('Boolean(__troday.getState().roommateProfile && document.querySelector(".roommate-swipe-card")) && !document.querySelector("dialog[open]")');
   const lifestyle = fixture.calls.find(c => c.method === 'PUT' && c.route === '/me/roommate-profile');
+  assert.equal(lifestyle.body.preferredAreaCode, '01');
+  assert.ok(!Object.hasOwn(lifestyle.body, 'preferredLocation'));
   assert.equal(lifestyle.body.criteria[0].selfValue, false); assert.equal(lifestyle.body.criteria[0].preferredValue, true);
   assert.deepEqual(lifestyle.body.criteria[1], { criterionId: '2', selfValue: 4, preferredValue: 5, isMandatory: false, importance: 4 });
   assert.equal(lifestyle.body.criteria[2].preferredValue, 1);
