@@ -4583,8 +4583,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant18, @seed_r43post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant18, '{"title":"Phòng ở ghép quanh Hai Bà Trưng","address":"Hai Bà Trưng, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":1200000,"maxRent":4600000,"minCapacity":2,"amenities":[],"description":"Mình đi xe đạp tới chỗ làm quanh Thanh Nhàn. Tìm phòng để xe trong nhà và có thể nấu ăn đơn giản."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant19, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 7 DAY, 800000, 1600000, 'Cầu Diễn, Hà Nội', 'NON_BINARY', '{"sourceUserId":104637,"sourceAge":22}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant19, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 7 DAY, 800000, 1600000, 'Cầu Giấy, Hà Nội', '00166', 'NON_BINARY', '{"sourceUserId":104637,"sourceAge":22}', TRUE);
 SET @seed_profile19 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile19, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4599,8 +4599,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant19, '{"title":"Phòng ở ghép quanh Cầu Diễn","address":"Cầu Diễn, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":1600000,"maxRent":3200000,"minCapacity":2,"amenities":[],"description":"Mình cần đi bộ ra ga đường sắt trên cao. Nhà có chỗ gửi xe đạp là một điểm cộng."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant19, '{"q":"Cầu Diễn","provinceCode":"01","maxRent":3200000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant20, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 9 DAY, 1100000, 1800000, 'Cầu Diễn, Hà Nội', 'ANY', '{"sourceUserId":101188,"sourceAge":20}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant20, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 9 DAY, 1100000, 1800000, 'Cầu Giấy, Hà Nội', '00166', 'ANY', '{"sourceUserId":101188,"sourceAge":20}', TRUE);
 SET @seed_profile20 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile20, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4613,8 +4613,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant20, @seed_r11post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant20, '{"title":"Phòng ở ghép quanh Cầu Diễn","address":"Cầu Diễn, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":36.0,"minRent":2200000,"maxRent":3600000,"minCapacity":2,"amenities":[],"description":"Mình di chuyển thường xuyên giữa Xuân Phương và Cầu Diễn. Cần mạng ổn và có chỗ cho bàn làm việc."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant21, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 11 DAY, 1500000, 2300000, 'Cầu Diễn, Hà Nội', 'MALE', '{"sourceUserId":105011,"sourceAge":22}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant21, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 11 DAY, 1500000, 2300000, 'Cầu Giấy, Hà Nội', '00166', 'MALE', '{"sourceUserId":105011,"sourceAge":22}', TRUE);
 SET @seed_profile21 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile21, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
