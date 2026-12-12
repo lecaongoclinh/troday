@@ -1039,14 +1039,12 @@ ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_approved_join` FOREIGN K
 ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_move_in_owner` FOREIGN KEY (`contract_id`, `move_in_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_move_out_owner` FOREIGN KEY (`contract_id`, `move_out_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_linked_by` FOREIGN KEY (`account_linked_by_id`) REFERENCES `users` (`id`);
-ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_template` FOREIGN KEY (`template_id`) REFERENCES `contract_templates` (`id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_creator` FOREIGN KEY (`created_by_id`) REFERENCES `users` (`id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_landlord_confirmation` FOREIGN KEY (`contract_id`, `landlord_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_tenant_confirmation` FOREIGN KEY (`representative_room_tenant_id`, `tenant_confirmed_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_document` FOREIGN KEY (`document_file_id`) REFERENCES `files` (`id`);
-ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_requester` FOREIGN KEY (`representative_room_tenant_id`, `requested_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_base_revision_id` FOREIGN KEY (`contract_id`, `base_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`);
@@ -1056,13 +1054,11 @@ ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_result` FOREIG
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_reviewer` FOREIGN KEY (`contract_id`, `reviewed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_tenant_confirmation` FOREIGN KEY (`representative_room_tenant_id`, `tenant_confirmed_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_applier` FOREIGN KEY (`contract_id`, `applied_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
-ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_source_roommate` FOREIGN KEY (`source_roommate_request_id`, `contract_id`) REFERENCES `roommate_requests` (`id`, `target_contract_id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_applicant` FOREIGN KEY (`applicant_id`) REFERENCES `tenants` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_requester` FOREIGN KEY (`requested_by_id`) REFERENCES `tenants` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_representative_consent` FOREIGN KEY (`representative_room_tenant_id`, `representative_consented_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
-ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_applicant_consent` FOREIGN KEY (`applicant_consented_by_id`) REFERENCES `tenants` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_reviewer` FOREIGN KEY (`contract_id`, `reviewed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_completed` FOREIGN KEY (`id`, `contract_id`, `applicant_id`, `completed_room_tenant_id`) REFERENCES `room_tenants` (`join_request_id`, `contract_id`, `tenant_id`, `id`);
 ALTER TABLE `roommate_profiles` ADD CONSTRAINT `fk_roommate_profile_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`);
@@ -2164,8 +2160,6 @@ CREATE TABLE `room_viewing_proposals` (
   CONSTRAINT `fk_proposal_conversation` FOREIGN KEY (`conversation_id`,`room_id`) REFERENCES `conversations` (`id`,`room_id`),
   CONSTRAINT `fk_proposal_tenant_member` FOREIGN KEY (`conversation_id`,`tenant_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`),
   CONSTRAINT `fk_proposal_owner_member` FOREIGN KEY (`conversation_id`,`landlord_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`),
-  CONSTRAINT `fk_proposal_reviewer` FOREIGN KEY (`reviewed_by_id`) REFERENCES `landlords` (`id`),
-  CONSTRAINT `fk_proposal_withdrawer` FOREIGN KEY (`withdrawn_by_id`) REFERENCES `tenants` (`id`),
   CONSTRAINT `fk_proposal_schedule` FOREIGN KEY (`scheduled_viewing_id`,`room_id`,`tenant_id`) REFERENCES `room_viewing_requests` (`id`,`room_id`,`tenant_id`),
   CONSTRAINT `ck_proposal_status` CHECK (status IN ('PENDING','ACCEPTED','REJECTED','WITHDRAWN','EXPIRED')),
   CONSTRAINT `ck_proposal_people` CHECK (tenant_id<>landlord_id),

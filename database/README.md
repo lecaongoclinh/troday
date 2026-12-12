@@ -1,5 +1,7 @@
 # Database
 
+[Danh sách 145 khóa ngoại của schema nguồn](QUAN_HE.md) ghi rõ từng cột tham chiếu và lý do bỏ sáu khóa. Với database V5 cũ có đủ các khóa ghép và CHECK đang được thực thi như schema nguồn, chọn đúng database và chạy `migrations/V003__remove_redundant_foreign_keys.sql` sau V002. Schema mới đã có thay đổi này. Chạy lại V003 sẽ bỏ qua các khóa đã gỡ.
+
 ```text
 database/
 ├── source/       # SQL nguồn do owner sửa và bàn giao
