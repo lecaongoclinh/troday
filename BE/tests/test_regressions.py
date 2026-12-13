@@ -77,16 +77,21 @@ class Regressions(unittest.TestCase):
         self.assertEqual(200,status);self.assertIn('text/csv',headers['Content-Type']);self.assertTrue(content.startswith(b'\xef\xbb\xbf'))
 
     def test_03_roles_idempotency_and_house_version(self):
-        body={'name':'Regression House','address':'Address','provinceCode':'01'}
+        areas = data('/roommate-areas', self.owner['accessToken'])
+        area = next(area for area in areas if area['code'] == '00166')
+        body={'name':'Regression House','address':'Address','provinceCode':area['provinceCode'],
+              'localityCode':area['code'],'areaLabel':area['label']}
         self.assertEqual(403,call('/houses',self.a['accessToken'],body,'POST')[0])
         key={'Idempotency-Key':str(uuid.uuid4())}
         one=data('/houses',self.owner['accessToken'],body,'POST',key)
+        self.assertEqual(body['localityCode'], one['localityCode'])
         two=data('/houses',self.owner['accessToken'],body,'POST',key);self.assertEqual(one['id'],two['id'])
         self.assertEqual(409,call('/houses',self.owner['accessToken'],{**body,'name':'Other'},'POST',key)[0])
         hid=one['id'];self.assertEqual(428,call(f'/houses/{hid}',self.owner['accessToken'],{'name':'New'},'PATCH')[0])
         self.assertEqual(409,call(f'/houses/{hid}',self.owner['accessToken'],{'name':'New'},'PATCH',{'If-Match':'"0"'})[0])
-        changed=data(f'/houses/{hid}',self.owner['accessToken'],{'name':'New'},'PATCH',{'If-Match':'"'+str(one['rowVersion'])+'"'})
+        changed=data(f'/houses/{hid}',self.owner['accessToken'],{'name':'New','localityCode':None},'PATCH',{'If-Match':'"'+str(one['rowVersion'])+'"'})
         self.assertGreater(changed['rowVersion'],one['rowVersion'])
+        self.assertIsNone(changed['localityCode'])
         room=data(f'/houses/{hid}/rooms',self.owner['accessToken'],{'code':'EMPTY','area':20,'capacity':3,'rentAmount':1000000,'depositAmount':0},'POST')
         self.assertEqual(404,call('/rooms/'+str(room['id']))[0])
 
@@ -629,6 +634,11 @@ class Regressions(unittest.TestCase):
             self.assertTrue(set(stored['amenities']).issubset(item['amenities']))
         sorted_result = data('/posts?useProfile=true&sort=rentAsc', tenant)
         self.assertEqual(result['totalItems'], sorted_result['totalItems'])
+        self.assertEqual(422, call(profile_path, tenant, {'provinceCode': '79', 'localityCode': '00166'}, 'PUT')[0])
+        ward_profile = data(profile_path, tenant, {'provinceCode': '01', 'localityCode': '00166'}, 'PUT')
+        self.assertEqual('00166', ward_profile['localityCode'])
+        self.assertEqual('Phường Cầu Giấy, Thành phố Hà Nội', ward_profile['areaLabel'])
+        self.assertEqual(ward_profile, data(profile_path, tenant))
 
     def test_29_saved_room_search_restores_filters_and_stays_separate_from_profile(self):
         tenant = self.a['accessToken']

@@ -247,7 +247,7 @@ async function main() {
     ];
     const roommateVotes = new Map();
     let failNextRoommateFeedback = false;
-    const roommateProfile = { id: 25, tenantId: 7, housingStatus: "NO_ACCOMMODATION", preferredLocation: "Cầu Giấy, Hà Nội", availableFrom: "2027-01-02", active: true, profileVersion: 1 };
+    const roommateProfile = { id: 25, tenantId: 7, housingStatus: "NO_ACCOMMODATION", preferredLocation: "Cầu Giấy, Hà Nội", preferredAreaCode: "00166", availableFrom: "2027-01-02", active: true, profileVersion: 1 };
     let roommateLifestyles = [
         { criterionId: 1, selfValue: "2", preferredValue: "4", isMandatory: false, importance: 0 },
         { criterionId: 2, selfValue: "3", preferredValue: "2", isMandatory: false, importance: 3 },
@@ -330,6 +330,10 @@ async function main() {
             }
             if (req.headers.authorization !== "Bearer mobile-test-token")
                 return respond(null, 401);
+            if (url.pathname === "/api/v1/roommate-areas") return respond([
+                { code: "01", provinceCode: "01", label: "Thành phố Hà Nội" },
+                { code: "00166", provinceCode: "01", label: "Phường Cầu Giấy, Thành phố Hà Nội" },
+            ]);
             if (url.pathname === "/api/v1/events") {
                 res.writeHead(200, { "Content-Type": "text/event-stream" });
                 res.write('event:connected\ndata:{}\n\n');
@@ -1113,6 +1117,9 @@ async function main() {
                 `Boolean(${byLabel("Tạo hồ sơ tìm trọ")}) && (${byLabel("Tạo hồ sơ tìm trọ")}).getAttribute('aria-disabled') !== 'true'`,
             );
             await click(byLabel("Tạo hồ sơ tìm trọ"));
+            await input("Khu vực mong muốn", "cau giay");
+            await waitFor(`Boolean(${byLabel("Phường Cầu Giấy, Thành phố Hà Nội")})`);
+            await click(byLabel("Phường Cầu Giấy, Thành phố Hà Nội"));
             await input("Giá thuê tối đa (đ/tháng)", "3500000");
             await input("Mô tả nhu cầu", "Phòng yên tĩnh gần trường");
             await click(byLabel("Lưu và tìm phòng"));
@@ -1120,6 +1127,8 @@ async function main() {
                 `document.body.innerText.includes('Đang tìm theo hồ sơ của bạn.') && document.body.innerText.includes('Mobile Backend Room')`,
             );
             assert.equal(roomSearchProfile.maxRent, "3500000");
+            assert.equal(roomSearchProfile.provinceCode, "01");
+            assert.equal(roomSearchProfile.localityCode, "00166");
             assert.ok(
                 fixtureCalls.some(
                     (call) =>

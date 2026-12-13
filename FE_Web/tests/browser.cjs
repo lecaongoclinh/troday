@@ -151,7 +151,10 @@ async function mockBackend() {
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
     if (route === '/me/favorites') return reply([...favorites].map(postId => ({ postId, post: posts.some(p => p.id === postId) ? post(posts.find(p => p.id === postId)) : null })));
     if (route.startsWith('/me/favorites/')) { method === 'PUT' ? favorites.add(suffixId) : favorites.delete(suffixId); return reply({ postId: suffixId, saved: method === 'PUT' }); }
-    if (route === '/roommate-areas') return reply([{ code: '01', provinceCode: '01', label: 'Thành phố Hà Nội' }]);
+    if (route === '/roommate-areas') return reply([
+      { code: '01', provinceCode: '01', label: 'Thành phố Hà Nội' },
+      { code: '00166', provinceCode: '01', label: 'Phường Cầu Giấy, Thành phố Hà Nội' },
+    ]);
     if (route === '/me/roommate-profile') {
       if (method === 'GET') return roommateProfile ? reply(roommateProfile) : reply('Chưa có hồ sơ', 404);
       if (body.criteria) lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) })));
@@ -369,6 +372,11 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   };
   const click = async (label, area = 'main') => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(area + ' button')})].find(b => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw Error('Missing button: '+${JSON.stringify(label)}); b.click(); })()`);
   const submit = async () => { await evaluate('document.querySelector("dialog form").requestSubmit()'); await waitFor('!document.querySelector("dialog[open]") || Boolean(document.querySelector("dialog [role=alert]"))'); };
+  const chooseArea = async (query, label) => {
+    await setInput('dialog [data-area-search]', query);
+    await waitFor(`[...document.querySelectorAll('dialog [aria-label="Khu vực gợi ý"] button')].some(button => button.textContent === ${JSON.stringify(label)})`);
+    await clickText(label);
+  };
   const login = async (role, account = role) => {
     await navigate('login'); await waitFor('Boolean(document.querySelector(".auth-form"))');
     await setInput('input[name=identifier]', `${account}@test.example`); await setInput('input[name=password]', '123456');
@@ -419,6 +427,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && document.querySelectorAll(".property-card").length === 1');
   fixture.posts.splice(-discoveryPosts.length);
   await click('Tạo hồ sơ tìm trọ');
+  await chooseArea('cau giay', 'Phường Cầu Giấy, Thành phố Hà Nội');
   await setInput('dialog input[name=maxRent]', '3500000');
   await setInput('dialog input[name=minArea]', '20,5');
   await setInput('dialog input[name=amenities]', 'Wi-Fi, Ban công');
@@ -428,6 +437,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const savedSearch = fixture.calls.findLast(c => c.route === '/me/room-search-profile' && c.method === 'PUT');
   assert.equal(savedSearch.body.maxRent, '3500000');
   assert.equal(savedSearch.body.minArea, '20.5');
+  assert.equal(savedSearch.body.provinceCode, '01');
+  assert.equal(savedSearch.body.localityCode, '00166');
   assert.deepEqual(savedSearch.body.amenities, ['Wi-Fi', 'Ban công']);
   assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useProfile === 'true' && !c.query.q && c.authorization));
   await click('Sửa hồ sơ tìm trọ');
@@ -612,13 +623,21 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(fixture.calls.filter(c => c.route === '/conversations/501/messages' && c.method === 'GET').length, readsBefore, 'Do not fetch messages from a merged private conversation');
   assert.ok(await evaluate('document.querySelector(".chat-pane-body").textContent.includes("kiểm tra quyền truy cập")')); fixture.conversations[0].participants.pop();
   await login('landlord'); await navigate('viewings'); await click('Chấp nhận'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().viewingProposals[0].status === "ACCEPTED"');
-  await navigate('properties'); await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Nhà tạo qua API'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử'); await setInput('dialog input[name=provinceCode]', '01'); await submit(); await waitFor('__troday.getState().houses.some(h => h.name === "Nhà tạo qua API")');
-  await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Giữ dữ liệu khi lỗi'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử'); await setInput('dialog input[name=provinceCode]', '01');
+  await navigate('properties'); await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Nhà tạo qua API'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử');
+  await chooseArea('cau giay', 'Phường Cầu Giấy, Thành phố Hà Nội');
+  await submit(); await waitFor('__troday.getState().houses.some(h => h.name === "Nhà tạo qua API")');
+  const createdHouse = fixture.calls.find(c => c.method === 'POST' && c.route === '/houses').body;
+  assert.equal(createdHouse.provinceCode, '01');
+  assert.equal(createdHouse.localityCode, '00166');
+  assert.equal(createdHouse.areaLabel, 'Phường Cầu Giấy, Thành phố Hà Nội');
+  await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Giữ dữ liệu khi lỗi'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử');
+  await chooseArea('ha noi', 'Thành phố Hà Nội');
   for (const status of [400, 403, 404, 409, 500]) {
     const before = fixture.calls.filter(c => c.method === 'POST' && c.route === '/houses').length;
     fixture.fail('POST', '/houses', status); await evaluate('document.querySelector("dialog form").requestSubmit(); document.querySelector("dialog form").requestSubmit()');
     await waitFor('Boolean(document.querySelector("dialog .form-error")) && !document.querySelector("dialog fieldset").disabled');
     assert.equal(fixture.calls.filter(c => c.method === 'POST' && c.route === '/houses').length, before + 1, 'Double submit sends one request');
+    assert.equal(fixture.calls.findLast(c => c.method === 'POST' && c.route === '/houses').body.localityCode, null);
     assert.equal(await evaluate('document.querySelector("dialog input[name=name]").value'), 'Giữ dữ liệu khi lỗi');
     assert.equal(await evaluate('__troday.getState().houses.filter(h => h.name === "Giữ dữ liệu khi lỗi").length'), 0);
   }

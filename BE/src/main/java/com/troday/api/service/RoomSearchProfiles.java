@@ -31,12 +31,12 @@ public class RoomSearchProfiles {
         String filter(String key);
     }
 
-    public record Profile(String title, String address, String areaLabel, String provinceCode,
+    public record Profile(String title, String address, String areaLabel, String provinceCode, String localityCode,
                           BigDecimal minArea, BigDecimal maxArea, BigDecimal minRent, BigDecimal maxRent,
                           Integer minCapacity, List<String> amenities, String description) implements Criteria {
         @Override
         public String embeddingText() {
-            return RoomVectors.passage(title, address, areaLabel, provinceCode, null,
+            return RoomVectors.passage(title, address, areaLabel, provinceCode, localityCode,
                 range(minArea, maxArea), range(minRent, maxRent),
                 minCapacity == null ? "" : "ít nhất " + minCapacity, amenities, description);
         }
@@ -202,9 +202,17 @@ public class RoomSearchProfiles {
         if (capacity != null && (capacity.signum() == 0 || capacity.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0))
             throw bad("Số người ở phải là số nguyên dương hợp lệ");
         String province = province(body.get("provinceCode"));
+        String locality = string(body.get("localityCode"), "Mã phường/xã", 30);
+        String areaLabel = string(body.get("areaLabel"), "Khu vực mong muốn", 120);
+        if (!locality.isEmpty()) {
+            var area = RoommateAreas.BY_CODE.get(locality);
+            if (area == null || area.code().equals(area.provinceCode()) || !province.equals(area.provinceCode()))
+                throw bad("Vui lòng chọn phường hoặc xã thuộc tỉnh/thành từ danh sách.");
+            areaLabel = area.label();
+        }
         Profile profile = new Profile(string(body.get("title"), "Loại phòng mong muốn", 120),
-            string(body.get("address"), "Địa điểm muốn ở gần", 150), string(body.get("areaLabel"), "Khu vực mong muốn", 120),
-            province, minArea, maxArea, minRent, maxRent, capacity == null ? null : capacity.intValueExact(),
+            string(body.get("address"), "Địa điểm muốn ở gần", 150), areaLabel,
+            province, locality, minArea, maxArea, minRent, maxRent, capacity == null ? null : capacity.intValueExact(),
             amenities(body.get("amenities")), string(body.get("description"), "Mô tả nhu cầu", 600));
         if (profile.embeddingText().isBlank()) throw bad("Nhập ít nhất một nhu cầu tìm trọ");
         return profile;

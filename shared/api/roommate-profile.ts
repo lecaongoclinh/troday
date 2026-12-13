@@ -65,35 +65,7 @@ export function lifestyleName(code: unknown, name: unknown) {
 
 export const blankHabit: HabitDraft = { self: "", preferred: "", importance: "3", mandatory: false };
 
-export type RoommateArea = { code: string; provinceCode: string; label: string };
-
-export function roommateAreas(input: unknown): RoommateArea[] {
-    if (!Array.isArray(input)) return [];
-    return input.filter((row): row is RoommateArea =>
-        isRecord(row) && typeof row.code === "string" &&
-        typeof row.provinceCode === "string" && typeof row.label === "string");
-}
-
-function areaSearchText(value: string) {
-    return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d")
-        .replace(/[^a-z0-9]+/g, " ").trim()
-        .replace(/\b(?:tp hcm|tphcm|hcm|sai gon)\b/g, "ho chi minh")
-        .replace(/\b(?:thanh pho|tp|tinh|quan|huyen|phuong|xa|dac khu)\s+/g, "");
-}
-
-export function searchRoommateAreas(areas: RoommateArea[], query: string) {
-    const search = areaSearchText(query);
-    if (!search) return areas.filter(area => area.code === area.provinceCode).slice(0, 8);
-    const terms = search.split(" ");
-    return areas.flatMap(area => {
-        const label = areaSearchText(area.label);
-        const words = label.split(" ");
-        if (!terms.every(term => words.some(word => word.startsWith(term)))) return [];
-        const rank = label === search ? 0 : label.startsWith(search + " ") ? 1 : 2;
-        return [{ area, rank }];
-    }).sort((left, right) => left.rank - right.rank)
-        .slice(0, 8).map(result => result.area);
-}
+export { readAreas as roommateAreas, searchAreas as searchRoommateAreas } from "./areas.ts";
 
 function decoded(value: unknown): unknown {
     if (typeof value !== "string") return value;

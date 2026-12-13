@@ -1,4 +1,13 @@
 # Trọday
+#BE
+cd BE
+java -jar .\target\troday-api-0.0.1-SNAPSHOT.jar
+
+#Web
+npm.cmd --prefix FE_Web ci
+npm.cmd --prefix FE_Web run dev
+#Mobile
+
 
 Spring Boot/MySQL backend, web React/Vite và mobile Expo/React Native. Nhánh chính: `main`.
 

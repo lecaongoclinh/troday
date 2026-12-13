@@ -5,6 +5,8 @@ import { Button, ErrorState, Heading, Icon } from "../../components/common";
 import { useApp } from "../../contexts/AppContext";
 import type { useApi } from "../../hooks/useApi";
 import { colors, ui } from "../../theme";
+import { AreaPicker } from "./AreaPicker";
+import { areaSelectionError } from "../../../../shared/api/areas.ts";
 import {
     roomSearchDraft,
     roomSearchFields,
@@ -20,6 +22,7 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
     const app = useApp();
     const [draft, setDraft] = useState<RoomSearchDraft>(() => roomSearchDraft(null));
     const [open, setOpen] = useState(false);
+    const [areaPending, setAreaPending] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const saved = profile.result?.data;
@@ -27,12 +30,17 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
 
     function edit() {
         setDraft(roomSearchDraft(saved));
+        setAreaPending(false);
         setError("");
         setOpen(true);
     }
 
     async function save() {
         if (saving) return;
+        if (areaPending) {
+            setError(areaSelectionError);
+            return;
+        }
         setSaving(true);
         setError("");
         try {
@@ -71,6 +79,9 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
                                 style={({ pressed }) => [styles.closeButton, { opacity: saving ? 0.5 : pressed ? 0.7 : 1 }]}>
                                 <Icon name="x" size={22} />
                             </Pressable>} />
+                        {open && <AreaPicker label="Khu vực mong muốn" value={draft} disabled={saving} onPendingChange={setAreaPending}
+                            error={error === areaSelectionError ? error : undefined}
+                            onChange={area => { setDraft(current => ({ ...current, ...area })); setError(""); }} />}
                         {roomSearchFields.map(field => (
                             <View key={field.name} style={styles.field}>
                                 <Text style={ui.text}>{field.label}</Text>
@@ -87,7 +98,7 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
                                 />
                             </View>
                         ))}
-                        {error !== "" && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+                        {error && error !== areaSelectionError ? <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text> : null}
                         <Button title="Lưu và tìm phòng" loading={saving} onPress={save} />
                         <Button secondary title="Hủy" disabled={saving} onPress={() => setOpen(false)} />
                     </ScrollView>

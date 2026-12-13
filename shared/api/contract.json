@@ -2814,6 +2814,18 @@
           "required": true,
           "rule": "Mã tỉnh từ danh mục được backend cấu hình; tối đa 30 ký tự.",
           "example": "79"
+        },
+        {
+          "name": "localityCode",
+          "type": "string|null",
+          "required": false,
+          "rule": "Mã phường hoặc xã thuộc tỉnh đã chọn."
+        },
+        {
+          "name": "areaLabel",
+          "type": "string",
+          "required": false,
+          "rule": "Tên khu vực hiển thị, tối đa 150 ký tự."
         }
       ],
       "output": "House {id,rowVersion,verificationVersion,effectiveRentalRight:null}",
@@ -2824,7 +2836,7 @@
       ],
       "query": "",
       "pagination": null,
-      "logic": "Idempotency-Key → creation_key; sp_create_rental_house chỉ nhận name/address/province/key. Các field vị trí/ghi chú gửi PATCH sau tạo; response nói rõ field nào đã lưu.",
+      "logic": "Tạo nhà trọ với địa chỉ và khu vực đã chọn. Người dùng có thể chọn tỉnh/thành hoặc phường/xã thuộc tỉnh/thành đó.",
       "flowIds": [
         "create-house"
       ],
@@ -2907,7 +2919,7 @@
         },
         {
           "name": "localityCode",
-          "type": "string",
+          "type": "string|null",
           "required": false,
           "rule": "Tối đa 30 ký tự; cùng tỉnh."
         },
@@ -9579,7 +9591,7 @@
       "path": "/me/room-search-profile",
       "title": "Lưu hồ sơ tìm trọ",
       "access": "TENANT: người thuê",
-      "input": "{title,address,areaLabel,provinceCode,minArea,maxArea,minRent,maxRent,minCapacity,amenities,description}",
+      "input": "{title,address,areaLabel,provinceCode,localityCode,minArea,maxArea,minRent,maxRent,minCapacity,amenities,description}",
       "inputFields": [],
       "output": "RoomSearchProfile",
       "headers": ["Authorization: Bearer <accessToken>", "Content-Type: application/json"],
@@ -9634,15 +9646,15 @@
       "id": "API-186",
       "method": "GET",
       "path": "/roommate-areas",
-      "title": "Danh mục khu vực ở ghép",
-      "access": "TENANT: người thuê đã đăng nhập",
+      "title": "Danh mục tỉnh/thành và xã/phường",
+      "access": "USER: tài khoản đã đăng nhập",
       "input": "",
       "inputFields": [],
       "output": "[{code, provinceCode, label}]",
       "headers": ["Authorization: Bearer <accessToken>"],
       "query": "",
       "pagination": null,
-      "logic": "Trả mã khu vực, mã tỉnh/thành và tên hiển thị dùng để chọn khu vực ở ghép.",
+      "logic": "Trả mã khu vực, mã tỉnh/thành và tên hiển thị dùng để chọn khu vực cho nhà trọ, tìm trọ và ở ghép.",
       "flowIds": [],
       "group": "roommates",
       "errorCodes": ["401 UNAUTHENTICATED"],
