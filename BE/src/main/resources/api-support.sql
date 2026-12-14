@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS roommate_pair_feedback (
   high_suitable BOOLEAN,
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (low_profile_id, high_profile_id, low_profile_version, high_profile_version, feature_version, feature_hash),
+  KEY `ix_feedback_high_lookup` (`high_profile_id`),
   CONSTRAINT fk_feedback_low FOREIGN KEY (low_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE,
   CONSTRAINT fk_feedback_high FOREIGN KEY (high_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

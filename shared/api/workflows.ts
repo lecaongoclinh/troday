@@ -39,8 +39,8 @@ export const featureDefinitions: Record<
     },
     services: {
         title: "Dịch vụ",
-        description: "Danh mục dịch vụ và đơn giá theo từng nhà.",
-        read: 137,
+        description: "Chọn nhà để quản lý dịch vụ và áp dụng cho từng phòng.",
+        read: 29,
         group: ["billing"],
     },
     listings: {
@@ -363,7 +363,6 @@ export function resourceActions(
                 : [];
         case "member":
             return [
-                action(27, undefined, { memberId: id }),
                 ...(status === "PLANNED"
                     ? [action(112, undefined, { memberId: id })]
                     : []),

@@ -17,7 +17,7 @@ import type { Endpoint } from "../api/types.ts";
 const catalog = JSON.parse(
     readFileSync(new URL("../api/contract.json", import.meta.url), "utf8"),
 );
-const e = (id: number) => catalog.endpoints[id - 1] as Endpoint;
+const e = (id: number) => catalog.endpoints.find((entry: { id: string }) => entry.id === `API-${String(id).padStart(3, "0")}`) as Endpoint;
 const success = (data: unknown) => ({
     success: true,
     api: "/api/v1",

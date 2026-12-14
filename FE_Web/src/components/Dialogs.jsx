@@ -61,7 +61,7 @@ function DialogContent() {
     }
     case 'service': {
       const s = data.services.find(s => s.id === d.id);
-      return <Editor title={s ? 'Chỉnh sửa dịch vụ' : 'Thêm dịch vụ'} initial={s || { houseId: d.houseId, price: 0, method: 'PER_ROOM' }} fields={[...(!s ? [select('houseId', 'Nhà trọ', options(houses, h => h.name)), select('serviceId', 'Dịch vụ', [['', 'Tự đặt tên'], ...options(data.serviceCatalog, s => `${s.name} / ${s.unit}`)], { required: false }), text('name', 'Tên dịch vụ riêng', { required: false }), text('unit', 'Đơn vị riêng', { required: false }), select('method', 'Cách tính', [['METERED', 'Theo đồng hồ'], ['PER_ROOM', 'Theo phòng'], ['PER_PERSON', 'Theo người']])] : [text('name', 'Tên dịch vụ'), text('unit', 'Đơn vị tính'), select('method', 'Cách tính', [['METERED', 'Theo đồng hồ'], ['PER_ROOM', 'Theo phòng'], ['PER_PERSON', 'Theo người']])]), number('price', 'Đơn giá (đ)')]} onSubmit={v => save('services', s, { ...v, active: s?.active ?? true })} />;
+      return <Editor title={s ? 'Chỉnh sửa dịch vụ' : 'Thêm dịch vụ'} initial={s || { houseId: d.houseId, price: 0, method: 'PER_ROOM' }} fields={[...(!s ? [select('houseId', 'Nhà trọ', options(houses, h => h.name))] : []), text('name', 'Tên dịch vụ'), text('unit', 'Đơn vị tính'), select('method', 'Cách tính', [['METERED', 'Theo đồng hồ'], ['PER_ROOM', 'Theo phòng'], ['PER_PERSON', 'Theo người']]), number('price', 'Đơn giá (đ)')]} onSubmit={v => save('services', s, { ...v, active: s?.active ?? true })} />;
     }
     case 'service-price': {
       const s = data.services.find(s => s.id === d.serviceId), entry = data.roomServices.find(x => x.roomId === d.roomId && x.serviceId === d.serviceId);

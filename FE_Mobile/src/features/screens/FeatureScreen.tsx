@@ -566,11 +566,6 @@ export function FeatureScreen({
                                 />
                                 <Button
                                     secondary
-                                    title="Liên kết cư trú"
-                                    onPress={() => operation(28)}
-                                />
-                                <Button
-                                    secondary
                                     title="Đăng ký trở thành chủ trọ"
                                     onPress={() =>
                                         open(

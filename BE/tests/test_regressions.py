@@ -159,6 +159,28 @@ class Regressions(unittest.TestCase):
         template=data('/admin/contract-templates',self.admin['accessToken'],{'name':'reg-'+uuid.uuid4().hex[:8],'content':'Terms'},'POST')
         self.assertIn(call(f"/admin/contract-templates/{template['id']}",self.admin['accessToken'],{'content':'Changed'},'PATCH')[0],(400,422))
 
+    def test_30_services_belong_to_the_house_and_rooms_choose_their_services(self):
+        token = self.owner['accessToken']
+        houses = [h for h in rows(data('/houses', token)) if h.get('rooms')]
+        self.assertGreaterEqual(len(houses), 2)
+        one, two = houses[:2]
+        body = {'name': 'House-only-' + uuid.uuid4().hex[:8], 'unit': 'month',
+                'unitPrice': 12345, 'calculationMethod': 'PER_ROOM', 'active': True}
+        service = data(f"/houses/{one['id']}/services", token, body, 'POST')
+        self.assertNotIn('serviceId', service)
+        other = data(f"/houses/{two['id']}/services", token, {**body, 'unitPrice': 23456}, 'POST')
+        self.assertNotEqual(service['id'], other['id'])
+        self.assertEqual(409, call(f"/houses/{one['id']}/services", token, body, 'POST')[0])
+        room = one['rooms'][0]['id']
+        url = f"/rooms/{room}/service-settings/{service['id']}"
+        setting = data(url, token, {'active': True}, 'PUT')
+        self.assertEqual(12345, float(setting['effectiveUnitPrice']))
+        self.assertEqual(0, float(data(url, token, {'unitPriceOverride': 0}, 'PUT')['effectiveUnitPrice']))
+        self.assertEqual(12345, float(data(url, token, {'unitPriceOverride': None}, 'PUT')['effectiveUnitPrice']))
+        self.assertEqual(422, call(f"/rooms/{room}/service-settings/{other['id']}", token, {'active': True}, 'PUT')[0])
+        for invalid in [{'name': ''}, {'unit': ''}, {'name': 'x' * 101}, {'calculationMethod': 'UNKNOWN'}]:
+            self.assertEqual(422, call(f"/houses/{one['id']}/services", token, {**body, **invalid}, 'POST')[0])
+
     def test_10_contract_revision_move_in_and_departure(self):
         user=self.new_user();uid=user['user']['id'];owner=self.owner['user']['id']
         room_id=int(sql(f"SELECT r.id FROM rooms r JOIN rental_houses h ON h.id=r.house_id WHERE h.landlord_id={owner} AND r.status='AVAILABLE' AND r.max_occupants>=2 AND EXISTS(SELECT id FROM posts WHERE room_id=r.id) AND EXISTS(SELECT id FROM v_effective_house_verifications v WHERE v.house_id=h.id) AND NOT EXISTS(SELECT 1 FROM contracts c WHERE c.room_id=r.id AND c.status IN ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')) LIMIT 1"))

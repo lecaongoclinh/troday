@@ -2,33 +2,74 @@
 .env
 .env.*
 !.env.example
-**/application-*.private.yml
+application-*.private.yml
+application-*.private.yaml
+application-*.private.properties
 *.pem
 *.key
 *.p12
 *.jks
+*.keystore
+*.p8
+*.mobileprovision
 
-# Maven and runtime output
-**/target/
-**/.cache/
-**/logs/
-**/uploads/
-**/troday-backups/
-**/__pycache__/
+# Local runtime, uploads and deployment backups
+.cache/
+logs/
+uploads/
+troday-backups/
+deploy.env
 *.log
 
-# IDE and OS files
+# Spring Boot and Maven
+target/
+*.class
+
+# Python AI service and tests
+.venv/
+venv/
+__pycache__/
+*.py[co]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# Node.js, Vite and TypeScript
+node_modules/
+dist/
+.vite/
+.vite-temp/
+*.tsbuildinfo
+.eslintcache
+coverage/
+.nyc_output/
+
+# Expo and local mobile builds
+.expo/
+/FE_Mobile/android/.gradle/
+/FE_Mobile/android/local.properties
+/FE_Mobile/android/build/
+/FE_Mobile/android/app/build/
+/FE_Mobile/ios/Pods/
+/FE_Mobile/ios/build/
+/FE_Mobile/*.apk
+/FE_Mobile/*.aab
+/FE_Mobile/*.ipa
+
+# Editor, OS and temporary Office files
 .idea/
 .vscode/
 *.iml
 .classpath
 .project
 .settings/
+*.swp
+*.swo
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-# Future frontend dependencies and builds
-**/node_modules/
-**/dist/
-**/.expo/
+~$*

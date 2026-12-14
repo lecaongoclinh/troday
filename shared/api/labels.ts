@@ -507,7 +507,6 @@ export const values: Record<string, string> = {
     PHONE_VERIFICATION: "Xác minh số điện thoại",
     PASSWORD_RESET_OTP: "Mã khôi phục mật khẩu",
     PASSWORD_RESET_GRANT: "Quyền đặt lại mật khẩu",
-    OCCUPANT_LINK: "Liên kết cư trú",
     ROOM_INQUIRY: "Trao đổi về phòng",
     ROOMMATE: "Ở ghép",
     SYSTEM: "Thông báo hệ thống",

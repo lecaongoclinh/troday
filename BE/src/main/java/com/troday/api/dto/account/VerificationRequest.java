@@ -1,2 +1,8 @@
 package com.troday.api.dto.account;
-public record VerificationRequest(String identityNumber, Long identityFileId) { }
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+public record VerificationRequest(
+        @NotBlank String identityNumber, @NotNull @Positive Long identityFileId) {}

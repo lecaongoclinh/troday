@@ -439,7 +439,6 @@ async function main() {
                     {
                         id: 1201,
                         houseId: 501,
-                        serviceId: 1,
                         name: "Điện",
                         unit: "kWh",
                         unitPrice: "4000",

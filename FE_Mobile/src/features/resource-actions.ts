@@ -52,9 +52,6 @@ export function relatedActionIds(
         return !owner
             ? []
             : [
-                  ...(!item.tenantId && ["PLANNED", "ACTIVE"].includes(status)
-                      ? [27]
-                      : []),
                   ...(status === "PLANNED" ? [112] : []),
                   ...(status === "ACTIVE" &&
                   !item.representative &&
@@ -99,7 +96,6 @@ export function resourceActionTitle(id: number): string {
     return (
         (
             {
-                27: "Mời liên kết tài khoản",
                 107: "Sửa bản nháp",
                 108: "Gửi phiên bản",
                 112: "Hủy thành viên dự kiến",

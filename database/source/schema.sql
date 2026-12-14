@@ -1,4 +1,5 @@
--- Current V5 schema (2026-10-25); 41 business/support tables, no AI storage.
+-- Troday schema: 42 tables; API support tables are defined in api-support.sql.
+-- Core references and workflow invariants are enforced; scalar validation also runs in Java.
 -- CREATE A NEW DATABASE ONLY. This is not a Flyway migration or an upgrade script.
 -- MySQL 8.0.16+ / InnoDB; recommended MySQL 8.4. Do not use --force when importing.
 -- Never change the USE target to the old database; keep the existing migrations intact.
@@ -27,12 +28,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `uq_users_email` (`email`),
   UNIQUE KEY `uq_users_phone` (`phone_number`),
   KEY `ix_users_status` (`status`),
-  CONSTRAINT `ck_users_role` CHECK (role IN ('TENANT', 'LANDLORD', 'ADMIN')),
-  CONSTRAINT `ck_users_status` CHECK (status IN ('ACTIVE', 'LOCKED', 'DISABLED')),
-  CONSTRAINT `ck_users_bool_in_app_enabled` CHECK (in_app_enabled IN (0,1)),
-  CONSTRAINT `ck_users_bool_email_enabled` CHECK (email_enabled IN (0,1)),
-  CONSTRAINT `ck_users_bool_push_enabled` CHECK (push_enabled IN (0,1)),
-  CONSTRAINT `ck_users_contact` CHECK (email IS NOT NULL OR phone_number IS NOT NULL)
+  KEY `ix_users_locked_by_lookup` (`locked_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Một user có thể có nhiều dòng vai trò; không dùng kế thừa loại trừ nhau.
@@ -62,7 +58,8 @@ CREATE TABLE `personal_profiles` (
   `bio` TEXT,
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  UNIQUE KEY `uq_profiles_user` (`user_id`)
+  UNIQUE KEY `uq_profiles_user` (`user_id`),
+  KEY `ix_profiles_avatar_lookup` (`avatar_file_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Metadata file; kho file riêng tư. Ba FK ngữ cảnh hỗ trợ nhiều bằng chứng/ảnh/tài liệu chứng minh.
@@ -86,12 +83,11 @@ CREATE TABLE `files` (
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_files_storage` (`storage_key`),
   KEY `ix_files_owner` (`owner_user_id`, `purpose`),
-  CONSTRAINT `ck_files_purpose` CHECK (purpose IN ('AVATAR', 'POST_IMAGE', 'IDENTITY', 'LANDLORD_PROOF', 'CONTRACT', 'REPORT_EVIDENCE', 'CHAT_IMAGE')),
-  CONSTRAINT `ck_files_visibility` CHECK (visibility IN ('PUBLIC', 'PRIVATE')),
-  CONSTRAINT `ck_files_status` CHECK (status IN ('STAGED', 'ACTIVE', 'ARCHIVED', 'DELETED')),
-  CONSTRAINT `ck_files_size` CHECK (size_bytes >= 0),
   CONSTRAINT `ck_files_parent_count` CHECK ((report_id IS NOT NULL) + (chat_message_id IS NOT NULL) + (landlord_verification_id IS NOT NULL) <= 1),
-  CONSTRAINT `ck_files_private_documents` CHECK (purpose IN ('AVATAR','POST_IMAGE') OR visibility = 'PRIVATE')
+  CONSTRAINT `ck_files_private_documents` CHECK (purpose IN ('AVATAR','POST_IMAGE') OR visibility = 'PRIVATE'),
+  KEY `ix_files_report_id_lookup` (`report_id`),
+  KEY `ix_files_chat_message_id_lookup` (`chat_message_id`),
+  KEY `ix_files_landlord_verification_id_lookup` (`landlord_verification_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Người nộp tham chiếu users vì chưa có quyền landlord; tài liệu quyền cho thuê liên kết qua files.
@@ -109,9 +105,10 @@ CREATE TABLE `landlord_verifications` (
   `pending_applicant_id` BIGINT GENERATED ALWAYS AS (CASE WHEN status = 'PENDING' THEN applicant_user_id ELSE NULL END) STORED,
   UNIQUE KEY `uq_landlord_pending` (`pending_applicant_id`),
   KEY `ix_landlord_applicant` (`applicant_user_id`, `created_at`),
-  CONSTRAINT `ck_landlord_verifications_status` CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN')),
   CONSTRAINT `ck_landlord_verifications_review` CHECK (status NOT IN ('APPROVED','REJECTED') OR (reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL)),
-  CONSTRAINT `ck_landlord_verifications_rejected` CHECK (status <> 'REJECTED' OR rejection_reason IS NOT NULL)
+  CONSTRAINT `ck_landlord_verifications_rejected` CHECK (status <> 'REJECTED' OR rejection_reason IS NOT NULL),
+  KEY `ix_landlord_identity_lookup` (`identity_file_id`),
+  KEY `ix_landlord_reviewer_lookup` (`reviewed_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Xét căn cước tùy chọn; không tự cấp quyền chủ trọ hoặc xác thực nhà nước.
@@ -130,9 +127,10 @@ CREATE TABLE `tenant_identity_verifications` (
   `pending_tenant_id` BIGINT GENERATED ALWAYS AS (CASE WHEN status = 'PENDING' THEN tenant_id ELSE NULL END) STORED,
   UNIQUE KEY `uq_tenant_identity_pending` (`pending_tenant_id`),
   KEY `ix_tenant_identity_tenant` (`tenant_id`, `created_at`),
-  CONSTRAINT `ck_tenant_identity_verifications_status` CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN')),
   CONSTRAINT `ck_tenant_identity_verifications_review` CHECK (status NOT IN ('APPROVED','REJECTED') OR (reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL)),
-  CONSTRAINT `ck_tenant_identity_verifications_rejected` CHECK (status <> 'REJECTED' OR rejection_reason IS NOT NULL)
+  CONSTRAINT `ck_tenant_identity_verifications_rejected` CHECK (status <> 'REJECTED' OR rejection_reason IS NOT NULL),
+  KEY `ix_identity_file_lookup` (`identity_file_id`),
+  KEY `ix_identity_reviewer_lookup` (`reviewed_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Phiên có thể thu hồi; JWT phải chứa session_key và máy chủ kiểm tra phiên mỗi request.
@@ -161,7 +159,6 @@ CREATE TABLE `verification_tokens` (
   `token_hash` CHAR(64) NOT NULL,
   `purpose` VARCHAR(40) NOT NULL,
   `target_value` VARCHAR(255),
-  `target_room_tenant_id` BIGINT,
   `attempt_count` INT NOT NULL DEFAULT 0,
   `max_attempts` INT NOT NULL DEFAULT 5,
   `expires_at` DATETIME(6) NOT NULL,
@@ -172,10 +169,8 @@ CREATE TABLE `verification_tokens` (
   UNIQUE KEY `uq_tokens_selector` (`selector`),
   KEY `ix_tokens_lookup` (`user_id`, `purpose`, `created_at`),
   KEY `ix_tokens_expiry` (`expires_at`),
-  CONSTRAINT `ck_verification_tokens_purpose` CHECK (purpose IN ('PHONE_VERIFICATION', 'PASSWORD_RESET_OTP', 'PASSWORD_RESET_GRANT', 'OCCUPANT_LINK')),
   CONSTRAINT `ck_verification_tokens_attempts` CHECK (attempt_count >= 0 AND max_attempts > 0 AND attempt_count <= max_attempts),
   CONSTRAINT `ck_verification_tokens_expiry` CHECK (expires_at > created_at),
-  CONSTRAINT `ck_verification_tokens_link_target` CHECK ((purpose = 'OCCUPANT_LINK' AND target_room_tenant_id IS NOT NULL) OR (purpose <> 'OCCUPANT_LINK' AND target_room_tenant_id IS NULL)),
   CONSTRAINT `ck_verification_tokens_phone_target` CHECK (purpose <> 'PHONE_VERIFICATION' OR target_value IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -215,32 +210,15 @@ CREATE TABLE `rooms` (
   UNIQUE KEY `uq_rooms_number` (`house_id`, `room_number`),
   UNIQUE KEY `uq_rooms_id_house` (`id`, `house_id`),
   KEY `ix_rooms_status` (`status`),
-  CONSTRAINT `ck_rooms_rent_price` CHECK (rent_price >= 0),
-  CONSTRAINT `ck_rooms_deposit_amount` CHECK (deposit_amount >= 0),
-  CONSTRAINT `ck_rooms_bool_allow_additional_occupants` CHECK (allow_additional_occupants IN (0,1)),
-  CONSTRAINT `ck_rooms_status` CHECK (status IN ('AVAILABLE', 'RESERVED', 'OCCUPIED', 'MAINTENANCE')),
-  CONSTRAINT `ck_rooms_area` CHECK (area > 0),
-  CONSTRAINT `ck_rooms_capacity` CHECK (max_occupants > 0)
+  CONSTRAINT `ck_rooms_bool_allow_additional_occupants` CHECK (allow_additional_occupants IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Danh mục dịch vụ mẫu toàn hệ thống; mỗi nhà có thể chọn mẫu hoặc tạo dịch vụ riêng.
-CREATE TABLE `rental_services` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `name` VARCHAR(100) NOT NULL,
-  `unit` VARCHAR(30) NOT NULL,
-  `default_calculation_method` VARCHAR(40) NOT NULL,
-  `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  UNIQUE KEY `uq_services_name` (`name`),
-  CONSTRAINT `ck_rental_services_default_calculation_method` CHECK (default_calculation_method IN ('METERED', 'PER_PERSON', 'PER_ROOM'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
 -- Dịch vụ thuộc một nhà; tên, đơn vị và giá mặc định có thể khác giữa các nhà.
 -- Không xóa vật lý dịch vụ đã từng được dùng; is_active chỉ dừng áp dụng về sau.
 CREATE TABLE `house_services` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `house_id` BIGINT NOT NULL,
-  `catalog_service_id` BIGINT,
   `name` VARCHAR(100) NOT NULL,
   `unit` VARCHAR(30) NOT NULL,
   `default_unit_price` DECIMAL(15,2) NOT NULL DEFAULT 0,
@@ -249,11 +227,7 @@ CREATE TABLE `house_services` (
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_house_services_name` (`house_id`, `name`),
-  UNIQUE KEY `uq_house_services_catalog` (`house_id`, `catalog_service_id`),
-  UNIQUE KEY `uq_house_services_id_house` (`id`, `house_id`),
-  CONSTRAINT `ck_house_services_default_unit_price` CHECK (default_unit_price >= 0),
-  CONSTRAINT `ck_house_services_default_method` CHECK (default_calculation_method IN ('METERED', 'PER_PERSON', 'PER_ROOM')),
-  CONSTRAINT `ck_house_services_bool_active` CHECK (is_active IN (0,1))
+  UNIQUE KEY `uq_house_services_id_house` (`id`, `house_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Dịch vụ áp dụng cho từng phòng; NULL nghĩa là kế thừa cấu hình hiện tại của nhà.
@@ -271,10 +245,7 @@ CREATE TABLE `room_services` (
   UNIQUE KEY `uq_room_services` (`room_id`, `house_service_id`),
   UNIQUE KEY `uq_room_services_id_room` (`id`, `room_id`),
   KEY `ix_room_services_room_house` (`room_id`, `house_id`),
-  KEY `ix_room_services_house_service` (`house_service_id`, `house_id`),
-  CONSTRAINT `ck_room_services_unit_price_override` CHECK (unit_price_override IS NULL OR unit_price_override >= 0),
-  CONSTRAINT `ck_room_services_method_override` CHECK (calculation_method_override IS NULL OR calculation_method_override IN ('METERED', 'PER_PERSON', 'PER_ROOM')),
-  CONSTRAINT `ck_room_services_bool_active` CHECK (is_active IN (0,1))
+  KEY `ix_room_services_house_service` (`house_service_id`, `house_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Chỉ tin cho thuê phòng; tình trạng còn phòng tách khỏi kiểm duyệt. Không có SHARED_SLOT.
@@ -307,11 +278,11 @@ CREATE TABLE `posts` (
   KEY `ix_posts_house_landlord` (`house_id`, `landlord_id`),
   KEY `ix_posts_search` (`status`, `availability_status`, `availability_expires_at`),
   KEY `ix_posts_landlord` (`landlord_id`),
-  CONSTRAINT `ck_posts_status` CHECK (status IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'HIDDEN')),
   CONSTRAINT `ck_posts_pending_slot` CHECK ((status='PENDING_REVIEW' AND pending_review_slot IS NOT NULL AND pending_review_slot BETWEEN 1 AND 3) OR (status<>'PENDING_REVIEW' AND pending_review_slot IS NULL)),
-  CONSTRAINT `ck_posts_availability_status` CHECK (availability_status IN ('OPEN', 'FULL', 'STALE')),
   CONSTRAINT `ck_posts_version` CHECK (content_version > 0),
-  CONSTRAINT `ck_posts_availability` CHECK (availability_status <> 'OPEN' OR (availability_confirmed_at IS NOT NULL AND availability_expires_at IS NOT NULL AND availability_expires_at > availability_confirmed_at))
+  CONSTRAINT `ck_posts_availability` CHECK (availability_status <> 'OPEN' OR (availability_confirmed_at IS NOT NULL AND availability_expires_at IS NOT NULL AND availability_expires_at > availability_confirmed_at)),
+  KEY `ix_posts_reviewer_lookup` (`reviewed_by_id`),
+  KEY `ix_posts_hidden_by_lookup` (`hidden_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Ảnh qua file do hệ thống quản lý hoặc URL HTTPS bên ngoài; đúng một nguồn.
@@ -327,7 +298,7 @@ CREATE TABLE `post_images` (
   UNIQUE KEY `uq_post_images_file` (`post_id`, `file_id`),
   UNIQUE KEY `uq_post_images_url` (`post_id`, `external_url`),
   CONSTRAINT `ck_post_images_source` CHECK ((file_id IS NOT NULL AND external_url IS NULL) OR (file_id IS NULL AND external_url IS NOT NULL)),
-  CONSTRAINT `ck_post_images_position` CHECK (position >= 0)
+  KEY `ix_post_images_file_lookup` (`file_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Tiện ích của tin, dùng để hiển thị và lọc tìm kiếm.
@@ -347,7 +318,8 @@ CREATE TABLE `favorite_posts` (
   `post_id` BIGINT NOT NULL,
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  UNIQUE KEY `uq_favorite_posts` (`user_id`, `post_id`)
+  UNIQUE KEY `uq_favorite_posts` (`user_id`, `post_id`),
+  KEY `ix_favorites_post_lookup` (`post_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Khi đặt/đổi lịch: trong cùng giao dịch khóa rooms.id, kiểm tra khoảng giờ SCHEDULED giao nhau rồi mới ghi.
@@ -382,12 +354,13 @@ CREATE TABLE `room_viewing_requests` (
   KEY `ix_viewings_conversation_room` (`conversation_id`, `room_id`),
   KEY `ix_viewings_conversation_tenant` (`conversation_id`, `tenant_id`),
   KEY `ix_viewings_conversation_creator` (`conversation_id`, `created_by_id`),
-  CONSTRAINT `ck_room_viewing_requests_status` CHECK (status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED', 'NO_SHOW')),
-  CONSTRAINT `ck_room_viewing_requests_rental_decision` CHECK (rental_decision IN ('WAITING', 'AGREED', 'DECLINED', 'WITHDRAWN')),
   CONSTRAINT `ck_room_viewing_requests_time_range` CHECK (ends_at > starts_at),
   CONSTRAINT `ck_room_viewing_requests_completed` CHECK (status <> 'COMPLETED' OR (attendance_confirmed_by_id IS NOT NULL AND attendance_confirmed_by_id = created_by_id AND attendance_confirmed_at IS NOT NULL)),
   CONSTRAINT `ck_room_viewing_requests_decision` CHECK ((rental_decision = 'WAITING' AND rental_decided_by_id IS NULL AND rental_decided_at IS NULL AND rental_withdrawn_at IS NULL) OR (rental_decision IN ('AGREED','DECLINED') AND status = 'COMPLETED' AND rental_decided_by_id IS NOT NULL AND rental_decided_by_id = tenant_id AND rental_decided_at IS NOT NULL AND rental_withdrawn_at IS NULL) OR (rental_decision = 'WITHDRAWN' AND status = 'COMPLETED' AND rental_decided_by_id IS NOT NULL AND rental_decided_by_id = tenant_id AND rental_decided_at IS NOT NULL AND rental_withdrawn_at IS NOT NULL AND rental_withdrawn_at >= rental_decided_at)),
-  CONSTRAINT `ck_room_viewing_requests_cancelled` CHECK (status <> 'CANCELLED' OR (cancelled_at IS NOT NULL AND cancelled_by_id IS NOT NULL))
+  CONSTRAINT `ck_room_viewing_requests_cancelled` CHECK (status <> 'CANCELLED' OR (cancelled_at IS NOT NULL AND cancelled_by_id IS NOT NULL)),
+  KEY `ix_viewings_attendance_lookup` (`attendance_confirmed_by_id`),
+  KEY `ix_viewings_rental_decider_lookup` (`rental_decided_by_id`),
+  KEY `ix_viewings_cancelled_by_lookup` (`cancelled_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Mỗi dòng là một phiên bản mẫu; nội dung mẫu đã dùng không sửa đè.
@@ -420,8 +393,6 @@ CREATE TABLE `contract_representative_history` (
   UNIQUE KEY `uq_rep_history_contract_id` (`contract_id`, `id`),
   KEY `ix_rep_history_timeline` (`contract_id`, `started_at`, `id`),
   KEY `ix_rep_history_member` (`contract_id`, `room_tenant_id`, `tenant_id`),
-  CONSTRAINT `ck_rep_history_event` CHECK (event_type IN ('INITIAL','HANDOVER','LEGACY_BASELINE')),
-  CONSTRAINT `ck_rep_history_bool` CHECK (is_current IN (0,1)),
   CONSTRAINT `ck_rep_history_dates` CHECK ((started_at IS NOT NULL OR event_type = 'LEGACY_BASELINE') AND (ended_at IS NULL OR started_at IS NULL OR ended_at >= started_at)),
   CONSTRAINT `ck_rep_history_period` CHECK ((is_current = TRUE AND ended_at IS NULL) OR (is_current = FALSE AND (ended_at IS NOT NULL OR event_type = 'LEGACY_BASELINE'))),
   CONSTRAINT `ck_rep_history_previous` CHECK (event_type <> 'HANDOVER' OR (previous_history_id IS NOT NULL AND previous_room_tenant_id IS NOT NULL AND previous_room_tenant_id <> room_tenant_id AND recorded_by_id IS NOT NULL)),
@@ -432,7 +403,15 @@ CREATE TABLE `contract_representative_history` (
       (consent_method = 'LANDLORD_RECORDED' AND consented_by_id IS NULL AND consent_recorded_by_id IS NOT NULL)
       OR (consent_method = 'TENANT_ACCOUNT' AND consented_by_id IS NOT NULL AND consented_by_id = tenant_id)
     ))
-  )
+  ),
+  KEY `ix_rep_history_previous_lookup` (`contract_id`, `previous_history_id`),
+  KEY `ix_rep_history_previous_member_lookup` (`contract_id`, `previous_room_tenant_id`),
+  KEY `ix_rep_history_revision_lookup` (`contract_id`, `basis_revision_id`),
+  KEY `ix_rep_history_recorder_lookup` (`contract_id`, `recorded_by_id`),
+  KEY `ix_rep_history_consent_recorder_lookup` (`contract_id`, `consent_recorded_by_id`),
+  KEY `ix_rep_history_consent_tenant_lookup` (`room_tenant_id`, `consented_by_id`),
+  KEY `ix_rep_history_ended_by_lookup` (`contract_id`, `ended_by_id`),
+  KEY `ix_rep_history_consent_file_lookup` (`consent_file_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `contract_templates` (
@@ -445,8 +424,7 @@ CREATE TABLE `contract_templates` (
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_contract_template_version` (`name`, `version`),
-  CONSTRAINT `ck_contract_templates_bool_active` CHECK (active IN (0,1)),
-  CONSTRAINT `ck_contract_templates_version` CHECK (version > 0)
+  KEY `ix_templates_creator_lookup` (`created_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Đầu mối hợp đồng; đại diện là một room_tenants thuộc chính hợp đồng. DRAFT cho phép chưa gắn đại diện/phiên bản.
@@ -488,14 +466,13 @@ CREATE TABLE `contracts` (
   KEY `ix_contract_viewing_tenant` (`viewing_id`, `room_id`, `viewing_tenant_id`),
   KEY `ix_contract_initial_representative` (`id`, `initial_representative_room_tenant_id`, `viewing_tenant_id`),
   KEY `ix_contract_current_representative` (`id`, `representative_room_tenant_id`),
-  CONSTRAINT `ck_contracts_source` CHECK (source IN ('NEW_RENTAL', 'PAPER_IMPORT', 'TRANSFER', 'REPLACEMENT')),
-  CONSTRAINT `ck_contracts_status` CHECK (status IN ('DRAFT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'ACTIVE', 'EXPIRED', 'TERMINATED', 'CANCELLED')),
-  CONSTRAINT `ck_contracts_rent_amount` CHECK (rent_amount >= 0),
-  CONSTRAINT `ck_contracts_deposit_amount` CHECK (deposit_amount >= 0),
   CONSTRAINT `ck_contracts_dates` CHECK (end_date >= start_date),
   CONSTRAINT `ck_contracts_source_evidence` CHECK ((source = 'NEW_RENTAL' AND viewing_id IS NOT NULL AND viewing_tenant_id IS NOT NULL AND previous_contract_id IS NULL) OR (source = 'PAPER_IMPORT' AND viewing_id IS NULL AND viewing_tenant_id IS NULL AND previous_contract_id IS NULL AND paper_document_file_id IS NOT NULL) OR (source IN ('TRANSFER','REPLACEMENT') AND viewing_id IS NULL AND viewing_tenant_id IS NULL AND previous_contract_id IS NOT NULL)),
   CONSTRAINT `ck_contracts_representative` CHECK (status IN ('DRAFT','CANCELLED') OR (representative_room_tenant_id IS NOT NULL AND current_revision_id IS NOT NULL)),
-  CONSTRAINT `ck_contracts_activated` CHECK (status <> 'ACTIVE' OR activated_at IS NOT NULL)
+  CONSTRAINT `ck_contracts_activated` CHECK (status <> 'ACTIVE' OR activated_at IS NOT NULL),
+  KEY `ix_contract_previous_lookup` (`previous_contract_id`),
+  KEY `ix_contract_paper_lookup` (`paper_document_file_id`),
+  KEY `ix_contract_current_revision_lookup` (`id`, `current_revision_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Một lượt thành viên gắn hợp đồng/phòng; tenant_id trống chỉ khi người nhập giấy chưa liên kết tài khoản. Vai trò đại diện suy từ contracts.
@@ -520,7 +497,6 @@ CREATE TABLE `room_tenants` (
   `move_out_confirmed_by_id` BIGINT,
   `move_in_confirmed_at` DATETIME(6),
   `move_out_confirmed_at` DATETIME(6),
-  `account_linked_at` DATETIME(6),
   `account_linked_by_id` BIGINT,
   `cancellation_reason` VARCHAR(1000),
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -538,12 +514,13 @@ CREATE TABLE `room_tenants` (
   KEY `ix_occupants_export` (`room_id`, `status`, `move_in_date`, `move_out_date`),
   KEY `ix_occupants_move_in_owner` (`contract_id`, `move_in_confirmed_by_id`),
   KEY `ix_occupants_move_out_owner` (`contract_id`, `move_out_confirmed_by_id`),
-  CONSTRAINT `ck_room_tenants_status` CHECK (status IN ('PLANNED', 'ACTIVE', 'LEFT', 'CANCELLED')),
-  CONSTRAINT `ck_room_tenants_intake_source` CHECK (intake_source IN ('INITIAL_CONTRACT', 'APPROVED_JOIN', 'PAPER_IMPORT', 'TRANSFER')),
   CONSTRAINT `ck_room_tenants_stay_dates` CHECK ((status = 'PLANNED' AND planned_move_in_date IS NOT NULL AND move_in_date IS NULL AND move_out_date IS NULL) OR (status = 'ACTIVE' AND move_in_date IS NOT NULL AND move_out_date IS NULL) OR (status = 'LEFT' AND move_in_date IS NOT NULL AND move_out_date IS NOT NULL AND move_out_date >= move_in_date) OR (status = 'CANCELLED' AND move_in_date IS NULL AND move_out_date IS NULL)),
   CONSTRAINT `ck_room_tenants_join_source` CHECK ((intake_source = 'APPROVED_JOIN' AND join_request_id IS NOT NULL AND tenant_id IS NOT NULL) OR (intake_source <> 'APPROVED_JOIN' AND join_request_id IS NULL)),
   CONSTRAINT `ck_room_tenants_confirmed_stay` CHECK (status NOT IN ('ACTIVE','LEFT') OR (move_in_confirmed_by_id IS NOT NULL AND move_in_confirmed_at IS NOT NULL)),
-  CONSTRAINT `ck_room_tenants_confirmed_left` CHECK (status <> 'LEFT' OR (move_out_confirmed_by_id IS NOT NULL AND move_out_confirmed_at IS NOT NULL))
+  CONSTRAINT `ck_room_tenants_confirmed_left` CHECK (status <> 'LEFT' OR (move_out_confirmed_by_id IS NOT NULL AND move_out_confirmed_at IS NOT NULL)),
+  KEY `ix_occupants_contract_room_lookup` (`contract_id`, `room_id`),
+  KEY `ix_occupants_tenant_lookup` (`tenant_id`),
+  KEY `ix_occupants_linked_by_lookup` (`account_linked_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Phiên bản nội dung và xác nhận riêng; snapshot thành viên/giá không sửa sau khi gửi. PAPER_IMPORT không giả xác nhận tài khoản.
@@ -578,14 +555,13 @@ CREATE TABLE `contract_revisions` (
   UNIQUE KEY `uq_revisions_contract_id` (`contract_id`, `id`),
   KEY `ix_revisions_landlord_confirmation` (`contract_id`, `landlord_confirmed_by_id`),
   KEY `ix_revisions_tenant_confirmation` (`representative_room_tenant_id`, `tenant_confirmed_by_id`),
-  CONSTRAINT `ck_contract_revisions_kind` CHECK (kind IN ('INITIAL', 'RENEWAL', 'TERMINATION', 'TRANSFER', 'REPLACEMENT', 'PAPER_IMPORT')),
-  CONSTRAINT `ck_contract_revisions_status` CHECK (status IN ('DRAFT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'IMPORTED', 'SUPERSEDED', 'CANCELLED')),
-  CONSTRAINT `ck_contract_revisions_rent_amount` CHECK (rent_amount >= 0),
-  CONSTRAINT `ck_contract_revisions_deposit_amount` CHECK (deposit_amount >= 0),
-  CONSTRAINT `ck_contract_revisions_number` CHECK (revision_number > 0),
   CONSTRAINT `ck_contract_revisions_dates` CHECK (end_date >= start_date),
   CONSTRAINT `ck_contract_revisions_confirmed` CHECK (status <> 'CONFIRMED' OR (landlord_confirmed_by_id IS NOT NULL AND landlord_confirmed_at IS NOT NULL AND tenant_confirmed_by_id IS NOT NULL AND tenant_confirmed_at IS NOT NULL)),
-  CONSTRAINT `ck_contract_revisions_imported` CHECK (status <> 'IMPORTED' OR (kind = 'PAPER_IMPORT' AND document_file_id IS NOT NULL AND tenant_confirmed_by_id IS NULL AND tenant_confirmed_at IS NULL))
+  CONSTRAINT `ck_contract_revisions_imported` CHECK (status <> 'IMPORTED' OR (kind = 'PAPER_IMPORT' AND document_file_id IS NOT NULL AND tenant_confirmed_by_id IS NULL AND tenant_confirmed_at IS NULL)),
+  KEY `ix_revisions_template_lookup` (`template_id`),
+  KEY `ix_revisions_creator_lookup` (`created_by_id`),
+  KEY `ix_revisions_representative_lookup` (`contract_id`, `representative_room_tenant_id`),
+  KEY `ix_revisions_document_lookup` (`document_file_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Yêu cầu điều chỉnh, xác nhận và áp dụng; đổi phòng trả result_contract_id thay vì đổi room_id của hợp đồng cũ.
@@ -624,13 +600,16 @@ CREATE TABLE `contract_change_requests` (
   KEY `ix_changes_transfer_result` (`result_contract_id`, `target_room_id`, `contract_id`),
   KEY `ix_changes_owner_review` (`contract_id`, `reviewed_by_id`),
   KEY `ix_changes_owner_apply` (`contract_id`, `applied_by_id`),
-  CONSTRAINT `ck_contract_change_requests_type` CHECK (type IN ('RENEWAL', 'TERMINATION', 'TRANSFER')),
-  CONSTRAINT `ck_contract_change_requests_status` CHECK (status IN ('PENDING', 'APPROVED_WAITING_CONFIRMATION', 'READY_TO_APPLY', 'COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED')),
   CONSTRAINT `ck_contract_change_requests_target` CHECK ((type = 'TRANSFER' AND target_room_id IS NOT NULL) OR (type <> 'TRANSFER' AND target_room_id IS NULL)),
   CONSTRAINT `ck_contract_change_requests_result_type` CHECK (type = 'TRANSFER' OR result_contract_id IS NULL),
   CONSTRAINT `ck_contract_change_requests_rejected` CHECK (status <> 'REJECTED' OR (rejection_reason IS NOT NULL AND reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL)),
   CONSTRAINT `ck_contract_change_requests_ready` CHECK (status NOT IN ('READY_TO_APPLY','COMPLETED') OR (reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL AND tenant_confirmed_by_id IS NOT NULL AND tenant_confirmed_at IS NOT NULL)),
-  CONSTRAINT `ck_contract_change_requests_completed` CHECK (status <> 'COMPLETED' OR (applied_by_id IS NOT NULL AND applied_at IS NOT NULL AND (type <> 'TRANSFER' OR result_contract_id IS NOT NULL)))
+  CONSTRAINT `ck_contract_change_requests_completed` CHECK (status <> 'COMPLETED' OR (applied_by_id IS NOT NULL AND applied_at IS NOT NULL AND (type <> 'TRANSFER' OR result_contract_id IS NOT NULL))),
+  KEY `ix_changes_representative_lookup` (`contract_id`, `representative_room_tenant_id`),
+  KEY `ix_changes_base_revision_id_lookup` (`contract_id`, `base_revision_id`),
+  KEY `ix_changes_proposed_revision_id_lookup` (`contract_id`, `proposed_revision_id`),
+  KEY `ix_changes_target_lookup` (`target_room_id`),
+  KEY `ix_changes_cancelled_by_lookup` (`cancelled_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Đủ đồng thuận rồi chủ trọ xét; APPROVED chỉ giữ chỗ có hạn, COMPLETED mới liên kết lượt vào ở.
@@ -667,14 +646,19 @@ CREATE TABLE `occupant_join_requests` (
   KEY `ix_join_source_roommate` (`source_roommate_request_id`, `contract_id`),
   KEY `ix_join_representative_consent` (`representative_room_tenant_id`, `representative_consented_by_id`),
   KEY `ix_join_owner_review` (`contract_id`, `reviewed_by_id`),
-  CONSTRAINT `ck_occupant_join_requests_status` CHECK (status IN ('PENDING_CONSENT', 'PENDING_LANDLORD', 'APPROVED', 'COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED')),
   CONSTRAINT `ck_occupant_join_requests_different_people` CHECK (applicant_id <> requested_by_id),
   CONSTRAINT `ck_occupant_join_requests_representative_consent` CHECK ((representative_consented_by_id IS NULL AND representative_consented_at IS NULL) OR (representative_consented_by_id IS NOT NULL AND representative_consented_at IS NOT NULL)),
   CONSTRAINT `ck_occupant_join_requests_applicant_consent` CHECK ((applicant_consented_by_id IS NULL AND applicant_consented_at IS NULL) OR (applicant_consented_by_id IS NOT NULL AND applicant_consented_by_id = applicant_id AND applicant_consented_at IS NOT NULL)),
   CONSTRAINT `ck_occupant_join_requests_consents` CHECK (status NOT IN ('PENDING_LANDLORD','APPROVED','COMPLETED') OR (representative_consented_by_id IS NOT NULL AND applicant_consented_by_id IS NOT NULL)),
   CONSTRAINT `ck_occupant_join_requests_approved` CHECK (status NOT IN ('APPROVED','COMPLETED') OR (reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL AND hold_expires_at IS NOT NULL AND hold_expires_at > reviewed_at)),
   CONSTRAINT `ck_occupant_join_requests_rejected` CHECK (status <> 'REJECTED' OR (reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL AND rejection_reason IS NOT NULL)),
-  CONSTRAINT `ck_occupant_join_requests_completed` CHECK ((status = 'COMPLETED' AND completed_room_tenant_id IS NOT NULL AND completed_at IS NOT NULL) OR (status <> 'COMPLETED' AND completed_room_tenant_id IS NULL AND completed_at IS NULL))
+  CONSTRAINT `ck_occupant_join_requests_completed` CHECK ((status = 'COMPLETED' AND completed_room_tenant_id IS NOT NULL AND completed_at IS NOT NULL) OR (status <> 'COMPLETED' AND completed_room_tenant_id IS NULL AND completed_at IS NULL)),
+  KEY `ix_join_applicant_lookup` (`applicant_id`),
+  KEY `ix_join_requester_lookup` (`requested_by_id`),
+  KEY `ix_join_representative_lookup` (`contract_id`, `representative_room_tenant_id`),
+  KEY `ix_join_applicant_consent_lookup` (`applicant_consented_by_id`),
+  KEY `ix_join_completed_lookup` (`id`, `contract_id`, `applicant_id`, `completed_room_tenant_id`),
+  KEY `ix_join_cancelled_by_lookup` (`cancelled_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Ba tình trạng nhà ở; trọ ngoài chỉ là ngữ cảnh tự khai tối thiểu, không có hồ sơ quản lý trọ ngoài.
@@ -697,13 +681,9 @@ CREATE TABLE `roommate_profiles` (
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_roommate_profile_tenant` (`tenant_id`),
   KEY `ix_roommate_profiles_active` (`active`, `housing_status`),
-  CONSTRAINT `ck_roommate_profiles_housing_status` CHECK (housing_status IN ('NO_ACCOMMODATION', 'IN_SYSTEM', 'EXTERNAL')),
-  CONSTRAINT `ck_roommate_profiles_budget_min` CHECK (budget_min >= 0),
-  CONSTRAINT `ck_roommate_profiles_budget_max` CHECK (budget_max >= 0),
-  CONSTRAINT `ck_roommate_profiles_bool_active` CHECK (active IN (0,1)),
   CONSTRAINT `ck_roommate_profiles_housing` CHECK ((housing_status = 'IN_SYSTEM' AND current_room_tenant_id IS NOT NULL AND external_context IS NULL) OR (housing_status <> 'IN_SYSTEM' AND current_room_tenant_id IS NULL)),
-  CONSTRAINT `ck_roommate_profiles_budget` CHECK (budget_min IS NULL OR budget_max IS NULL OR budget_max >= budget_min),
-  CONSTRAINT `ck_roommate_profiles_version` CHECK (profile_version > 0)
+  CONSTRAINT `ck_roommate_profiles_version` CHECK (profile_version > 0),
+  KEY `ix_roommate_profile_stay_lookup` (`current_room_tenant_id`, `tenant_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Danh mục tiêu chí và thói quen do người thuê khai báo để tìm bạn ở ghép.
@@ -717,9 +697,7 @@ CREATE TABLE `lifestyle_criteria` (
   `active` BOOLEAN NOT NULL DEFAULT TRUE,
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  UNIQUE KEY `uq_lifestyle_code` (`code`),
-  CONSTRAINT `ck_lifestyle_criteria_value_type` CHECK (value_type IN ('BOOLEAN', 'NUMBER', 'CATEGORY', 'TIME', 'RANGE')),
-  CONSTRAINT `ck_lifestyle_criteria_bool_active` CHECK (active IN (0,1))
+  UNIQUE KEY `uq_lifestyle_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Giá trị của bản thân, mong muốn và mức độ quan trọng của từng tiêu chí.
@@ -734,10 +712,9 @@ CREATE TABLE `profile_lifestyles` (
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_profile_lifestyle` (`profile_id`, `criterion_id`),
-  CONSTRAINT `ck_profile_lifestyles_bool_is_mandatory` CHECK (is_mandatory IN (0,1)),
   CONSTRAINT `ck_profile_lifestyles_values` CHECK (self_value IS NOT NULL OR preferred_value IS NOT NULL),
   CONSTRAINT `ck_profile_lifestyles_mandatory` CHECK (is_mandatory = FALSE OR preferred_value IS NOT NULL),
-  CONSTRAINT `ck_profile_lifestyles_importance` CHECK (importance BETWEEN 0 AND 5)
+  KEY `ix_profile_lifestyle_criterion_lookup` (`criterion_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Lời mời kết nối giữa hai người; không phải yêu cầu chủ trọ tiếp nhận.
@@ -760,11 +737,11 @@ CREATE TABLE `roommate_requests` (
   UNIQUE KEY `uq_roommate_open_pair` (`pair_low_id`, `pair_high_id`, `open_pair_key`),
   UNIQUE KEY `uq_roommate_request_contract` (`id`, `target_contract_id`),
   KEY `ix_roommate_requests_receiver` (`receiver_id`, `status`, `created_at`),
-  CONSTRAINT `ck_roommate_requests_scenario` CHECK (scenario IN ('SEARCH_TOGETHER', 'JOIN_SYSTEM_ROOM', 'JOIN_EXTERNAL_HOME')),
-  CONSTRAINT `ck_roommate_requests_status` CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED')),
   CONSTRAINT `ck_roommate_requests_different_people` CHECK (sender_id <> receiver_id),
   CONSTRAINT `ck_roommate_requests_scenario_context` CHECK ((scenario = 'JOIN_SYSTEM_ROOM' AND target_contract_id IS NOT NULL) OR (scenario <> 'JOIN_SYSTEM_ROOM' AND target_contract_id IS NULL)),
-  CONSTRAINT `ck_roommate_requests_ended` CHECK (ended_at IS NULL OR status = 'ACCEPTED')
+  CONSTRAINT `ck_roommate_requests_ended` CHECK (ended_at IS NULL OR status = 'ACCEPTED'),
+  KEY `ix_roommate_request_sender_lookup` (`sender_id`),
+  KEY `ix_roommate_request_contract_lookup` (`target_contract_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Người trả được chốt tại kỳ; từng khoản tiền nằm trong invoice_items.
@@ -794,11 +771,15 @@ CREATE TABLE `invoices` (
   UNIQUE KEY `uq_invoice_replacement_context` (`id`, `contract_id`, `billing_period`),
   UNIQUE KEY `uq_invoice_id_room` (`id`, `room_id`),
   KEY `ix_invoice_status` (`status`, `due_date`),
-  CONSTRAINT `ck_invoices_status` CHECK (status IN ('DRAFT', 'UNPAID', 'PAID', 'OVERDUE', 'CANCELLED')),
-  CONSTRAINT `ck_invoices_period` CHECK (DAY(billing_period) = 1),
-  CONSTRAINT `ck_invoices_occupant_count` CHECK (occupant_count_at_billing >= 0),
   CONSTRAINT `ck_invoices_paid` CHECK ((status = 'PAID' AND paid_by_id IS NOT NULL AND paid_at IS NOT NULL) OR (status <> 'PAID' AND paid_by_id IS NULL AND paid_at IS NULL)),
-  CONSTRAINT `ck_invoices_cancelled` CHECK (status <> 'CANCELLED' OR (cancelled_by_id IS NOT NULL AND cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL))
+  CONSTRAINT `ck_invoices_cancelled` CHECK (status <> 'CANCELLED' OR (cancelled_by_id IS NOT NULL AND cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL)),
+  KEY `ix_invoice_contract_room_lookup` (`contract_id`, `room_id`),
+  KEY `ix_invoice_revision_lookup` (`contract_id`, `contract_revision_id`),
+  KEY `ix_invoice_payer_lookup` (`contract_id`, `payer_room_tenant_id`),
+  KEY `ix_invoice_replacement_lookup` (`replacement_of_id`, `contract_id`, `billing_period`),
+  KEY `ix_invoice_created_by_id_lookup` (`created_by_id`),
+  KEY `ix_invoice_paid_by_id_lookup` (`paid_by_id`),
+  KEY `ix_invoice_cancelled_by_id_lookup` (`cancelled_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Snapshot bất biến sau phát hành: tiền thuê, điện/nước/dịch vụ, khoản khác và giảm trừ.
@@ -824,8 +805,6 @@ CREATE TABLE `invoice_items` (
   UNIQUE KEY `uq_invoice_items_service` (`invoice_id`, `room_service_id`),
   KEY `ix_invoice_items_invoice_room` (`invoice_id`, `room_id`),
   KEY `ix_invoice_items_room_service` (`room_service_id`, `room_id`),
-  CONSTRAINT `ck_invoice_items_position` CHECK (position >= 0),
-  CONSTRAINT `ck_invoice_items_type` CHECK (item_type IN ('RENT', 'SERVICE', 'OTHER', 'DISCOUNT')),
   CONSTRAINT `ck_invoice_items_source` CHECK ((item_type = 'SERVICE' AND room_service_id IS NOT NULL AND calculation_method_snapshot IS NOT NULL AND calculation_method_snapshot IN ('METERED', 'PER_PERSON', 'PER_ROOM')) OR (item_type <> 'SERVICE' AND room_service_id IS NULL AND calculation_method_snapshot IS NULL)),
   CONSTRAINT `ck_invoice_items_price` CHECK (quantity >= 0 AND unit_price_snapshot >= 0 AND amount = ROUND(quantity * unit_price_snapshot, 2)),
   CONSTRAINT `ck_invoice_items_meter` CHECK ((item_type = 'SERVICE' AND calculation_method_snapshot = 'METERED' AND previous_reading IS NOT NULL AND current_reading IS NOT NULL AND previous_reading >= 0 AND current_reading >= previous_reading AND quantity = current_reading - previous_reading) OR ((item_type <> 'SERVICE' OR calculation_method_snapshot <> 'METERED') AND previous_reading IS NULL AND current_reading IS NULL)),
@@ -849,8 +828,8 @@ CREATE TABLE `reviews` (
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_review_tenancy` (`reviewer_id`, `room_id`, `contract_id`),
   KEY `ix_reviews_room` (`room_id`, `status`),
-  CONSTRAINT `ck_reviews_status` CHECK (status IN ('PUBLISHED', 'HIDDEN', 'DELETED')),
-  CONSTRAINT `ck_reviews_rating` CHECK (rating BETWEEN 1 AND 5)
+  KEY `ix_review_stay_lookup` (`room_tenant_id`, `contract_id`, `room_id`, `reviewer_id`),
+  KEY `ix_review_hidden_by_lookup` (`hidden_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Hội thoại hỏi thuê hoặc gắn kết nối ở ghép; đọc/gửi theo thành viên.
@@ -867,8 +846,9 @@ CREATE TABLE `conversations` (
   UNIQUE KEY `uq_conversation_roommate` (`roommate_request_id`),
   UNIQUE KEY `uq_conversation_id_room` (`id`, `room_id`),
   KEY `ix_conversation_post_room` (`post_id`, `room_id`),
-  CONSTRAINT `ck_conversations_type` CHECK (type IN ('ROOM_INQUIRY', 'ROOMMATE')),
-  CONSTRAINT `ck_conversations_context` CHECK ((type = 'ROOM_INQUIRY' AND room_id IS NOT NULL AND post_id IS NOT NULL AND roommate_request_id IS NULL) OR (type = 'ROOMMATE' AND roommate_request_id IS NOT NULL AND room_id IS NULL AND post_id IS NULL))
+  CONSTRAINT `ck_conversations_context` CHECK ((type = 'ROOM_INQUIRY' AND room_id IS NOT NULL AND post_id IS NOT NULL AND roommate_request_id IS NULL) OR (type = 'ROOMMATE' AND roommate_request_id IS NOT NULL AND room_id IS NULL AND post_id IS NULL)),
+  KEY `ix_conversation_room_lookup` (`room_id`),
+  KEY `ix_conversation_last_message_lookup` (`id`, `last_message_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Trạng thái đọc/ẩn/tắt thông báo theo từng người; không xóa tin của người còn lại.
@@ -885,9 +865,7 @@ CREATE TABLE `conversation_participants` (
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_conversation_member` (`conversation_id`, `user_id`),
-  CONSTRAINT `ck_conversation_participants_bool_muted` CHECK (muted IN (0,1)),
-  CONSTRAINT `ck_conversation_participants_bool_archived` CHECK (archived IN (0,1)),
-  CONSTRAINT `ck_conversation_participants_bool_deleted` CHECK (deleted IN (0,1))
+  KEY `ix_participants_user_lookup` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Tin đã lưu; client_message_key chống gửi lặp. Ảnh đính kèm qua files.chat_message_id.
@@ -906,9 +884,9 @@ CREATE TABLE `chat_messages` (
   UNIQUE KEY `uq_messages_conversation_id` (`conversation_id`, `id`),
   KEY `ix_messages_time` (`conversation_id`, `sent_at`, `id`),
   KEY `ix_messages_shared_post` (`shared_post_id`),
-  CONSTRAINT `ck_chat_messages_message_type` CHECK (message_type IN ('TEXT', 'IMAGE', 'SYSTEM', 'POST_SHARE')),
   CONSTRAINT `ck_chat_messages_post_share` CHECK ((message_type = 'POST_SHARE' AND shared_post_id IS NOT NULL) OR (message_type <> 'POST_SHARE' AND shared_post_id IS NULL)),
-  CONSTRAINT `ck_chat_messages_text` CHECK (message_type <> 'TEXT' OR content IS NOT NULL)
+  CONSTRAINT `ck_chat_messages_text` CHECK (message_type <> 'TEXT' OR content IS NOT NULL),
+  KEY `ix_messages_participant_lookup` (`conversation_id`, `sender_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Feed thông báo trong ứng dụng; đọc không thay xác nhận nghiệp vụ.
@@ -927,7 +905,6 @@ CREATE TABLE `notifications` (
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY `uq_notification_event` (`user_id`, `event_key`),
   KEY `ix_notifications_feed` (`user_id`, `is_read`, `created_at`),
-  CONSTRAINT `ck_notifications_bool_is_read` CHECK (is_read IN (0,1)),
   CONSTRAINT `ck_notifications_resource` CHECK ((resource_type IS NULL AND resource_id IS NULL) OR (resource_type IS NOT NULL AND resource_id IS NOT NULL)),
   CONSTRAINT `ck_notifications_read` CHECK ((is_read = FALSE AND read_at IS NULL) OR (is_read = TRUE AND read_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -950,10 +927,13 @@ CREATE TABLE `reports` (
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   KEY `ix_reports_queue` (`status`, `created_at`),
   KEY `ix_reports_reporter` (`reporter_id`, `created_at`),
-  CONSTRAINT `ck_reports_type` CHECK (type IN ('VIOLATION', 'DISPUTE')),
-  CONSTRAINT `ck_reports_status` CHECK (status IN ('PENDING', 'INVESTIGATING', 'RESOLVED', 'DISMISSED')),
   CONSTRAINT `ck_reports_subject` CHECK ((reported_user_id IS NOT NULL) + (reported_post_id IS NOT NULL) + (contract_id IS NOT NULL) + (roommate_request_id IS NOT NULL) = 1),
-  CONSTRAINT `ck_reports_closed` CHECK (status NOT IN ('RESOLVED','DISMISSED') OR (resolution IS NOT NULL AND handled_by_id IS NOT NULL AND handled_at IS NOT NULL))
+  CONSTRAINT `ck_reports_closed` CHECK (status NOT IN ('RESOLVED','DISMISSED') OR (resolution IS NOT NULL AND handled_by_id IS NOT NULL AND handled_at IS NOT NULL)),
+  KEY `ix_reports_reported_user_id_lookup` (`reported_user_id`),
+  KEY `ix_reports_reported_post_id_lookup` (`reported_post_id`),
+  KEY `ix_reports_contract_id_lookup` (`contract_id`),
+  KEY `ix_reports_roommate_request_id_lookup` (`roommate_request_id`),
+  KEY `ix_reports_handled_by_id_lookup` (`handled_by_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Nhật ký nối tiếp các lần khóa/mở tài khoản, ẩn/mở tin và xử lý hồ sơ/báo cáo; không sửa đè lần trước.
@@ -976,11 +956,14 @@ CREATE TABLE `moderation_actions` (
   KEY `ix_moderation_user` (`target_user_id`, `occurred_at`),
   KEY `ix_moderation_post` (`target_post_id`, `occurred_at`),
   KEY `ix_moderation_report` (`target_report_id`, `occurred_at`),
-  CONSTRAINT `ck_moderation_actions_target` CHECK ((target_user_id IS NOT NULL) + (target_post_id IS NOT NULL) + (target_report_id IS NOT NULL) + (target_landlord_verification_id IS NOT NULL) + (target_tenant_verification_id IS NOT NULL) = 1)
+  CONSTRAINT `ck_moderation_actions_target` CHECK ((target_user_id IS NOT NULL) + (target_post_id IS NOT NULL) + (target_report_id IS NOT NULL) + (target_landlord_verification_id IS NOT NULL) + (target_tenant_verification_id IS NOT NULL) = 1),
+  KEY `ix_moderation_actor_user_id_lookup` (`actor_user_id`),
+  KEY `ix_moderation_related_report_id_lookup` (`related_report_id`),
+  KEY `ix_moderation_target_landlord_verification_id_lookup` (`target_landlord_verification_id`),
+  KEY `ix_moderation_target_tenant_verification_id_lookup` (`target_tenant_verification_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Add FK constraints after every table exists, including circular draft relationships.
--- No cascading delete/update; default RESTRICT/NO ACTION preserves history.
+-- Core references are enforced; only proven transitive constraints are omitted.
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by_id`) REFERENCES `users` (`id`);
 ALTER TABLE `tenants` ADD CONSTRAINT `fk_tenants_user` FOREIGN KEY (`id`) REFERENCES `users` (`id`);
 ALTER TABLE `landlords` ADD CONSTRAINT `fk_landlords_user` FOREIGN KEY (`id`) REFERENCES `users` (`id`);
@@ -999,11 +982,9 @@ ALTER TABLE `tenant_identity_verifications` ADD CONSTRAINT `fk_identity_file` FO
 ALTER TABLE `tenant_identity_verifications` ADD CONSTRAINT `fk_identity_reviewer` FOREIGN KEY (`reviewed_by_id`) REFERENCES `admins` (`id`);
 ALTER TABLE `auth_sessions` ADD CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
 ALTER TABLE `verification_tokens` ADD CONSTRAINT `fk_tokens_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
-ALTER TABLE `verification_tokens` ADD CONSTRAINT `fk_tokens_occupant` FOREIGN KEY (`target_room_tenant_id`) REFERENCES `room_tenants` (`id`);
 ALTER TABLE `rental_houses` ADD CONSTRAINT `fk_houses_landlord` FOREIGN KEY (`landlord_id`) REFERENCES `landlords` (`id`);
 ALTER TABLE `rooms` ADD CONSTRAINT `fk_rooms_house` FOREIGN KEY (`house_id`) REFERENCES `rental_houses` (`id`);
 ALTER TABLE `house_services` ADD CONSTRAINT `fk_house_services_house` FOREIGN KEY (`house_id`) REFERENCES `rental_houses` (`id`);
-ALTER TABLE `house_services` ADD CONSTRAINT `fk_house_services_catalog` FOREIGN KEY (`catalog_service_id`) REFERENCES `rental_services` (`id`);
 ALTER TABLE `room_services` ADD CONSTRAINT `fk_room_services_room_house` FOREIGN KEY (`room_id`, `house_id`) REFERENCES `rooms` (`id`, `house_id`);
 ALTER TABLE `room_services` ADD CONSTRAINT `fk_room_services_house_service` FOREIGN KEY (`house_service_id`, `house_id`) REFERENCES `house_services` (`id`, `house_id`);
 ALTER TABLE `posts` ADD CONSTRAINT `fk_posts_house_owner` FOREIGN KEY (`house_id`, `landlord_id`) REFERENCES `rental_houses` (`id`, `landlord_id`);
@@ -1039,14 +1020,12 @@ ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_approved_join` FOREIGN K
 ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_move_in_owner` FOREIGN KEY (`contract_id`, `move_in_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_move_out_owner` FOREIGN KEY (`contract_id`, `move_out_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `room_tenants` ADD CONSTRAINT `fk_occupants_linked_by` FOREIGN KEY (`account_linked_by_id`) REFERENCES `users` (`id`);
-ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_template` FOREIGN KEY (`template_id`) REFERENCES `contract_templates` (`id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_creator` FOREIGN KEY (`created_by_id`) REFERENCES `users` (`id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_landlord_confirmation` FOREIGN KEY (`contract_id`, `landlord_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_tenant_confirmation` FOREIGN KEY (`representative_room_tenant_id`, `tenant_confirmed_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_revisions` ADD CONSTRAINT `fk_revisions_document` FOREIGN KEY (`document_file_id`) REFERENCES `files` (`id`);
-ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_requester` FOREIGN KEY (`representative_room_tenant_id`, `requested_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_base_revision_id` FOREIGN KEY (`contract_id`, `base_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`);
@@ -1056,13 +1035,11 @@ ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_result` FOREIG
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_reviewer` FOREIGN KEY (`contract_id`, `reviewed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_tenant_confirmation` FOREIGN KEY (`representative_room_tenant_id`, `tenant_confirmed_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_applier` FOREIGN KEY (`contract_id`, `applied_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
-ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_source_roommate` FOREIGN KEY (`source_roommate_request_id`, `contract_id`) REFERENCES `roommate_requests` (`id`, `target_contract_id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_applicant` FOREIGN KEY (`applicant_id`) REFERENCES `tenants` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_requester` FOREIGN KEY (`requested_by_id`) REFERENCES `tenants` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_representative_consent` FOREIGN KEY (`representative_room_tenant_id`, `representative_consented_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
-ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_applicant_consent` FOREIGN KEY (`applicant_consented_by_id`) REFERENCES `tenants` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_reviewer` FOREIGN KEY (`contract_id`, `reviewed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_completed` FOREIGN KEY (`id`, `contract_id`, `applicant_id`, `completed_room_tenant_id`) REFERENCES `room_tenants` (`join_request_id`, `contract_id`, `tenant_id`, `id`);
 ALTER TABLE `roommate_profiles` ADD CONSTRAINT `fk_roommate_profile_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`);
@@ -1083,7 +1060,6 @@ ALTER TABLE `invoice_items` ADD CONSTRAINT `fk_invoice_items_invoice_room` FOREI
 ALTER TABLE `invoice_items` ADD CONSTRAINT `fk_invoice_items_room_service` FOREIGN KEY (`room_service_id`, `room_id`) REFERENCES `room_services` (`id`, `room_id`);
 ALTER TABLE `reviews` ADD CONSTRAINT `fk_review_stay` FOREIGN KEY (`room_tenant_id`, `contract_id`, `room_id`, `reviewer_id`) REFERENCES `room_tenants` (`id`, `contract_id`, `room_id`, `tenant_id`);
 ALTER TABLE `reviews` ADD CONSTRAINT `fk_review_hidden_by` FOREIGN KEY (`hidden_by_id`) REFERENCES `admins` (`id`);
-ALTER TABLE `conversations` ADD CONSTRAINT `fk_conversation_room` FOREIGN KEY (`room_id`) REFERENCES `rooms` (`id`);
 ALTER TABLE `conversations` ADD CONSTRAINT `fk_conversation_post_room` FOREIGN KEY (`post_id`, `room_id`) REFERENCES `posts` (`id`, `room_id`);
 ALTER TABLE `conversations` ADD CONSTRAINT `fk_conversation_roommate` FOREIGN KEY (`roommate_request_id`) REFERENCES `roommate_requests` (`id`);
 ALTER TABLE `conversations` ADD CONSTRAINT `fk_conversation_last_message` FOREIGN KEY (`id`, `last_message_id`) REFERENCES `chat_messages` (`conversation_id`, `id`);
@@ -1105,8 +1081,6 @@ ALTER TABLE `moderation_actions` ADD CONSTRAINT `fk_moderation_target_report_id`
 ALTER TABLE `moderation_actions` ADD CONSTRAINT `fk_moderation_related_report_id` FOREIGN KEY (`related_report_id`) REFERENCES `reports` (`id`);
 ALTER TABLE `moderation_actions` ADD CONSTRAINT `fk_moderation_target_landlord_verification_id` FOREIGN KEY (`target_landlord_verification_id`) REFERENCES `landlord_verifications` (`id`);
 ALTER TABLE `moderation_actions` ADD CONSTRAINT `fk_moderation_target_tenant_verification_id` FOREIGN KEY (`target_tenant_verification_id`) REFERENCES `tenant_identity_verifications` (`id`);
-
--- Cấu hình hiệu lực: chỉ dịch vụ còn bật ở cả nhà và phòng mới được tính cho kỳ mới.
 ALTER TABLE `contract_change_requests` ADD CONSTRAINT `fk_changes_cancelled_by` FOREIGN KEY (`cancelled_by_id`) REFERENCES `users` (`id`);
 ALTER TABLE `occupant_join_requests` ADD CONSTRAINT `fk_join_cancelled_by` FOREIGN KEY (`cancelled_by_id`) REFERENCES `users` (`id`);
 ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_member` FOREIGN KEY (`contract_id`, `room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`);
@@ -1116,9 +1090,10 @@ ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_pre
 ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_revision` FOREIGN KEY (`contract_id`, `basis_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`);
 ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_recorder` FOREIGN KEY (`contract_id`, `recorded_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_consent_recorder` FOREIGN KEY (`contract_id`, `consent_recorded_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
-ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_consent_tenant` FOREIGN KEY (`room_tenant_id`, `consented_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`);
 ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_ended_by` FOREIGN KEY (`contract_id`, `ended_by_id`) REFERENCES `contracts` (`id`, `landlord_id`);
 ALTER TABLE `contract_representative_history` ADD CONSTRAINT `fk_rep_history_consent_file` FOREIGN KEY (`consent_file_id`) REFERENCES `files` (`id`);
+
+-- Cấu hình hiệu lực: chỉ dịch vụ còn bật ở cả nhà và phòng mới được tính cho kỳ mới.
 
 CREATE VIEW `active_room_services` AS
 SELECT
@@ -2158,16 +2133,6 @@ CREATE TABLE `room_viewing_proposals` (
   KEY `ix_proposal_owner_queue` (`landlord_id`,`status`,`starts_at`),
   KEY `ix_proposal_tenant_queue` (`tenant_id`,`status`,`created_at`),
   KEY `ix_proposal_room_time` (`room_id`,`status`,`starts_at`,`ends_at`),
-  CONSTRAINT `fk_proposal_room` FOREIGN KEY (`room_id`,`house_id`) REFERENCES `rooms` (`id`,`house_id`),
-  CONSTRAINT `fk_proposal_owner` FOREIGN KEY (`house_id`,`landlord_id`) REFERENCES `rental_houses` (`id`,`landlord_id`),
-  CONSTRAINT `fk_proposal_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`),
-  CONSTRAINT `fk_proposal_conversation` FOREIGN KEY (`conversation_id`,`room_id`) REFERENCES `conversations` (`id`,`room_id`),
-  CONSTRAINT `fk_proposal_tenant_member` FOREIGN KEY (`conversation_id`,`tenant_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`),
-  CONSTRAINT `fk_proposal_owner_member` FOREIGN KEY (`conversation_id`,`landlord_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`),
-  CONSTRAINT `fk_proposal_reviewer` FOREIGN KEY (`reviewed_by_id`) REFERENCES `landlords` (`id`),
-  CONSTRAINT `fk_proposal_withdrawer` FOREIGN KEY (`withdrawn_by_id`) REFERENCES `tenants` (`id`),
-  CONSTRAINT `fk_proposal_schedule` FOREIGN KEY (`scheduled_viewing_id`,`room_id`,`tenant_id`) REFERENCES `room_viewing_requests` (`id`,`room_id`,`tenant_id`),
-  CONSTRAINT `ck_proposal_status` CHECK (status IN ('PENDING','ACCEPTED','REJECTED','WITHDRAWN','EXPIRED')),
   CONSTRAINT `ck_proposal_people` CHECK (tenant_id<>landlord_id),
   CONSTRAINT `ck_proposal_time` CHECK (TIMESTAMPDIFF(MICROSECOND,starts_at,ends_at) IN (1800000000,3600000000,5400000000,7200000000)),
   CONSTRAINT `ck_proposal_key` CHECK (CHAR_LENGTH(TRIM(client_request_key))=36),
@@ -2176,7 +2141,22 @@ CREATE TABLE `room_viewing_proposals` (
     OR (status='ACCEPTED' AND reviewed_by_id IS NOT NULL AND reviewed_by_id=landlord_id AND reviewed_at IS NOT NULL AND rejection_reason IS NULL AND withdrawn_by_id IS NULL AND withdrawn_at IS NULL AND expired_at IS NULL AND scheduled_viewing_id IS NOT NULL)
     OR (status='REJECTED' AND reviewed_by_id IS NOT NULL AND reviewed_by_id=landlord_id AND reviewed_at IS NOT NULL AND rejection_reason IS NOT NULL AND CHAR_LENGTH(TRIM(rejection_reason))>0 AND withdrawn_by_id IS NULL AND withdrawn_at IS NULL AND expired_at IS NULL AND scheduled_viewing_id IS NULL)
     OR (status='WITHDRAWN' AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND rejection_reason IS NULL AND withdrawn_by_id IS NOT NULL AND withdrawn_by_id=tenant_id AND withdrawn_at IS NOT NULL AND expired_at IS NULL AND scheduled_viewing_id IS NULL)
-    OR (status='EXPIRED' AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND rejection_reason IS NULL AND withdrawn_by_id IS NULL AND withdrawn_at IS NULL AND expired_at IS NOT NULL AND scheduled_viewing_id IS NULL))
+    OR (status='EXPIRED' AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND rejection_reason IS NULL AND withdrawn_by_id IS NULL AND withdrawn_at IS NULL AND expired_at IS NOT NULL AND scheduled_viewing_id IS NULL)),
+  KEY `ix_proposal_room_lookup` (`room_id`, `house_id`),
+  KEY `ix_proposal_owner_lookup` (`house_id`, `landlord_id`),
+  KEY `ix_proposal_conversation_lookup` (`conversation_id`, `room_id`),
+  KEY `ix_proposal_tenant_member_lookup` (`conversation_id`, `tenant_id`),
+  KEY `ix_proposal_owner_member_lookup` (`conversation_id`, `landlord_id`),
+  KEY `ix_proposal_reviewer_lookup` (`reviewed_by_id`),
+  KEY `ix_proposal_withdrawer_lookup` (`withdrawn_by_id`),
+  KEY `ix_proposal_schedule_lookup` (`scheduled_viewing_id`, `room_id`, `tenant_id`),
+  CONSTRAINT `fk_proposal_room` FOREIGN KEY (`room_id`,`house_id`) REFERENCES `rooms` (`id`,`house_id`),
+  CONSTRAINT `fk_proposal_owner` FOREIGN KEY (`house_id`,`landlord_id`) REFERENCES `rental_houses` (`id`,`landlord_id`),
+  CONSTRAINT `fk_proposal_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`),
+  CONSTRAINT `fk_proposal_conversation` FOREIGN KEY (`conversation_id`,`room_id`) REFERENCES `conversations` (`id`,`room_id`),
+  CONSTRAINT `fk_proposal_tenant_member` FOREIGN KEY (`conversation_id`,`tenant_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`),
+  CONSTRAINT `fk_proposal_owner_member` FOREIGN KEY (`conversation_id`,`landlord_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`),
+  CONSTRAINT `fk_proposal_schedule` FOREIGN KEY (`scheduled_viewing_id`,`room_id`,`tenant_id`) REFERENCES `room_viewing_requests` (`id`,`room_id`,`tenant_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 DELIMITER $$
@@ -2554,19 +2534,20 @@ CREATE TABLE rental_house_verifications (
   UNIQUE KEY uq_house_pending (pending_house_id),
   UNIQUE KEY uq_house_approved (approved_house_id),
   KEY ix_house_verification_history (house_id,submitted_at),
-  CONSTRAINT fk_house_proof_house FOREIGN KEY (house_id) REFERENCES rental_houses(id),
-  CONSTRAINT fk_house_proof_applicant FOREIGN KEY (applicant_landlord_id) REFERENCES landlords(id),
-  CONSTRAINT fk_house_proof_reviewer FOREIGN KEY (reviewed_by_id) REFERENCES admins(id),
-  CONSTRAINT fk_house_proof_revoker FOREIGN KEY (revoked_by_id) REFERENCES admins(id),
-  CONSTRAINT ck_house_right_type CHECK (right_type IN ('OWNER','AUTHORIZED','SUBLESSOR')),
-  CONSTRAINT ck_house_proof_status CHECK (status IN ('PENDING','APPROVED','REJECTED','WITHDRAWN','REVOKED','EXPIRED','SUPERSEDED')),
   CONSTRAINT ck_house_proof_scope CHECK (CHAR_LENGTH(TRIM(scope_description))>0),
   CONSTRAINT ck_house_proof_period CHECK ((valid_until IS NULL OR valid_until>=valid_from) AND (right_type='OWNER' OR valid_until IS NOT NULL)),
   CONSTRAINT ck_house_proof_review CHECK (status NOT IN ('APPROVED','REJECTED','REVOKED','EXPIRED','SUPERSEDED') OR (reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL)),
   CONSTRAINT ck_house_proof_checked CHECK (status NOT IN ('APPROVED','REVOKED','EXPIRED','SUPERSEDED') OR evidence_checked_at IS NOT NULL),
   CONSTRAINT ck_house_proof_rejection CHECK (status<>'REJECTED' OR CHAR_LENGTH(TRIM(rejection_reason))>0),
   CONSTRAINT ck_house_proof_revocation CHECK (status<>'REVOKED' OR (revoked_by_id IS NOT NULL AND revoked_at IS NOT NULL AND CHAR_LENGTH(TRIM(revocation_reason))>0)),
-  CONSTRAINT ck_house_proof_withdrawal CHECK (status<>'WITHDRAWN' OR withdrawn_at IS NOT NULL)
+  CONSTRAINT ck_house_proof_withdrawal CHECK (status<>'WITHDRAWN' OR withdrawn_at IS NOT NULL),
+  KEY `ix_house_proof_applicant_lookup` (`applicant_landlord_id`),
+  KEY `ix_house_proof_reviewer_lookup` (`reviewed_by_id`),
+  KEY `ix_house_proof_revoker_lookup` (`revoked_by_id`),
+  CONSTRAINT fk_house_proof_house FOREIGN KEY (house_id) REFERENCES rental_houses(id),
+  CONSTRAINT fk_house_proof_applicant FOREIGN KEY (applicant_landlord_id) REFERENCES landlords(id),
+  CONSTRAINT fk_house_proof_reviewer FOREIGN KEY (reviewed_by_id) REFERENCES admins(id),
+  CONSTRAINT fk_house_proof_revoker FOREIGN KEY (revoked_by_id) REFERENCES admins(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE house_verification_documents (
@@ -2576,9 +2557,10 @@ CREATE TABLE house_verification_documents (
   document_type VARCHAR(40) NOT NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   UNIQUE KEY uq_house_document (verification_id,file_id,document_type),
+  CONSTRAINT ck_house_document_type CHECK (document_type IN ('OWNER_PROOF','AUTHORIZATION','LEASE_AGREEMENT','SUBLET_CONSENT','OTHER')),
+  KEY `ix_house_document_file_lookup` (`file_id`),
   CONSTRAINT fk_house_document_verification FOREIGN KEY (verification_id) REFERENCES rental_house_verifications(id),
-  CONSTRAINT fk_house_document_file FOREIGN KEY (file_id) REFERENCES files(id),
-  CONSTRAINT ck_house_document_type CHECK (document_type IN ('OWNER_PROOF','AUTHORIZATION','LEASE_AGREEMENT','SUBLET_CONSENT','OTHER'))
+  CONSTRAINT fk_house_document_file FOREIGN KEY (file_id) REFERENCES files(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE OR REPLACE VIEW v_effective_house_verifications AS

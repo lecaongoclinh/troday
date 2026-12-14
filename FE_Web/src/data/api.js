@@ -56,7 +56,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
 export const send = (path, body = {}, method = 'POST') => request(path, { method, body });
 export function userRoles(user) { return (user?.roles || [user?.role]).filter(Boolean).map(r => r.toLowerCase()).filter(r => ['tenant', 'landlord', 'admin'].includes(r)); }
 export function emptyData() {
-  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], serviceCatalog: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
+  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
 }
 export function personData(u) {
   const name = u.fullName || `Người dùng #${u.id}`;
@@ -191,7 +191,6 @@ export async function loadData(user, route, signal) {
     );
     if (role === 'landlord') common.push(
       ['/residents', rows => { data.residents = list(rows).map(memberData); }],
-      ['/rental-services', rows => { data.serviceCatalog = list(rows).map(s => ({ ...s, id: id(s.id) })); }],
       ['/houses', rows => list(rows).forEach(h => { merge(data.houses, houseData(h, me)); (h.rooms || []).forEach(r => merge(data.rooms, roomData(r))); })],
       ['/landlord/posts', rows => list(rows).forEach(addPost)],
       ['/landlord/dashboard', value => { data.dashboard = value; }, {}],
@@ -298,7 +297,7 @@ export async function saveRecord(collection, item) {
   switch (collection) {
     case 'houses': return request(updating ? `/houses/${item.id}` : '/houses', { method, headers: updating ? { 'If-Match': `"${item.rowVersion}"` } : {}, body: { name: item.name, address: item.address, areaLabel: item.areaLabel ?? item.area, provinceCode: item.provinceCode, localityCode: item.localityCode || null, notes: item.notes } });
     case 'rooms': { const result = await send(updating ? `/rooms/${item.id}` : `/houses/${item.houseId}/rooms`, { code: item.code, area: item.area, ...(!updating ? { capacity: item.capacity } : {}), rentAmount: item.price, depositAmount: item.deposit, ...(item.status ? { status: item.status } : {}) }, method); if (updating && item.capacity != null) await send(`/rooms/${item.id}/capacity`, { capacity: item.capacity }, 'PUT'); return result; }
-    case 'services': return send(`/houses/${item.houseId}/services${updating ? `/${item.id}` : ''}`, { ...(item.serviceId ? { serviceId: item.serviceId } : {}), name: item.name, unit: item.unit, unitPrice: item.price, calculationMethod: item.method, active: item.active }, method);
+    case 'services': return send(`/houses/${item.houseId}/services${updating ? `/${item.id}` : ''}`, { name: item.name, unit: item.unit, unitPrice: item.price, calculationMethod: item.method, active: item.active }, method);
     case 'posts': return send(updating ? `/posts/${item.id}` : '/posts', { roomId: item.roomId, title: item.title, content: item.description, contentVersion: item.version, amenities: item.amenities, ...(item.imageFileIds ? { imageFileIds: item.imageFileIds } : {}) }, method);
     case 'templates': return send('/admin/contract-templates', { name: item.name, content: item.content });
     case 'reports': return send('/reports', { type: 'VIOLATION', targetType: 'POST', targetId: item.postId, reason: item.reason });

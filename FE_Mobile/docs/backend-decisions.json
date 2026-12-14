@@ -42,8 +42,8 @@
   {
     "id": "D06",
     "title": "Liên kết cư dân với tài khoản",
-    "status": "Cần chốt",
-    "detail": "Xác minh đúng người nhận token OCCUPANT_LINK, kênh gửi và xử lý danh tính không khớp; không ghép theo tên tự khai.",
+    "status": "Đã loại bỏ",
+    "detail": "Đã bỏ chức năng liên kết tài khoản với lượt cư trú theo yêu cầu ngày 13/12/2026.",
     "owner": "Chủ sản phẩm",
     "priority": "P1"
   },

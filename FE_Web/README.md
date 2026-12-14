@@ -84,7 +84,7 @@ Nguồn đối chiếu trực tiếp:
 | 1 | `account-access` | 001–003 | Một phần | Đăng ký đúng TENANT và actor từ token; chưa tạo personal_profile khi đăng ký, roles chỉ lấy `users.role`, middleware chưa chặn user khóa. BE-14/15/20. |
 | 2 | `profile` | 004–005 | Một phần | Có cập nhật tên/profile/settings theo actor; thiếu avatar/file validation, đọc lại settings và kiểm tra kiểu/whitelist đầy đủ. BE-18/20. |
 | 3 | `identity` | 006–017 | Chưa đạt | Có kiểm tra chủ hồ sơ/PENDING; thiếu chứng cứ trong DTO, reason/audit và cấp bảng vai trò khi duyệt landlord. BE-02/15/16. |
-| 4 | `sessions` | 018–028 | Chưa đạt | Logout/revoke có scope theo user; refresh, OTP, reset, lời mời/liên kết cư trú chưa đúng. BE-14/15. |
+| 4 | `sessions` | 018–026 | Chưa đạt | Logout/revoke có scope theo user; refresh, OTP, reset, lời mời chưa đúng. BE-14/15. |
 | 5 | `create-house` | 029–032 | Chưa đạt | Có scope owner; POST cùng khóa vẫn tạo hai nhà, PATCH bỏ If-Match, DTO thiếu version và quyền hiệu lực. BE-15/20. |
 | 6 | `house-proof` | 033–039 | Chưa đạt | Nộp mới 500; chưa đủ snapshot/documents, xác nhận đã xem minh chứng và giao dịch duyệt. BE-02/08/16. |
 | 7 | `house-rights-expiry` | 040–041 | Chưa đạt | SQL tăng version/rút hồ sơ chờ đúng; GET quyền/public không dùng đầy đủ view hiệu lực. BE-13/18/27. |
@@ -178,7 +178,7 @@ Mức ưu tiên: **P0** — quyền truy cập, mất an toàn dữ liệu hoặ
 | FE-07 | P2 | Form hóa đơn thay thế vẫn cho sửa kỳ thu/người thanh toán nhưng payload chỉ gửi `dueDate/items`; BE sao chép kỳ và payer từ hóa đơn cũ. Lựa chọn trên form bị bỏ qua. Chưa kiểm chứng lưu thành công vì BE-04 đang chặn tạo bản thay thế. | [Dialogs:185](src/components/Dialogs.jsx#L185), [Dialogs:190](src/components/Dialogs.jsx#L190), [BillingService.replacement](../BE/src/main/java/com/troday/api/service/BillingService.java#L33). Theo contract hiện có cần để các trường kế thừa chỉ đọc và giải thích rõ. |
 | FE-08 | P2 | Tên nhà dự phòng ở danh sách xác minh hiển thị `Nh? #...` khi không có house trong bộ dữ liệu. | [Admin:9](src/pages/Admin.jsx#L9). Sửa chuỗi thành `Nhà #...`; cần giữ UTF-8 khi chỉnh sửa. |
 
-FE còn thiếu thao tác hoàn chỉnh cho OTP điện thoại/liên kết cư trú, hủy riêng thành viên PLANNED, rút yêu cầu thay đổi, rút quyết định đồng ý thuê, và đọc lại trạng thái archive/delete hội thoại. Mẫu hợp đồng inactive chưa có danh sách để bật lại. Chi tiết trạng thái từng luồng ở bảng 47 luồng; không gộp các phần này thành “BE thiếu route”, vì nhiều route đã tồn tại nhưng FE hoặc nghiệp vụ BE chưa hoàn tất.
+FE còn thiếu thao tác hoàn chỉnh cho OTP điện thoại, hủy riêng thành viên PLANNED, rút yêu cầu thay đổi, rút quyết định đồng ý thuê, và đọc lại trạng thái archive/delete hội thoại. Mẫu hợp đồng inactive chưa có danh sách để bật lại. Chi tiết trạng thái từng luồng ở bảng 47 luồng; không gộp các phần này thành “BE thiếu route”, vì nhiều route đã tồn tại nhưng FE hoặc nghiệp vụ BE chưa hoàn tất.
 
 ### Kết quả BE vừa kiểm chứng lại
 
@@ -214,7 +214,7 @@ Mọi đường dẫn trong bảng có tiền tố `/api/v1`. Các lỗi BE đã
 | 1 | `account-access` — tài khoản và vai trò | Nối đăng ký, đăng nhập, đọc `/me`, bảo vệ màn hình theo vai trò thật | BE-14, BE-15: vòng đời token, quyền và validation cần hoàn thiện |
 | 2 | `profile` — hồ sơ cá nhân | Nối đọc/sửa tên, địa chỉ, giới thiệu, nghề nghiệp, trường học; cập nhật lựa chọn thông báo | Email/điện thoại chỉ đọc vì PATCH profile không cập nhật hai trường này; `/me` thiếu trạng thái thiết lập thông báo |
 | 3 | `identity` — xác minh tài khoản | Một phần: lịch sử, rút hồ sơ; admin đọc chi tiết và từ chối có lý do | Chặn gửi tệp/phê duyệt khi chưa đọc được minh chứng; BE-02, BE-16 |
-| 4 | `sessions` — OTP, reset, phiên, liên kết cư trú | Nối danh sách phiên, thu hồi, đăng xuất; gọi bước yêu cầu/kiểm tra mã reset | Chưa hoàn tất reset, OTP điện thoại, refresh và liên kết cư trú; BE-14, BE-15 |
+| 4 | `sessions` — OTP, reset, phiên | Nối danh sách phiên, thu hồi, đăng xuất; gọi bước yêu cầu/kiểm tra mã reset | Chưa hoàn tất reset, OTP điện thoại, refresh ; BE-14, BE-15 |
 | 5 | `create-house` — thêm/sửa nhà | Nối `GET/POST /houses`, `PATCH /houses/{id}` với tên, địa chỉ, mã tỉnh/phường | BE-15, BE-18: quyền, version/snapshot và DTO nhà |
 | 6 | `house-proof` — quyền cho thuê | Một phần: đọc lịch sử, rút, admin xem/từ chối | Gửi mới và phê duyệt bị chặn; upload thiếu và tạo hồ sơ lỗi 500, BE-02, BE-08 |
 | 7 | `house-rights-expiry` — thu hồi/hết quyền | Nối admin thu hồi quyền đã duyệt | Thiếu xử lý hết hạn, đổi định danh và vô hiệu hóa tin liên quan; BE-15, BE-18 |
@@ -313,7 +313,7 @@ Tạo một catalog service mới bằng admin → thêm vào nhà của owner �
 
 Nguồn: [BillingService.roomSet/roomServiceData](../BE/src/main/java/com/troday/api/service/BillingService.java). Bản RoomServiceSetting mới không được `roomServices.save()`, `id` còn null nhưng được đưa vào `Map.of`. Cần lưu/flush trước khi map DTO. Với bản ghi đã tồn tại, JPA dirty checking có thể lưu được, nên cần test riêng create và update. Giá 0 khác null (kế thừa).
 
-Ngoài ra tạo dịch vụ tự đặt tên không có `serviceId` trả **400** `serviceId không hợp lệ`: helper `longValue(..., Long fallback)` dùng ternary khiến fallback null bị unbox. FE đã nối cách thêm từ danh mục dùng chung; cần sửa nhánh custom và trả 409 cho tên trùng, không để SQL unique thành 500.
+Ngoài ra tạo dịch vụ tự đặt tên không có `serviceId` trả **400** `serviceId không hợp lệ`: helper `longValue(..., Long fallback)` dùng ternary khiến fallback null bị unbox. Cập nhật 13/12/2026: đã bỏ danh mục dùng chung, dịch vụ được tạo trực tiếp tại từng nhà; cần sửa nhánh custom và trả 409 cho tên trùng, không để SQL unique thành 500.
 
 ### BE-08 · P0 · Hồ sơ quyền nhà không có snapshot bắt buộc
 
@@ -367,7 +367,7 @@ Nguồn: [AccountService](../BE/src/main/java/com/troday/api/service/AccountServ
 
 ### BE-15 · P0 · Quyền và kiểm tra đầu vào còn thiếu
 
-Account invitation hiện chỉ yêu cầu đang đăng nhập rồi đọc member ID; chưa xác minh người gọi sở hữu hợp đồng/quyền tạo lời mời. Residency link chưa đối chiếu đủ người nhận/trạng thái/identity; chưa thể đưa vào UI như luồng hoàn chỉnh.
+Chức năng gửi/nhận liên kết tài khoản với lượt cư trú đã loại bỏ ngày 13/12/2026; web không còn hiển thị hai thao tác này.
 
 `HouseService.create` tự thêm hàng Landlord cho bất kỳ user đang đăng nhập; `adminLandlordDecision(APPROVE)` không đồng bộ vai trò/bảng landlord. Cần quy định quyền dựa trên các bảng vai trò đã được duyệt, không coi `users.role` đơn lẻ là toàn bộ quyền. Roommate IN_SYSTEM phải kiểm tra lượt ở thuộc tenant và đang hoạt động. File IDs cần kiểm tra owner/purpose/status trước liên kết.
 
@@ -589,8 +589,6 @@ JSON chi tiết được đối chiếu với mã nguồn; [tài liệu API BE h
 | API-024 | `POST /auth/password-resets` | Yêu cầu đặt lại mật khẩu | [AccountController](../BE/src/main/java/com/troday/api/controller/AccountController.java) |
 | API-025 | `POST /auth/password-resets/verify` | Đổi OTP hợp lệ lấy quyền reset ngắn hạn | [AccountController](../BE/src/main/java/com/troday/api/controller/AccountController.java) |
 | API-026 | `POST /auth/password-resets/complete` | Đặt mật khẩu mới | [AccountController](../BE/src/main/java/com/troday/api/controller/AccountController.java) |
-| API-027 | `POST /contracts/{contractId}/members/{memberId}/account-invitations` | Mời cư dân chưa có tài khoản liên kết | [AccountController](../BE/src/main/java/com/troday/api/controller/AccountController.java) |
-| API-028 | `POST /me/residency-links` | Nhận liên kết tài khoản với lượt cư trú | [AccountController](../BE/src/main/java/com/troday/api/controller/AccountController.java) |
 
 ### Nhà, quyền cho thuê & phòng — 22 API
 
@@ -745,9 +743,6 @@ JSON chi tiết được đối chiếu với mã nguồn; [tài liệu API BE h
 
 | ID | Method và đường dẫn | Chức năng | Controller |
 | --- | --- | --- | --- |
-| API-137 | `GET /rental-services` | Danh mục dịch vụ cho cấu hình | [BillingController](../BE/src/main/java/com/troday/api/controller/BillingController.java) |
-| API-138 | `POST /admin/rental-services` | Quản trị bổ sung danh mục dịch vụ | [BillingController](../BE/src/main/java/com/troday/api/controller/BillingController.java) |
-| API-139 | `PATCH /admin/rental-services/{serviceId}` | Sửa nội dung mẫu dịch vụ | [BillingController](../BE/src/main/java/com/troday/api/controller/BillingController.java) |
 | API-140 | `GET /houses/{houseId}/services` | Cấu hình dịch vụ của nhà | [BillingController](../BE/src/main/java/com/troday/api/controller/BillingController.java) |
 | API-141 | `POST /houses/{houseId}/services` | Thêm dịch vụ vào nhà | [BillingController](../BE/src/main/java/com/troday/api/controller/BillingController.java) |
 | API-142 | `PATCH /houses/{houseId}/services/{houseServiceId}` | Sửa/bật/ngừng dịch vụ nhà | [BillingController](../BE/src/main/java/com/troday/api/controller/BillingController.java) |
@@ -794,3 +789,5 @@ JSON chi tiết được đối chiếu với mã nguồn; [tài liệu API BE h
 | API-172 | `GET /files/{fileId}` | Metadata tệp được phép xem | [IntegrationController](../BE/src/main/java/com/troday/api/controller/IntegrationController.java) |
 | API-173 | `POST /files/{fileId}/download-links` | Cấp URL đọc riêng tư có hạn | [IntegrationController](../BE/src/main/java/com/troday/api/controller/IntegrationController.java) |
 | API-174 | `DELETE /files/{fileId}` | Xóa mềm tệp chưa bị giữ làm chứng cứ | [IntegrationController](../BE/src/main/java/com/troday/api/controller/IntegrationController.java) |
+
+Dịch vụ được tạo trực tiếp theo nhà bằng tên, đơn vị, cách tính và đơn giá. Đã gỡ các API danh mục chung và ô chọn dịch vụ mẫu; cấu hình áp dụng cho phòng tiếp tục dùng dịch vụ thuộc nhà đó.

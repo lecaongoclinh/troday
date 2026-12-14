@@ -130,16 +130,6 @@
     "status": 200
   },
   {
-    "method": "POST",
-    "path": "/api/v1/contracts/{contractId}/members/{memberId}/account-invitations",
-    "status": 201
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/me/residency-links",
-    "status": 201
-  },
-  {
     "method": "GET",
     "path": "/api/v1/houses",
     "status": 200
@@ -678,21 +668,6 @@
   {
     "method": "GET",
     "path": "/api/v1/contracts/{contractId}/transfer-options",
-    "status": 200
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/rental-services",
-    "status": 200
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/rental-services",
-    "status": 201
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/admin/rental-services/{serviceId}",
     "status": 200
   },
   {

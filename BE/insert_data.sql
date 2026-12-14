@@ -386,18 +386,6 @@ INSERT INTO `verification_tokens` (`user_id`, `selector`, `token_hash`, `purpose
   (@seed_tenant1, UUID(), SHA2(UUID(), 256), 'PASSWORD_RESET_OTP', 1, @seed_now - INTERVAL 3 DAY, @seed_now - INTERVAL 3 DAY + INTERVAL 10 MINUTE, @seed_now - INTERVAL 3 DAY + INTERVAL 2 MINUTE);
 
 -- Danh mục dịch vụ và mẫu hợp đồng.
-INSERT INTO `rental_services` (`name`, `unit`, `default_calculation_method`) VALUES
-  ('Tiền điện', 'kWh', 'METERED');
-SET @seed_catalog0 = LAST_INSERT_ID();
-INSERT INTO `rental_services` (`name`, `unit`, `default_calculation_method`) VALUES
-  ('Tiền nước', 'm³', 'METERED');
-SET @seed_catalog1 = LAST_INSERT_ID();
-INSERT INTO `rental_services` (`name`, `unit`, `default_calculation_method`) VALUES
-  ('Internet', 'phòng/tháng', 'PER_ROOM');
-SET @seed_catalog2 = LAST_INSERT_ID();
-INSERT INTO `rental_services` (`name`, `unit`, `default_calculation_method`) VALUES
-  ('Vệ sinh khu chung', 'người/tháng', 'PER_PERSON');
-SET @seed_catalog3 = LAST_INSERT_ID();
 INSERT INTO `contract_templates` (`created_by_id`, `name`, `version`, `content`) VALUES
   (@seed_admin, 'Hợp đồng thuê phòng trọ theo tháng', 1, '1. Bàn giao phòng, chìa khóa và ghi nhận chỉ số điện, nước khi nhận phòng.
 2. Thanh toán tiền thuê trước ngày 10 mỗi tháng. Điện, nước tính theo số đo và đơn giá trong hợp đồng.
@@ -442,26 +430,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r0post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/01/27/z4064025763180-407728bc245586586561a55608daf488_1674785593.jpg', 5);
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r0post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r0house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r0house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r0hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r0room, @seed_r0house, @seed_r0hs0);
 SET @seed_r0rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r0house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r0house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r0hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r0room, @seed_r0house, @seed_r0hs1);
 SET @seed_r0rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r0house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r0house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r0hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r0room, @seed_r0house, @seed_r0hs2);
 SET @seed_r0rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r0house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r0house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r0hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r0room, @seed_r0house, @seed_r0hs3);
@@ -508,26 +496,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r1post, 'Tủ lạnh');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r1post, 'Bếp');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r1house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r1house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r1hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r1room, @seed_r1house, @seed_r1hs0);
 SET @seed_r1rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r1house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r1house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r1hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r1room, @seed_r1house, @seed_r1hs1);
 SET @seed_r1rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r1house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r1house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r1hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r1room, @seed_r1house, @seed_r1hs2);
 SET @seed_r1rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r1house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r1house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r1hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r1room, @seed_r1house, @seed_r1hs3);
@@ -580,26 +568,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r2post, 'Chỗ để xe');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r2post, 'Bếp');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r2house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r2house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r2hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r2room, @seed_r2house, @seed_r2hs0);
 SET @seed_r2rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r2house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r2house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r2hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r2room, @seed_r2house, @seed_r2hs1);
 SET @seed_r2rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r2house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r2house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r2hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r2room, @seed_r2house, @seed_r2hs2);
 SET @seed_r2rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r2house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r2house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r2hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r2room, @seed_r2house, @seed_r2hs3);
@@ -648,26 +636,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r3post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r3post, 'Chỗ để xe');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r3house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r3house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r3hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r3room, @seed_r3house, @seed_r3hs0);
 SET @seed_r3rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r3house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r3house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r3hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r3room, @seed_r3house, @seed_r3hs1);
 SET @seed_r3rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r3house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r3house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r3hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r3room, @seed_r3house, @seed_r3hs2);
 SET @seed_r3rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r3house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r3house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r3hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r3room, @seed_r3house, @seed_r3hs3);
@@ -712,26 +700,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r4post, 'Tủ lạnh');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r4post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r4house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r4house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r4hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r4room, @seed_r4house, @seed_r4hs0);
 SET @seed_r4rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r4house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r4house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r4hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r4room, @seed_r4house, @seed_r4hs1);
 SET @seed_r4rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r4house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r4house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r4hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r4room, @seed_r4house, @seed_r4hs2);
 SET @seed_r4rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r4house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r4house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r4hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r4room, @seed_r4house, @seed_r4hs3);
@@ -776,26 +764,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r5post, 'Chỗ để xe');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r5post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r5house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r5house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r5hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r5room, @seed_r5house, @seed_r5hs0);
 SET @seed_r5rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r5house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r5house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r5hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r5room, @seed_r5house, @seed_r5hs1);
 SET @seed_r5rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r5house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r5house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r5hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r5room, @seed_r5house, @seed_r5hs2);
 SET @seed_r5rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r5house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r5house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r5hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r5room, @seed_r5house, @seed_r5hs3);
@@ -838,26 +826,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r6post, 'Wifi');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r6post, 'WC riêng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r6house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r6house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r6hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r6room, @seed_r6house, @seed_r6hs0);
 SET @seed_r6rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r6house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r6house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r6hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r6room, @seed_r6house, @seed_r6hs1);
 SET @seed_r6rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r6house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r6house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r6hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r6room, @seed_r6house, @seed_r6hs2);
 SET @seed_r6rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r6house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r6house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r6hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r6room, @seed_r6house, @seed_r6hs3);
@@ -904,26 +892,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r7post, 'Máy giặt');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r7post, 'Tủ lạnh');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r7house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r7house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r7hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r7room, @seed_r7house, @seed_r7hs0);
 SET @seed_r7rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r7house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r7house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r7hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r7room, @seed_r7house, @seed_r7hs1);
 SET @seed_r7rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r7house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r7house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r7hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r7room, @seed_r7house, @seed_r7hs2);
 SET @seed_r7rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r7house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r7house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r7hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r7room, @seed_r7house, @seed_r7hs3);
@@ -980,26 +968,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r8post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r8post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r8house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r8house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r8hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r8room, @seed_r8house, @seed_r8hs0);
 SET @seed_r8rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r8house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r8house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r8hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r8room, @seed_r8house, @seed_r8hs1);
 SET @seed_r8rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r8house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r8house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r8hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r8room, @seed_r8house, @seed_r8hs2);
 SET @seed_r8rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r8house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r8house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r8hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r8room, @seed_r8house, @seed_r8hs3);
@@ -1052,26 +1040,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r9post, 'Bếp');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r9post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r9house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r9house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r9hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r9room, @seed_r9house, @seed_r9hs0);
 SET @seed_r9rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r9house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r9house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r9hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r9room, @seed_r9house, @seed_r9hs1);
 SET @seed_r9rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r9house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r9house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r9hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r9room, @seed_r9house, @seed_r9hs2);
 SET @seed_r9rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r9house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r9house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r9hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r9room, @seed_r9house, @seed_r9hs3);
@@ -1120,26 +1108,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r10post, 'Máy giặt');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r10post, 'Tủ lạnh');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r10house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r10house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r10hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r10room, @seed_r10house, @seed_r10hs0);
 SET @seed_r10rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r10house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r10house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r10hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r10room, @seed_r10house, @seed_r10hs1);
 SET @seed_r10rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r10house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r10house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r10hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r10room, @seed_r10house, @seed_r10hs2);
 SET @seed_r10rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r10house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r10house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r10hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r10room, @seed_r10house, @seed_r10hs3);
@@ -1178,26 +1166,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r11post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r11post, 'Máy giặt');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r11house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r11house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r11hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r11room, @seed_r11house, @seed_r11hs0);
 SET @seed_r11rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r11house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r11house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r11hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r11room, @seed_r11house, @seed_r11hs1);
 SET @seed_r11rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r11house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r11house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r11hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r11room, @seed_r11house, @seed_r11hs2);
 SET @seed_r11rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r11house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r11house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r11hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r11room, @seed_r11house, @seed_r11hs3);
@@ -1248,26 +1236,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r12post, 'Chỗ để xe');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r12post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r12house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r12house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r12hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r12room, @seed_r12house, @seed_r12hs0);
 SET @seed_r12rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r12house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r12house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r12hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r12room, @seed_r12house, @seed_r12hs1);
 SET @seed_r12rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r12house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r12house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r12hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r12room, @seed_r12house, @seed_r12hs2);
 SET @seed_r12rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r12house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r12house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r12hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r12room, @seed_r12house, @seed_r12hs3);
@@ -1312,26 +1300,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r13post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r13post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r13house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r13house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r13hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r13room, @seed_r13house, @seed_r13hs0);
 SET @seed_r13rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r13house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r13house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r13hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r13room, @seed_r13house, @seed_r13hs1);
 SET @seed_r13rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r13house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r13house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r13hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r13room, @seed_r13house, @seed_r13hs2);
 SET @seed_r13rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r13house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r13house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r13hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r13room, @seed_r13house, @seed_r13hs3);
@@ -1370,26 +1358,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r14post, 'Ban công');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r14post, 'Máy giặt');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r14house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r14house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r14hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r14room, @seed_r14house, @seed_r14hs0);
 SET @seed_r14rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r14house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r14house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r14hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r14room, @seed_r14house, @seed_r14hs1);
 SET @seed_r14rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r14house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r14house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r14hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r14room, @seed_r14house, @seed_r14hs2);
 SET @seed_r14rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r14house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r14house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r14hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r14room, @seed_r14house, @seed_r14hs3);
@@ -1426,26 +1414,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r15post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/07/img-1695_1794017220.jpg', 3);
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r15post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/07/img-1694_1794017220.jpg', 4);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r15house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r15house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r15hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r15room, @seed_r15house, @seed_r15hs0);
 SET @seed_r15rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r15house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r15house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r15hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r15room, @seed_r15house, @seed_r15hs1);
 SET @seed_r15rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r15house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r15house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r15hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r15room, @seed_r15house, @seed_r15hs2);
 SET @seed_r15rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r15house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r15house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r15hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r15room, @seed_r15house, @seed_r15hs3);
@@ -1490,26 +1478,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r16post, 'Giờ giấc tự do');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r16post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r16house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r16house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r16hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r16room, @seed_r16house, @seed_r16hs0);
 SET @seed_r16rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r16house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r16house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r16hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r16room, @seed_r16house, @seed_r16hs1);
 SET @seed_r16rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r16house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r16house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r16hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r16room, @seed_r16house, @seed_r16hs2);
 SET @seed_r16rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r16house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r16house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r16hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r16room, @seed_r16house, @seed_r16hs3);
@@ -1560,26 +1548,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r17post, 'Bếp');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r17post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r17house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r17house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r17hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r17room, @seed_r17house, @seed_r17hs0);
 SET @seed_r17rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r17house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r17house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r17hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r17room, @seed_r17house, @seed_r17hs1);
 SET @seed_r17rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r17house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r17house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r17hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r17room, @seed_r17house, @seed_r17hs2);
 SET @seed_r17rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r17house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r17house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r17hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r17room, @seed_r17house, @seed_r17hs3);
@@ -1634,26 +1622,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r18post, 'Giờ giấc tự do');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r18post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r18house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r18house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r18hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r18room, @seed_r18house, @seed_r18hs0);
 SET @seed_r18rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r18house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r18house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r18hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r18room, @seed_r18house, @seed_r18hs1);
 SET @seed_r18rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r18house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r18house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r18hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r18room, @seed_r18house, @seed_r18hs2);
 SET @seed_r18rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r18house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r18house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r18hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r18room, @seed_r18house, @seed_r18hs3);
@@ -1698,26 +1686,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r19post, 'Cửa sổ');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r19post, 'Máy giặt');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r19house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r19house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r19hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r19room, @seed_r19house, @seed_r19hs0);
 SET @seed_r19rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r19house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r19house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r19hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r19room, @seed_r19house, @seed_r19hs1);
 SET @seed_r19rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r19house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r19house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r19hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r19room, @seed_r19house, @seed_r19hs2);
 SET @seed_r19rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r19house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r19house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r19hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r19room, @seed_r19house, @seed_r19hs3);
@@ -1762,26 +1750,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r20post, 'Giờ giấc tự do');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r20post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r20house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r20house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r20hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r20room, @seed_r20house, @seed_r20hs0);
 SET @seed_r20rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r20house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r20house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r20hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r20room, @seed_r20house, @seed_r20hs1);
 SET @seed_r20rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r20house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r20house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r20hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r20room, @seed_r20house, @seed_r20hs2);
 SET @seed_r20rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r20house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r20house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r20hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r20room, @seed_r20house, @seed_r20hs3);
@@ -1816,26 +1804,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r21post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/4-1761296755_1794542260.jpg', 2);
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r21post, 'Gác lửng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r21house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r21house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r21hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r21room, @seed_r21house, @seed_r21hs0);
 SET @seed_r21rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r21house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r21house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r21hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r21room, @seed_r21house, @seed_r21hs1);
 SET @seed_r21rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r21house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r21house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r21hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r21room, @seed_r21house, @seed_r21hs2);
 SET @seed_r21rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r21house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r21house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r21hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r21room, @seed_r21house, @seed_r21hs3);
@@ -1874,26 +1862,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r22post, 'Gác lửng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r22post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r22house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r22house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r22hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r22room, @seed_r22house, @seed_r22hs0);
 SET @seed_r22rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r22house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r22house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r22hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r22room, @seed_r22house, @seed_r22hs1);
 SET @seed_r22rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r22house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r22house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r22hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r22room, @seed_r22house, @seed_r22hs2);
 SET @seed_r22rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r22house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r22house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r22hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r22room, @seed_r22house, @seed_r22hs3);
@@ -1938,26 +1926,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r23post, 'Chỗ để xe');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r23post, 'Bếp');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r23house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r23house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r23hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r23room, @seed_r23house, @seed_r23hs0);
 SET @seed_r23rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r23house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r23house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r23hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r23room, @seed_r23house, @seed_r23hs1);
 SET @seed_r23rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r23house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r23house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r23hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r23room, @seed_r23house, @seed_r23hs2);
 SET @seed_r23rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r23house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r23house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r23hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r23room, @seed_r23house, @seed_r23hs3);
@@ -2000,26 +1988,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r24post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r24post, 'Chỗ để xe');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r24house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r24house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r24hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r24room, @seed_r24house, @seed_r24hs0);
 SET @seed_r24rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r24house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r24house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r24hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r24room, @seed_r24house, @seed_r24hs1);
 SET @seed_r24rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r24house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r24house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r24hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r24room, @seed_r24house, @seed_r24hs2);
 SET @seed_r24rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r24house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r24house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r24hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r24room, @seed_r24house, @seed_r24hs3);
@@ -2054,26 +2042,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r25post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r25post, 'Chỗ để xe');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r25house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r25house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r25hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r25room, @seed_r25house, @seed_r25hs0);
 SET @seed_r25rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r25house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r25house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r25hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r25room, @seed_r25house, @seed_r25hs1);
 SET @seed_r25rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r25house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r25house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r25hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r25room, @seed_r25house, @seed_r25hs2);
 SET @seed_r25rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r25house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r25house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r25hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r25room, @seed_r25house, @seed_r25hs3);
@@ -2102,26 +2090,26 @@ Nguồn: https://phongtro123.com/cho-thue-phong-tro-gan-cau-vuot-nga-ba-hue-pr71
 SET @seed_r26post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r26post, 'https://phongtro123.com/images/thumb_default.svg', 0);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r26house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r26house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r26hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r26room, @seed_r26house, @seed_r26hs0);
 SET @seed_r26rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r26house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r26house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r26hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r26room, @seed_r26house, @seed_r26hs1);
 SET @seed_r26rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r26house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r26house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r26hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r26room, @seed_r26house, @seed_r26hs2);
 SET @seed_r26rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r26house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r26house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r26hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r26room, @seed_r26house, @seed_r26hs3);
@@ -2156,26 +2144,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r27post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/24/screenshot-20261021-142141-maps2_1792805498.jpg', 2);
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r27post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/24/screenshot-20261021-141916-maps_1792805499.jpg', 3);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r27house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r27house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r27hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r27room, @seed_r27house, @seed_r27hs0);
 SET @seed_r27rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r27house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r27house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r27hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r27room, @seed_r27house, @seed_r27hs1);
 SET @seed_r27rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r27house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r27house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r27hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r27room, @seed_r27house, @seed_r27hs2);
 SET @seed_r27rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r27house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r27house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r27hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r27room, @seed_r27house, @seed_r27hs3);
@@ -2220,26 +2208,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r28post, 'Ban công');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r28post, 'Cửa sổ');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r28house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r28house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r28hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r28room, @seed_r28house, @seed_r28hs0);
 SET @seed_r28rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r28house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r28house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r28hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r28room, @seed_r28house, @seed_r28hs1);
 SET @seed_r28rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r28house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r28house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r28hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r28room, @seed_r28house, @seed_r28hs2);
 SET @seed_r28rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r28house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r28house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r28hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r28room, @seed_r28house, @seed_r28hs3);
@@ -2286,26 +2274,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r29post, 'Tủ lạnh');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r29post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r29house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r29house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r29hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r29room, @seed_r29house, @seed_r29hs0);
 SET @seed_r29rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r29house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r29house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r29hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r29room, @seed_r29house, @seed_r29hs1);
 SET @seed_r29rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r29house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r29house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r29hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r29room, @seed_r29house, @seed_r29hs2);
 SET @seed_r29rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r29house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r29house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r29hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r29room, @seed_r29house, @seed_r29hs3);
@@ -2352,26 +2340,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r30post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r30post, 'Chỗ để xe');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r30house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r30house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r30hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r30room, @seed_r30house, @seed_r30hs0);
 SET @seed_r30rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r30house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r30house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r30hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r30room, @seed_r30house, @seed_r30hs1);
 SET @seed_r30rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r30house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r30house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r30hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r30room, @seed_r30house, @seed_r30hs2);
 SET @seed_r30rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r30house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r30house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r30hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r30room, @seed_r30house, @seed_r30hs3);
@@ -2412,26 +2400,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r31post, 'Wifi');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r31post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r31house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r31house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r31hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r31room, @seed_r31house, @seed_r31hs0);
 SET @seed_r31rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r31house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r31house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r31hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r31room, @seed_r31house, @seed_r31hs1);
 SET @seed_r31rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r31house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r31house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r31hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r31room, @seed_r31house, @seed_r31hs2);
 SET @seed_r31rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r31house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r31house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r31hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r31room, @seed_r31house, @seed_r31hs3);
@@ -2464,26 +2452,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r32post, 'https://img.thuephongtro.com/images/large/2023/09/17/20230917190603-ipgyu.jpg', 1);
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r32post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r32house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r32house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r32hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r32room, @seed_r32house, @seed_r32hs0);
 SET @seed_r32rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r32house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r32house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r32hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r32room, @seed_r32house, @seed_r32hs1);
 SET @seed_r32rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r32house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r32house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r32hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r32room, @seed_r32house, @seed_r32hs2);
 SET @seed_r32rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r32house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r32house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r32hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r32room, @seed_r32house, @seed_r32hs3);
@@ -2536,26 +2524,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r33post, 'Bếp');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r33post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r33house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r33house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r33hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r33room, @seed_r33house, @seed_r33hs0);
 SET @seed_r33rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r33house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r33house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r33hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r33room, @seed_r33house, @seed_r33hs1);
 SET @seed_r33rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r33house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r33house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r33hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r33room, @seed_r33house, @seed_r33hs2);
 SET @seed_r33rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r33house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r33house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r33hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r33room, @seed_r33house, @seed_r33hs3);
@@ -2606,26 +2594,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r34post, 'Chỗ để xe');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r34post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r34house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r34house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r34hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r34room, @seed_r34house, @seed_r34hs0);
 SET @seed_r34rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r34house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r34house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r34hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r34room, @seed_r34house, @seed_r34hs1);
 SET @seed_r34rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r34house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r34house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r34hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r34room, @seed_r34house, @seed_r34hs2);
 SET @seed_r34rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r34house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r34house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r34hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r34room, @seed_r34house, @seed_r34hs3);
@@ -2664,26 +2652,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r35post, 'https://img.thuephongtro.com/images/large/2026/11/04/20261104215822-dxhmf.jpg', 4);
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r35post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r35house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r35house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r35hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r35room, @seed_r35house, @seed_r35hs0);
 SET @seed_r35rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r35house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r35house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r35hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r35room, @seed_r35house, @seed_r35hs1);
 SET @seed_r35rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r35house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r35house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r35hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r35room, @seed_r35house, @seed_r35hs2);
 SET @seed_r35rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r35house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r35house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r35hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r35room, @seed_r35house, @seed_r35hs3);
@@ -2728,26 +2716,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r36post, 'Tủ lạnh');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r36post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r36house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r36house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r36hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r36room, @seed_r36house, @seed_r36hs0);
 SET @seed_r36rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r36house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r36house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r36hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r36room, @seed_r36house, @seed_r36hs1);
 SET @seed_r36rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r36house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r36house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r36hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r36room, @seed_r36house, @seed_r36hs2);
 SET @seed_r36rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r36house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r36house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r36hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r36room, @seed_r36house, @seed_r36hs3);
@@ -2776,26 +2764,26 @@ Nguồn: https://thuephongtro.com/phong-sach-dep-wc-va-loi-di-rieng-gia-4-000-00
 SET @seed_r37post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r37post, 'https://img.thuephongtro.com/images/large/2022/05/28/20220528133822-cr5u3.jpg', 0);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r37house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r37house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r37hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r37room, @seed_r37house, @seed_r37hs0);
 SET @seed_r37rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r37house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r37house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r37hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r37room, @seed_r37house, @seed_r37hs1);
 SET @seed_r37rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r37house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r37house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r37hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r37room, @seed_r37house, @seed_r37hs2);
 SET @seed_r37rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r37house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r37house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r37hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r37room, @seed_r37house, @seed_r37hs3);
@@ -2838,26 +2826,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r38post, 'Wifi');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r38post, 'Bếp');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r38house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r38house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r38hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r38room, @seed_r38house, @seed_r38hs0);
 SET @seed_r38rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r38house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r38house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r38hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r38room, @seed_r38house, @seed_r38hs1);
 SET @seed_r38rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r38house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r38house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r38hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r38room, @seed_r38house, @seed_r38hs2);
 SET @seed_r38rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r38house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r38house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r38hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r38room, @seed_r38house, @seed_r38hs3);
@@ -2904,26 +2892,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r39post, 'Chỗ để xe');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r39post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r39house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r39house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r39hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r39room, @seed_r39house, @seed_r39hs0);
 SET @seed_r39rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r39house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r39house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r39hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r39room, @seed_r39house, @seed_r39hs1);
 SET @seed_r39rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r39house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r39house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r39hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r39room, @seed_r39house, @seed_r39hs2);
 SET @seed_r39rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r39house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r39house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r39hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r39room, @seed_r39house, @seed_r39hs3);
@@ -2968,26 +2956,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r40post, 'Máy giặt');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r40post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r40house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r40house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r40hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r40room, @seed_r40house, @seed_r40hs0);
 SET @seed_r40rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r40house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r40house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r40hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r40room, @seed_r40house, @seed_r40hs1);
 SET @seed_r40rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r40house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r40house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r40hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r40room, @seed_r40house, @seed_r40hs2);
 SET @seed_r40rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r40house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r40house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r40hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r40room, @seed_r40house, @seed_r40hs3);
@@ -3034,26 +3022,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r41post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r41post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r41house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r41house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r41hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r41room, @seed_r41house, @seed_r41hs0);
 SET @seed_r41rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r41house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r41house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r41hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r41room, @seed_r41house, @seed_r41hs1);
 SET @seed_r41rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r41house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r41house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r41hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r41room, @seed_r41house, @seed_r41hs2);
 SET @seed_r41rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r41house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r41house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r41hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r41room, @seed_r41house, @seed_r41hs3);
@@ -3100,26 +3088,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r42post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r42post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r42house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r42house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r42hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r42room, @seed_r42house, @seed_r42hs0);
 SET @seed_r42rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r42house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r42house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r42hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r42room, @seed_r42house, @seed_r42hs1);
 SET @seed_r42rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r42house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r42house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r42hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r42room, @seed_r42house, @seed_r42hs2);
 SET @seed_r42rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r42house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r42house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r42hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r42room, @seed_r42house, @seed_r42hs3);
@@ -3170,26 +3158,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r43post, 'Máy giặt');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r43post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r43house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r43house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r43hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r43room, @seed_r43house, @seed_r43hs0);
 SET @seed_r43rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r43house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r43house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r43hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r43room, @seed_r43house, @seed_r43hs1);
 SET @seed_r43rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r43house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r43house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r43hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r43room, @seed_r43house, @seed_r43hs2);
 SET @seed_r43rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r43house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r43house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r43hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r43room, @seed_r43house, @seed_r43hs3);
@@ -3232,26 +3220,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r44post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r44post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r44house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r44house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r44hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r44room, @seed_r44house, @seed_r44hs0);
 SET @seed_r44rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r44house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r44house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r44hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r44room, @seed_r44house, @seed_r44hs1);
 SET @seed_r44rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r44house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r44house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r44hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r44room, @seed_r44house, @seed_r44hs2);
 SET @seed_r44rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r44house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r44house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r44hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r44room, @seed_r44house, @seed_r44hs3);
@@ -3294,26 +3282,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r45post, 'Tủ lạnh');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r45post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r45house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r45house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r45hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r45room, @seed_r45house, @seed_r45hs0);
 SET @seed_r45rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r45house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r45house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r45hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r45room, @seed_r45house, @seed_r45hs1);
 SET @seed_r45rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r45house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r45house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r45hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r45room, @seed_r45house, @seed_r45hs2);
 SET @seed_r45rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r45house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r45house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r45hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r45room, @seed_r45house, @seed_r45hs3);
@@ -3356,26 +3344,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r46post, 'Máy giặt');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r46post, 'Thang máy');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r46house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r46house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r46hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r46room, @seed_r46house, @seed_r46hs0);
 SET @seed_r46rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r46house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r46house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r46hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r46room, @seed_r46house, @seed_r46hs1);
 SET @seed_r46rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r46house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r46house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r46hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r46room, @seed_r46house, @seed_r46hs2);
 SET @seed_r46rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r46house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r46house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r46hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r46room, @seed_r46house, @seed_r46hs3);
@@ -3418,26 +3406,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r47post, 'Cửa sổ');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r47post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r47house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r47house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r47hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r47room, @seed_r47house, @seed_r47hs0);
 SET @seed_r47rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r47house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r47house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r47hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r47room, @seed_r47house, @seed_r47hs1);
 SET @seed_r47rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r47house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r47house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r47hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r47room, @seed_r47house, @seed_r47hs2);
 SET @seed_r47rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r47house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r47house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r47hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r47room, @seed_r47house, @seed_r47hs3);
@@ -3486,26 +3474,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r48post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r48post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r48house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r48house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r48hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r48room, @seed_r48house, @seed_r48hs0);
 SET @seed_r48rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r48house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r48house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r48hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r48room, @seed_r48house, @seed_r48hs1);
 SET @seed_r48rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r48house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r48house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r48hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r48room, @seed_r48house, @seed_r48hs2);
 SET @seed_r48rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r48house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r48house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r48hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r48room, @seed_r48house, @seed_r48hs3);
@@ -3556,26 +3544,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r49post, 'Bếp');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r49post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r49house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r49house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r49hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r49room, @seed_r49house, @seed_r49hs0);
 SET @seed_r49rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r49house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r49house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r49hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r49room, @seed_r49house, @seed_r49hs1);
 SET @seed_r49rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r49house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r49house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r49hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r49room, @seed_r49house, @seed_r49hs2);
 SET @seed_r49rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r49house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r49house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r49hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r49room, @seed_r49house, @seed_r49hs3);
@@ -3610,26 +3598,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r50post, 'https://img.thuephongtro.com/images/large/2025/02/06/20250206113828-rrjt0.jpg', 2);
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r50post, 'https://img.thuephongtro.com/images/large/2025/02/06/20250206113828-m44pc.jpg', 3);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r50house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r50house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r50hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r50room, @seed_r50house, @seed_r50hs0);
 SET @seed_r50rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r50house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r50house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r50hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r50room, @seed_r50house, @seed_r50hs1);
 SET @seed_r50rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r50house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r50house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r50hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r50room, @seed_r50house, @seed_r50hs2);
 SET @seed_r50rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r50house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r50house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r50hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r50room, @seed_r50house, @seed_r50hs3);
@@ -3674,26 +3662,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r51post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r51post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r51house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r51house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r51hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r51room, @seed_r51house, @seed_r51hs0);
 SET @seed_r51rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r51house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r51house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r51hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r51room, @seed_r51house, @seed_r51hs1);
 SET @seed_r51rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r51house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r51house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r51hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r51room, @seed_r51house, @seed_r51hs2);
 SET @seed_r51rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r51house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r51house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r51hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r51room, @seed_r51house, @seed_r51hs3);
@@ -3738,26 +3726,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r52post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r52post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r52house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r52house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r52hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r52room, @seed_r52house, @seed_r52hs0);
 SET @seed_r52rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r52house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r52house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r52hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r52room, @seed_r52house, @seed_r52hs1);
 SET @seed_r52rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r52house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r52house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r52hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r52room, @seed_r52house, @seed_r52hs2);
 SET @seed_r52rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r52house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r52house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r52hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r52room, @seed_r52house, @seed_r52hs3);
@@ -3800,26 +3788,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r53post, 'Tủ lạnh');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r53post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r53house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r53house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r53hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r53room, @seed_r53house, @seed_r53hs0);
 SET @seed_r53rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r53house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r53house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r53hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r53room, @seed_r53house, @seed_r53hs1);
 SET @seed_r53rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r53house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r53house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r53hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r53room, @seed_r53house, @seed_r53hs2);
 SET @seed_r53rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r53house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r53house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r53hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r53room, @seed_r53house, @seed_r53hs3);
@@ -3850,26 +3838,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r54post, 'https://img.thuephongtro.com/images/large/2021/11/07/20211107155259-a440o.jpg', 0);
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r54post, 'https://img.thuephongtro.com/images/large/2021/11/07/20211107155308-zrn1x.jpg', 1);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r54house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r54house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r54hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r54room, @seed_r54house, @seed_r54hs0);
 SET @seed_r54rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r54house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r54house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r54hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r54room, @seed_r54house, @seed_r54hs1);
 SET @seed_r54rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r54house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r54house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r54hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r54room, @seed_r54house, @seed_r54hs2);
 SET @seed_r54rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r54house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r54house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r54hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r54room, @seed_r54house, @seed_r54hs3);
@@ -3900,26 +3888,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r55post, 'WC riêng');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r55post, 'Giờ giấc tự do');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r55house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r55house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r55hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r55room, @seed_r55house, @seed_r55hs0);
 SET @seed_r55rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r55house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r55house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r55hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r55room, @seed_r55house, @seed_r55hs1);
 SET @seed_r55rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r55house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r55house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r55hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r55room, @seed_r55house, @seed_r55hs2);
 SET @seed_r55rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r55house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r55house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r55hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r55room, @seed_r55house, @seed_r55hs3);
@@ -3972,26 +3960,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r56post, 'Giờ giấc tự do');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r56post, 'Nước nóng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r56house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r56house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r56hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r56room, @seed_r56house, @seed_r56hs0);
 SET @seed_r56rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r56house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r56house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r56hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r56room, @seed_r56house, @seed_r56hs1);
 SET @seed_r56rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r56house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r56house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r56hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r56room, @seed_r56house, @seed_r56hs2);
 SET @seed_r56rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r56house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r56house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r56hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r56room, @seed_r56house, @seed_r56hs3);
@@ -4022,26 +4010,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r57post, 'https://img.thuephongtro.com/images/large/2021/09/28/20210928080112-qo5a2.jpg', 0);
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r57post, 'https://img.thuephongtro.com/images/large/2021/09/28/20210928080122-adiey.jpg', 1);
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r57house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r57house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r57hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r57room, @seed_r57house, @seed_r57hs0);
 SET @seed_r57rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r57house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r57house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r57hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r57room, @seed_r57house, @seed_r57hs1);
 SET @seed_r57rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r57house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r57house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r57hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r57room, @seed_r57house, @seed_r57hs2);
 SET @seed_r57rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r57house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r57house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r57hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r57room, @seed_r57house, @seed_r57hs3);
@@ -4090,26 +4078,26 @@ INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r58post, 'Thang máy');
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r58post, 'Chỗ để xe');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r58house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r58house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r58hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r58room, @seed_r58house, @seed_r58hs0);
 SET @seed_r58rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r58house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r58house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r58hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r58room, @seed_r58house, @seed_r58hs1);
 SET @seed_r58rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r58house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r58house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r58hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r58room, @seed_r58house, @seed_r58hs2);
 SET @seed_r58rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r58house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r58house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r58hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r58room, @seed_r58house, @seed_r58hs3);
@@ -4146,26 +4134,26 @@ INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r59post, 'https://img.thuephongtro.com/images/large/2021/07/07/20210707164615-rlcdf.jpg', 3);
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r59post, 'Gác lửng');
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r59house, @seed_catalog0, 'Tiền điện', 'kWh', 3500, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r59house, 'Tiền điện', 'kWh', 3500, 'METERED');
 SET @seed_r59hs0 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r59room, @seed_r59house, @seed_r59hs0);
 SET @seed_r59rs0 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r59house, @seed_catalog1, 'Tiền nước', 'm³', 20000, 'METERED');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r59house, 'Tiền nước', 'm³', 20000, 'METERED');
 SET @seed_r59hs1 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r59room, @seed_r59house, @seed_r59hs1);
 SET @seed_r59rs1 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r59house, @seed_catalog2, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r59house, 'Internet', 'phòng/tháng', 100000, 'PER_ROOM');
 SET @seed_r59hs2 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r59room, @seed_r59house, @seed_r59hs2);
 SET @seed_r59rs2 = LAST_INSERT_ID();
-INSERT INTO `house_services` (`house_id`, `catalog_service_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
-  (@seed_r59house, @seed_catalog3, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
+INSERT INTO `house_services` (`house_id`, `name`, `unit`, `default_unit_price`, `default_calculation_method`) VALUES
+  (@seed_r59house, 'Vệ sinh khu chung', 'người/tháng', 30000, 'PER_PERSON');
 SET @seed_r59hs3 = LAST_INSERT_ID();
 INSERT INTO `room_services` (`room_id`, `house_id`, `house_service_id`) VALUES
   (@seed_r59room, @seed_r59house, @seed_r59hs3);

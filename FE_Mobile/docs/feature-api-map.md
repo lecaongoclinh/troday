@@ -31,8 +31,6 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-024 | Yêu cầu đặt lại mật khẩu | POST | `/api/v1/auth/password-resets` | AccountController.java:41 | Đã nối. Gửi OTP phụ thuộc cấu hình máy chủ. |
 | API-025 | Đổi OTP hợp lệ lấy quyền reset ngắn hạn | POST | `/api/v1/auth/password-resets/verify` | AccountController.java:42 | Đã nối luồng nhập mã OTP. |
 | API-026 | Đặt mật khẩu mới | POST | `/api/v1/auth/password-resets/complete` | AccountController.java:43 | Đã nối luồng đặt lại mật khẩu. |
-| API-027 | Mời cư dân chưa có tài khoản liên kết | POST | `/api/v1/contracts/{contractId}/members/{memberId}/account-invitations` | AccountController.java:45 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-028 | Nhận liên kết tài khoản với lượt cư trú | POST | `/api/v1/me/residency-links` | AccountController.java:46 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-029 | Danh sách nhà thuộc chủ trọ | GET | `/api/v1/houses` | HouseController.java:15 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-030 | Tạo nhà nháp | POST | `/api/v1/houses` | HouseController.java:16 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-031 | Chi tiết nhà quản lý | GET | `/api/v1/houses/{houseId}` | HouseController.java:17 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
@@ -141,9 +139,6 @@ Nguồn chuẩn: controller/service BE hiện tại. Catalogue dùng chung: `sha
 | API-134 | Hủy yêu cầu điều chỉnh còn mở | POST | `/api/v1/contract-change-requests/{requestId}/cancel` | ContractChangeController.java:47 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-135 | Áp dụng yêu cầu đã đủ xác nhận | POST | `/api/v1/contract-change-requests/{requestId}/apply` | ContractChangeController.java:53 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-136 | Phòng đích có thể chuyển toàn bộ nhóm | GET | `/api/v1/contracts/{contractId}/transfer-options` | ContractChangeController.java:58 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-137 | Danh mục dịch vụ cho cấu hình | GET | `/api/v1/rental-services` | BillingController.java:13 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-138 | Quản trị bổ sung danh mục dịch vụ | POST | `/api/v1/admin/rental-services` | BillingController.java:14 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
-| API-139 | Sửa nội dung mẫu dịch vụ | PATCH | `/api/v1/admin/rental-services/{serviceId}` | BillingController.java:15 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-140 | Cấu hình dịch vụ của nhà | GET | `/api/v1/houses/{houseId}/services` | BillingController.java:16 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-141 | Thêm dịch vụ vào nhà | POST | `/api/v1/houses/{houseId}/services` | BillingController.java:17 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
 | API-142 | Sửa/bật/ngừng dịch vụ nhà | PATCH | `/api/v1/houses/{houseId}/services/{houseServiceId}` | BillingController.java:18 | Đã nối lớp gọi BE; cần nghiệm thu nghiệp vụ với DB |
