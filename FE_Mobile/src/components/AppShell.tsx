@@ -37,7 +37,9 @@ export function AppShell() {
             ? ["dashboard", "properties", "chats", "invoices"]
             : app.role === "admin"
               ? ["dashboard", "verifications", "moderation", "profile"]
-              : ["discover", "favorites", "chats", "profile"];
+              : app.role === "tenant"
+                ? ["discover", "favorites", "chats", "roommates"]
+                : ["discover", "favorites", "chats", "profile"];
     const signedIn = Boolean(app.user);
     const counts = useApi(signedIn ? 87 : null);
     useForegroundRefresh(signedIn, counts.refresh);
@@ -101,7 +103,7 @@ export function AppShell() {
                     </Pressable>
                 </View>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0, width: "100%" }}>
                 <FeatureScreen key={`${app.role}:${active}`} feature={active} />
             </View>
             <View
@@ -149,6 +151,8 @@ export function AppShell() {
                                   ? "Trang chủ"
                                   : key === "favorites"
                                     ? "Đã lưu"
+                                    : key === "roommates"
+                                      ? "Ở ghép"
                                     : features[key].title}
                         </Text>
                     </Pressable>
@@ -261,7 +265,7 @@ function UnreadCountBadge({ count, testID }: { count: number; testID: string }) 
     </View>;
 }
 const s = StyleSheet.create({
-    app: { flex: 1, backgroundColor: colors.page },
+    app: { flex: 1, minWidth: 0, width: "100%", backgroundColor: colors.page },
     header: {
         paddingHorizontal: 18,
         paddingTop: 9,

@@ -1,5 +1,9 @@
 import React, { useState, useLayoutEffect } from "react";
 import {
+    Image,
+    Linking,
+    Modal,
+    Platform,
     ScrollView,
     View,
     Text,
@@ -11,6 +15,8 @@ import type { RootStackParamList } from "../../navigation/types";
 import { useApi } from "../../hooks/useApi";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useApp } from "../../contexts/AppContext";
+import { randomUUID } from "expo-crypto";
+import { safeHttpUrl } from "../../api/client";
 import { endpoint, allowed } from "../../api/catalog";
 import { isRecord, resourceEtag } from "../../api/types";
 import type { RecordValue } from "../../api/types";
@@ -61,9 +67,11 @@ function changeProposal(data: RecordValue): RecordValue {
     }
 }
 export function ResourceScreen({ route, navigation }: Props) {
-    const { endpointId, params, title, kind, postPreview } = route.params;
-    const { role, user, invalidate } = useApp(),
+    const { endpointId, params, title, kind, postPreview, postReview } = route.params;
+    const { client, role, user, invalidate, notify } = useApp(),
         state = useApi(endpointId, { params });
+    const [openingEvidence, setOpeningEvidence] = useState<string | null>(null);
+    const [evidencePreview, setEvidencePreview] = useState<{ uri: string; name: string } | null>(null);
     useForegroundRefresh(kind === "viewing" && Boolean(user), state.refresh);
     const previewFallback = kind === "post" && state.error?.status === 404 ? postPreview : undefined;
     const data = isRecord(state.result?.data) ? state.result.data : previewFallback ?? {};
@@ -116,6 +124,32 @@ export function ResourceScreen({ route, navigation }: Props) {
         ...(Array.isArray(data.documents) ? data.documents.filter(isRecord).map(doc => doc.fileId) : []),
         ...(Array.isArray(data.evidenceFileIds) ? data.evidenceFileIds : []),
     ].filter(fileId => typeof fileId === "string" || typeof fileId === "number").map(String);
+    async function openEvidence(fileId: string) {
+        setOpeningEvidence(fileId);
+        try {
+            const [metadataResult, linkResult] = await Promise.all([
+                client.request(endpoint(172), { params: { fileId } }),
+                client.request(endpoint(173), { params: { fileId }, idempotencyKey: randomUUID() }),
+            ]);
+            const metadata = isRecord(metadataResult.data) ? metadataResult.data : {};
+            const link = isRecord(linkResult.data) ? linkResult.data : {};
+            const mimeType = typeof metadata.mimeType === "string" ? metadata.mimeType.toLowerCase() : "";
+            const uri = typeof link.downloadUrl === "string" ? safeHttpUrl(link.downloadUrl, client.baseUrl) : undefined;
+            if (!uri) throw new Error("Máy chủ chưa trả về đường dẫn minh chứng hợp lệ.");
+            if (mimeType.startsWith("image/")) {
+                setEvidencePreview({ uri, name: typeof metadata.originalName === "string" ? metadata.originalName : "Minh chứng" });
+            } else if (mimeType === "application/pdf") {
+                if (Platform.OS === "web") window.location.assign(uri);
+                else await Linking.openURL(uri);
+            } else {
+                throw new Error("Định dạng minh chứng này chưa hỗ trợ xem trực tiếp.");
+            }
+        } catch (error) {
+            notify(error instanceof Error ? error.message : "Không mở được minh chứng.");
+        } finally {
+            setOpeningEvidence(null);
+        }
+    }
     const related: Related[] =
         kind === "house"
             ? [
@@ -519,7 +553,9 @@ export function ResourceScreen({ route, navigation }: Props) {
             />
         );
     return (
+        <>
         <ScrollView
+            style={{ width: "100%", minWidth: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={ui.body}
             refreshControl={
@@ -533,7 +569,7 @@ export function ResourceScreen({ route, navigation }: Props) {
             {related.length > 0 && (
                 <ScrollView
                     horizontal
-                    style={{ flexGrow: 0 }}
+                    style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }}
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{
                         gap: 4,
@@ -589,7 +625,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                             {kind === "post" ? (
                                 <PostDetails data={data} actions={params.postId && (
                                     <PostActions key={params.postId} post={data} postId={params.postId} navigation={navigation} />
-                                )} />
+                                )} reviewMode={postReview} />
                             ) : kind === "contract" || kind === "viewing" ? (
                                 <RentalDetails
                                     data={preview(data)}
@@ -685,9 +721,11 @@ export function ResourceScreen({ route, navigation }: Props) {
                                         onPress={() => operation(action.id, action.initial, {}, { title: action.title, lockedFields: action.lockedFields })}
                                     />
                                 ))}
-                            {Array.from(new Set(evidenceFiles)).map((fileId, index) => (
+                            {allowed(endpoint(173), user?.roles ?? [], role) && Array.from(new Set(evidenceFiles)).map((fileId, index) => (
                                 <Button key={fileId} secondary icon="paperclip" title={`Xem minh chứng ${index + 1}`}
-                                    onPress={() => operation(173, {}, { fileId })} />
+                                    loading={openingEvidence === fileId}
+                                    disabled={openingEvidence !== null && openingEvidence !== fileId}
+                                    onPress={() => { void openEvidence(fileId); }} />
                             ))}
                             {kind === "viewing" &&
                                 role === "landlord" &&
@@ -801,6 +839,22 @@ export function ResourceScreen({ route, navigation }: Props) {
                 </>
             )}
         </ScrollView>
+        <Modal
+            visible={evidencePreview !== null}
+            animationType="fade"
+            onRequestClose={() => setEvidencePreview(null)}
+        >
+            <View style={{ flex: 1, backgroundColor: "#101714" }}>
+                <View style={{ minHeight: 60, paddingHorizontal: 18, paddingTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                    <Text numberOfLines={1} style={{ flex: 1, color: colors.white, fontFamily: fonts.medium, fontSize: 14 }}>{evidencePreview?.name}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Đóng ảnh minh chứng" onPress={() => setEvidencePreview(null)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+                        <Icon name="x" size={22} color={colors.white} />
+                    </Pressable>
+                </View>
+                {evidencePreview && <Image source={{ uri: evidencePreview.uri }} resizeMode="contain" style={{ flex: 1, width: "100%" }} />}
+            </View>
+        </Modal>
+        </>
     );
 }
 function RelatedList({

@@ -521,7 +521,7 @@ export function OperationScreen({
         );
     if (blocked || restrictedVersion)
         return (
-            <ScrollView contentContainerStyle={ui.body}>
+            <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
                 <Heading title={route.params.title ?? e.title} />
                 <EmptyState
                     icon="clock"
@@ -535,6 +535,7 @@ export function OperationScreen({
         );
     return (
         <ScrollView
+            style={{ width: "100%", minWidth: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={ui.body}
         >
@@ -668,7 +669,7 @@ export function OperationScreen({
                             : "Nhấn nút bên dưới để thực hiện."}
                     </Text>
                 )}
-                {houseForm && <AreaPicker label="Khu vực nhà trọ" value={values} required disabled={busy || attempt.current.uncertain}
+                {houseForm && <AreaPicker label="Khu vực nhà trọ" value={values} mode="hierarchical" required disabled={busy || attempt.current.uncertain}
                     error={errors.provinceCode} onPendingChange={setAreaPending} onChange={area => {
                         setValues(current => ({ ...current, ...area, localityCode: area.localityCode || null }));
                         setErrors(current => ({ ...current, provinceCode: "" }));

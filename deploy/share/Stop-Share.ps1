@@ -31,7 +31,7 @@ if ($server) {
     [System.IO.File]::WriteAllText($signalConfig, 'pid logs/nginx.pid; events { worker_connections 512; }', [Text.Encoding]::ASCII)
     & $state.nginxExe -p $expectedPrefix -c stop.conf -s quit
     if ($LASTEXITCODE -ne 0) { throw 'Nginx did not accept graceful shutdown.' }
-    if (!$server.WaitForExit(5000)) { throw 'Nginx is still closing connections. Wait a moment before starting again.' }
+    if (!$server.WaitForExit(30000)) { throw 'Nginx is still closing connections after 30 seconds. Wait a moment, then run npm run share again.' }
 }
 Remove-Item -LiteralPath $statePath
 Write-Output 'Stopped the Troday tunnel and its Nginx instance. Backend and MySQL are unchanged.'

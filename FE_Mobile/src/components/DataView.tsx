@@ -408,7 +408,7 @@ export function PostCard({
     );
 }
 
-export function PostDetails({ data, actions }: { data: Record<string, unknown>; actions?: React.ReactNode }) {
+export function PostDetails({ data, actions, reviewMode = false }: { data: Record<string, unknown>; actions?: React.ReactNode; reviewMode?: boolean }) {
     const { baseUrl } = useApp();
     const room = isRecord(data.room) ? data.room : {};
     const house = isRecord(data.house) ? data.house : {};
@@ -422,6 +422,7 @@ export function PostDetails({ data, actions }: { data: Record<string, unknown>; 
             {photos.length > 0 && (
                 <ScrollView
                     horizontal
+                    style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }}
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{ gap: 12 }}
                 >
@@ -441,25 +442,18 @@ export function PostDetails({ data, actions }: { data: Record<string, unknown>; 
                 </ScrollView>
             )}
             <View style={ui.card}>
-                <Text style={ui.section}>
-                    {String(data.title ?? "Thông tin phòng")}
-                </Text>
-                {!!house.address && (
-                    <Text style={ui.muted}>{String(house.address)}</Text>
-                )}
-                <Text style={[ui.section, { color: colors.teal }]}>
-                    {money(room.rentAmount ?? data.rentAmount)} / tháng
-                </Text>
-                {room.depositAmount != null && (
-                    <Text style={ui.muted}>Tiền cọc: {money(room.depositAmount)}</Text>
-                )}
-                <View style={ui.row}>
+                <Text style={ui.section}>{String(data.title ?? "Tin đăng")}</Text>
+                {reviewMode && data.status != null && <Tag text={displayFieldValue("status", data.status)} />}
+                {reviewMode && typeof data.createdAt === "string" && <Text style={ui.muted}>Ngày gửi: {dateTime(data.createdAt)}</Text>}
+                {!reviewMode && !!house.address && <Text style={ui.muted}>{String(house.address)}</Text>}
+                {!reviewMode && <Text style={[ui.section, { color: colors.teal }]}>{money(room.rentAmount ?? data.rentAmount)} / tháng</Text>}
+                {!reviewMode && room.depositAmount != null && <Text style={ui.muted}>Tiền cọc: {money(room.depositAmount)}</Text>}
+                {!reviewMode && <View style={ui.row}>
                     {room.area != null && <Tag text={`${room.area} m²`} />}
-                    {room.capacity != null && (
-                        <Tag text={`${room.capacity} người`} />
-                    )}
-                </View>
+                    {room.capacity != null && <Tag text={`${room.capacity} người`} />}
+                </View>}
                 {actions}
+                {reviewMode && !!data.content && <Text style={ui.text}>{String(data.content)}</Text>}
                 {Array.isArray(data.amenities) && data.amenities.length > 0 && (
                     <View
                         style={{
@@ -473,10 +467,25 @@ export function PostDetails({ data, actions }: { data: Record<string, unknown>; 
                         ))}
                     </View>
                 )}
-                {!!data.content && (
-                    <Text style={ui.text}>{String(data.content)}</Text>
-                )}
+                {!reviewMode && !!data.content && <Text style={ui.text}>{String(data.content)}</Text>}
             </View>
+            {reviewMode && (
+                <View style={ui.card}>
+                    <Text style={ui.section}>Phòng được liên kết</Text>
+                    {(room.code ?? room.roomNumber) != null && <Text style={ui.muted}>Phòng: {String(room.code ?? room.roomNumber)}</Text>}
+                    {!!house.address && <Text style={ui.muted}>{String(house.address)}</Text>}
+                    <Text style={[ui.section, { color: colors.teal }]}>
+                        {money(room.rentAmount ?? data.rentAmount)} / tháng
+                    </Text>
+                    {room.depositAmount != null && (
+                        <Text style={ui.muted}>Tiền cọc: {money(room.depositAmount)}</Text>
+                    )}
+                    <View style={ui.row}>
+                        {room.area != null && <Tag text={`${room.area} m²`} />}
+                        {room.capacity != null && <Tag text={`${room.capacity} người`} />}
+                    </View>
+                </View>
+            )}
         </View>
     );
 }

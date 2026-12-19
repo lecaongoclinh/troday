@@ -365,7 +365,7 @@ export function Chat({
                 {threads.length > 1 ? (
                     <View style={{ gap: 5 }}>
                         <Text style={ui.muted}>Trao đổi về</Text>
-                        <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+                        <ScrollView horizontal style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
                             {threads.map(item => {
                                 const selected = item.id === activeId;
                                 return (

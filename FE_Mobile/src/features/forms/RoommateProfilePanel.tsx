@@ -64,7 +64,8 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
     const criteria = useApi(65, { all: true });
     const lifestyle = useApi(current ? 66 : null, { all: true });
     const [open, setOpen] = useState(false);
-    const [searchingArea, setSearchingArea] = useState(false);
+    const [provinceQuery, setProvinceQuery] = useState<string | null>(null);
+    const [localityQuery, setLocalityQuery] = useState<string | null>(null);
     const areas = useApi(open ? 186 : null);
     const [draft, setDraft] = useState<RoommateDraft>(() => roommateDraft(null, null));
     const [saving, setSaving] = useState(false);
@@ -75,16 +76,28 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
     const failed = criteria.error ?? lifestyle.error;
     const change = <K extends keyof RoommateDraft>(key: K, value: RoommateDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
     const editLabel = current ? "Sửa hồ sơ ở ghép" : "Tạo hồ sơ ở ghép";
-    const areaChoices = searchingArea ? searchRoommateAreas(roommateAreas(areas.result?.data), draft.preferredLocation) : [];
+    const areaRows = roommateAreas(areas.result?.data);
+    const provinces = areaRows.filter(area => area.code === area.provinceCode);
+    const selectedArea = areaRows.find(area => area.code === draft.preferredAreaCode);
+    const selectedProvince = provinces.find(area => area.code === selectedArea?.provinceCode);
+    const selectedLocality = selectedArea && selectedArea.code !== selectedArea.provinceCode ? selectedArea : undefined;
+    const localities = areaRows.filter(area => area.provinceCode === selectedProvince?.code && area.code !== area.provinceCode);
+    const provinceChoices = provinceQuery?.trim() ? searchRoommateAreas(provinces, provinceQuery) : [];
+    const localityChoices = localityQuery?.trim() ? searchRoommateAreas(localities, localityQuery) : [];
 
     function edit() {
         setDraft(roommateDraft(current, rows(lifestyle.result?.data)));
         setError("");
-        setSearchingArea(false);
+        setProvinceQuery(null);
+        setLocalityQuery(null);
         setOpen(true);
     }
     async function save() {
         if (inFlight.current || failed || loading) return;
+        if (provinceQuery?.trim() || localityQuery?.trim()) {
+            setError("Vui lòng chọn khu vực từ danh sách.");
+            return;
+        }
         inFlight.current = true;
         setSaving(true);
         setError("");
@@ -125,24 +138,49 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
                             ? [["IN_SYSTEM", "Có phòng trên Trọday"], ...housingChoices] : housingChoices}
                         disabled={saving} onChange={value => change("housingStatus", value)} />
                     <View style={styles.field}>
-                        <Text style={ui.text}>Khu vực muốn ở</Text>
-                        <TextInput accessibilityLabel="Khu vực muốn ở" style={ui.input} value={draft.preferredLocation}
-                            placeholder="Tìm tỉnh, thành phố, phường hoặc xã" maxLength={500} editable={!saving}
-                            onFocus={() => { if (!draft.preferredAreaCode) setSearchingArea(true); }}
-                            onChangeText={value => {
-                                setDraft(previous => ({ ...previous, preferredLocation: value, preferredAreaCode: "" }));
-                                setSearchingArea(true);
-                            }} />
-                        {draft.preferredAreaCode ? <Text style={ui.text}>Đã chọn khu vực</Text>
-                            : draft.preferredLocation ? <Text style={ui.text}>Vui lòng chọn khu vực từ danh sách.</Text> : null}
-                        {searchingArea && (areas.error ? <ErrorState error={areas.error} retry={areas.refresh} />
+                        <Text style={ui.text}>Tỉnh / thành phố muốn ở</Text>
+                        <TextInput accessibilityLabel="Tìm tỉnh / thành phố muốn ở" style={ui.input}
+                            value={provinceQuery ?? selectedProvince?.label ?? (draft.preferredAreaCode ? "Tỉnh / thành phố đã lưu" : "")}
+                            placeholder="Nhập tên tỉnh / thành phố để tìm" maxLength={120} editable={!saving} autoComplete="off"
+                            onFocus={() => { if (provinceQuery === null) setProvinceQuery(""); }}
+                            onBlur={() => { if (!provinceQuery?.trim()) setProvinceQuery(null); }}
+                            onChangeText={value => { setProvinceQuery(value); setError(""); }} />
+                        {provinceQuery?.trim() && <Text style={ui.muted}>Vui lòng chọn tỉnh / thành phố trong kết quả.</Text>}
+                        {provinceQuery?.trim() && (areas.error ? <ErrorState error={areas.error} retry={areas.refresh} />
                             : !areas.result ? <Loading />
-                            : areaChoices.length ? areaChoices.map(area =>
-                                <Button key={area.code} compact secondary title={area.label} disabled={saving} onPress={() => {
+                            : provinceChoices.length ? provinceChoices.map(area => <Button key={area.code} secondary title={area.label}
+                                disabled={saving} onPress={() => {
                                     setDraft(previous => ({ ...previous, preferredLocation: area.label, preferredAreaCode: area.code }));
-                                    setSearchingArea(false);
+                                    setProvinceQuery(null);
+                                    setLocalityQuery(null);
+                                    setError("");
                                 }} />)
-                            : <Text accessibilityLiveRegion="polite" style={ui.text}>Không tìm thấy khu vực.</Text>)}
+                            : <Text accessibilityLiveRegion="polite" style={ui.muted}>Không tìm thấy tỉnh / thành phố.</Text>)}
+                        <Text style={ui.text}>Phường / xã (không bắt buộc)</Text>
+                        <TextInput accessibilityLabel="Tìm phường / xã muốn ở" style={ui.input}
+                            value={localityQuery ?? selectedLocality?.label ?? ""}
+                            placeholder={selectedProvince ? "Nhập tên phường / xã để tìm" : "Chọn tỉnh / thành phố trước"}
+                            maxLength={120} editable={!saving && Boolean(selectedProvince)} autoComplete="off"
+                            onFocus={() => { if (localityQuery === null) setLocalityQuery(""); }}
+                            onBlur={() => { if (!localityQuery?.trim()) setLocalityQuery(null); }}
+                            onChangeText={value => { setLocalityQuery(value); setError(""); }} />
+                        {localityQuery?.trim() && <Text style={ui.muted}>Vui lòng chọn phường / xã trong kết quả.</Text>}
+                        {localityQuery?.trim() && (areas.error ? <ErrorState error={areas.error} retry={areas.refresh} />
+                            : !areas.result ? <Loading />
+                            : localityChoices.length ? localityChoices.map(area => <Button key={area.code} secondary title={area.label}
+                                disabled={saving} onPress={() => {
+                                    setDraft(previous => ({ ...previous, preferredLocation: area.label, preferredAreaCode: area.code }));
+                                    setProvinceQuery(null);
+                                    setLocalityQuery(null);
+                                    setError("");
+                                }} />)
+                            : <Text accessibilityLiveRegion="polite" style={ui.muted}>Không tìm thấy phường / xã trong tỉnh đã chọn.</Text>)}
+                        {selectedLocality && <Button compact secondary title="Bỏ chọn phường / xã" disabled={saving}
+                            onPress={() => {
+                                setDraft(previous => ({ ...previous, preferredLocation: selectedProvince?.label || "", preferredAreaCode: selectedProvince?.code || "" }));
+                                setLocalityQuery(null);
+                                setError("");
+                            }} />}
                     </View>
                     {profileFields.map(([key, label, placeholder]) => <View key={key} style={styles.field}>
                         <Text style={ui.text}>{label}</Text>

@@ -79,7 +79,7 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
                                 style={({ pressed }) => [styles.closeButton, { opacity: saving ? 0.5 : pressed ? 0.7 : 1 }]}>
                                 <Icon name="x" size={22} />
                             </Pressable>} />
-                        {open && <AreaPicker label="Khu vực mong muốn" value={draft} disabled={saving} onPendingChange={setAreaPending}
+                        {open && <AreaPicker label="Khu vực mong muốn" mode="hierarchical" value={draft} disabled={saving} onPendingChange={setAreaPending}
                             error={error === areaSelectionError ? error : undefined}
                             onChange={area => { setDraft(current => ({ ...current, ...area })); setError(""); }} />}
                         {roomSearchFields.map(field => (

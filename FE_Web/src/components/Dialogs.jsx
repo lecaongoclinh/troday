@@ -37,7 +37,7 @@ function Editor({ title, fields = [], initial = {}, onSubmit, beforeFields, chil
     finally { submitting.current = false; setBusy(false); }
   };
   return <Frame title={title}><form onSubmit={submit}><fieldset disabled={busy} className="form-fieldset">{beforeFields}<div className="form-grid">{fields.map(f => f.type === 'area'
-    ? <AreaPicker key={f.name} label={f.label} initial={initial} required={f.required} />
+    ? <AreaPicker key={f.name} label={f.label} initial={initial} required={f.required} mode={f.mode} />
     : <Field key={f.name} label={f.label} full={f.full}>{f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial?.[f.name] ?? f.options[0]?.[0]}>{f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select> : f.type === 'textarea' ? <textarea name={f.name} {...(f.onChange ? { value: f.value, onChange: f.onChange } : { defaultValue: initial?.[f.name] || '' })} required={f.required} placeholder={f.placeholder} maxLength={f.maxLength || 10000} /> : <input type={f.type || 'text'} name={f.name} defaultValue={initial?.[f.name] ?? f.defaultValue ?? ''} required={f.required} placeholder={f.placeholder} inputMode={f.inputMode} min={f.min} max={f.max} step={f.type === 'number' ? f.step || 'any' : undefined} maxLength={f.maxLength || 500} />}</Field>)}</div>{children}{error && <p className="form-error" role="alert">{error}</p>}<div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={busy || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></div></fieldset></form></Frame>;
 }
 function Unavailable({ title, children }) { return <Frame title={title}><Empty title="Chưa thể hoàn tất thao tác">{children}</Empty></Frame>; }
@@ -53,7 +53,7 @@ function DialogContent() {
     case 'notifications': return <Frame title="Thông báo"><div className="notification-list">{data.notifications.map(n => <div key={n.id} className={`notification-item ${n.read ? '' : 'unread'}`}><Icon name="bell" /><div><p>{n.text}</p>{!n.read && <Button onClick={() => app.patch('notifications', n.id, { read: true })}>Đánh dấu đã đọc</Button>}{n.resourceId && <Button variant="text-button" onClick={() => n.resourceType === 'OCCUPANT_JOIN_REQUEST' ? navigate('contracts') : navigate(({ CONVERSATION: 'chats', CONTRACT: 'contracts', INVOICE: 'invoices', VIEWING: 'viewings' })[n.resourceType] || 'profile', n.resourceId)}>Xem nội dung</Button>}</div></div>)}{!data.notifications.length && <Empty title="Chưa có thông báo" />}</div><div className="form-actions"><Button onClick={() => run(() => execute(() => send('/me/notifications/read-all')))}>Đọc tất cả</Button></div></Frame>;
     case 'house': {
       const h = house(d.id);
-      return <Editor title={h ? 'Chỉnh sửa nhà trọ' : 'Thêm nhà trọ'} initial={h} fields={[text('name', 'Tên nhà trọ'), text('address', 'Địa chỉ đầy đủ', { full: true }), text('areaLabel', 'Khu vực nhà trọ', { type: 'area' })]} onSubmit={v => save('houses', h, v)} />;
+      return <Editor title={h ? 'Chỉnh sửa nhà trọ' : 'Thêm nhà trọ'} initial={h} fields={[text('name', 'Tên nhà trọ'), text('address', 'Địa chỉ đầy đủ', { full: true }), text('areaLabel', 'Khu vực nhà trọ', { type: 'area', mode: 'hierarchical' })]} onSubmit={v => save('houses', h, v)} />;
     }
     case 'room': {
       const r = room(d.id), live = data.contracts.some(c => c.roomId === r?.id && ['ACTIVE', 'CONFIRMED', 'PENDING_CONFIRMATION'].includes(c.status));
@@ -135,7 +135,7 @@ function DialogContent() {
         maxLength: f.maxLength,
       }));
       return <Editor title={data.roomSearchProfile ? 'Sửa hồ sơ tìm trọ' : 'Tạo hồ sơ tìm trọ'}
-        initial={roomSearchDraft(data.roomSearchProfile)} fields={[...fields.slice(0, 2), text('areaLabel', 'Khu vực mong muốn', { type: 'area', required: false }), ...fields.slice(2)]} submitLabel="Lưu và tìm phòng"
+        initial={roomSearchDraft(data.roomSearchProfile)} fields={[...fields.slice(0, 2), text('areaLabel', 'Khu vực mong muốn', { type: 'area', mode: 'hierarchical', required: false }), ...fields.slice(2)]} submitLabel="Lưu và tìm phòng"
         beforeFields={<p className="muted">Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy.</p>}
         onSubmit={async values => {
           const body = roomSearchProfileBody(values);

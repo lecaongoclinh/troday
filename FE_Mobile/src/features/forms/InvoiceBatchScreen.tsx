@@ -134,7 +134,7 @@ export function InvoiceBatchScreen({ navigation }: NativeStackScreenProps<RootSt
 
     if (!permitted) return <EmptyState title="Chỉ chủ trọ được nhập chỉ số theo nhà"
         description="Đăng nhập bằng tài khoản chủ trọ để tiếp tục." />;
-    return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.body}>
+    return <ScrollView ref={scroll} style={{ width: "100%", minWidth: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.body}>
         <Heading title="Nhập chỉ số theo nhà" />
         {result && <View accessibilityLiveRegion="polite" style={[ui.card, { gap: 10 }]}>
             <Text style={ui.section}>Hóa đơn vừa tạo ({result.created.length})</Text>

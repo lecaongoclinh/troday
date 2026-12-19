@@ -34,7 +34,7 @@ export function UploadScreen(
 ) {
     if (endpoint(170).blockedReason)
         return (
-            <ScrollView contentContainerStyle={ui.body}>
+            <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
                 <Heading title="Tệp đính kèm" />
                 <EmptyState
                     title="Tải tệp chưa khả dụng"
@@ -237,7 +237,7 @@ function AvailableUploadScreen({
             />
         );
     return (
-        <ScrollView contentContainerStyle={ui.body}>
+        <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
             <Heading
                 title="Tải tệp đính kèm"
                 description="Chỉ sử dụng tệp của bạn và đúng mục đích."

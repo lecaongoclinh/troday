@@ -14,7 +14,7 @@ export function AuthScreen({
   const { baseUrl } = useApp();
   const mode = route.params?.mode ?? "login";
   return (
-    <ScrollView contentContainerStyle={[ui.body, { paddingTop: 35 }]}>
+    <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={[ui.body, { paddingTop: 35 }]}>
       <View
         style={{
           height: 65,
@@ -100,6 +100,7 @@ export function ConnectionScreen({
     [error, setError] = useState("");
   return (
     <ScrollView
+      style={{ width: "100%", minWidth: 0 }}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={ui.body}
     >
