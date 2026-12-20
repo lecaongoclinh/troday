@@ -56,9 +56,11 @@ import {
     record as asRecord,
 } from "../presentation";
 import { RoomSearchProfilePanel } from "../forms/RoomSearchProfilePanel";
+import { AreaPicker } from "../forms/AreaPicker";
 import { RoommateProfilePanel } from "../forms/RoommateProfilePanel";
 import { RoommateSwipeGuide, RoommateSwipePanel } from "./RoommateSwipePanel";
 import { roomSearchParams, validateQuickRoomSearch } from "../../../../shared/api/room-saved-search.ts";
+import { areaSelectionError } from "../../../../shared/api/areas.ts";
 import { SavedSearchSummary } from "../../components/SavedSearchSummary";
 import { compareChatRecency, groupChatConversations } from "../../../../shared/api/chat.ts";
 
@@ -106,6 +108,7 @@ export function FeatureScreen({
         })),
         [filterOpen, setFilterOpen] = useState(false);
     const [draftFilters, setDraftFilters] = useState<RecordValue>({});
+    const [areaSelectionPending, setAreaSelectionPending] = useState(false);
     const [savingSearch, setSavingSearch] = useState(false);
     const [applyingSearch, setApplyingSearch] = useState(false);
     const [roomSort, setRoomSort] = useState("");
@@ -154,6 +157,10 @@ export function FeatureScreen({
     const savedPostIds = favoriteRows && new Set(favoriteRows.filter(isRecord).map(row => row.postId));
     const applyQuickSearch = async (values: RecordValue) => {
         if (savingSearch || applyingSearch) return;
+        if (areaSelectionPending) {
+            app.notify(areaSelectionError);
+            return;
+        }
         setApplyingSearch(true);
         try {
             setFilters(await roomSearchWithLocation(values, search));
@@ -169,6 +176,10 @@ export function FeatureScreen({
     const saveSearch = async (values: RecordValue) => {
         if (!canSaveSearch) { navigation.navigate("Auth", { mode: "login" }); return; }
         if (savingSearch || applyingSearch) return;
+        if (areaSelectionPending) {
+            app.notify(areaSelectionError);
+            return;
+        }
         setSavingSearch(true);
         try {
             const body = await roomSearchWithLocation(values, search);
@@ -748,6 +759,7 @@ export function FeatureScreen({
                             accessibilityLabel="Bộ lọc phòng"
                             onPress={() => {
                                 setDraftFilters(quickFilters);
+                                setAreaSelectionPending(false);
                                 setFilterOpen(true);
                             }}
                             style={ui.row}
@@ -1333,6 +1345,7 @@ export function FeatureScreen({
                 >
                     <ScrollView
                         contentContainerStyle={{ padding: 24, gap: 17 }}
+                        keyboardShouldPersistTaps="handled"
                         style={{
                             maxHeight: "85%",
                             backgroundColor: colors.page,
@@ -1341,11 +1354,15 @@ export function FeatureScreen({
                         }}
                     >
                         <Heading title="Tìm nơi phù hợp" />
+                        <AreaPicker
+                            label="Tỉnh / thành phố"
+                            value={draftFilters}
+                            provinceOnly
+                            disabled={savingSearch || applyingSearch}
+                            onPendingChange={setAreaSelectionPending}
+                            onChange={area => setDraftFilters(current => ({ ...current, ...area }))}
+                        />
                         {[
-                            {
-                                key: "provinceCode",
-                                title: "Mã tỉnh / thành phố",
-                            },
                             { key: "maxRent", title: "Giá thuê tối đa (đ)" },
                             { key: "minArea", title: "Diện tích từ (m²)" },
                             { key: "amenities", title: "Tiện ích bắt buộc" },
@@ -1364,7 +1381,7 @@ export function FeatureScreen({
                                         }))
                                     }
                                     keyboardType={
-                                        f.key === "provinceCode" || f.key === "amenities"
+                                        f.key === "amenities"
                                             ? "default"
                                             : "decimal-pad"
                                     }
@@ -1384,7 +1401,7 @@ export function FeatureScreen({
                         />
                         <Button secondary title="Lưu tìm kiếm" disabled={applyingSearch} loading={savingSearch} onPress={() => saveSearch(draftFilters)} />
                         <Button secondary title="Xóa bộ lọc" onPress={() => {
-                            setSearch(""); setDraftFilters({}); setFilters({}); setRoomSort(""); setPage(1); setFilterOpen(false);
+                            setSearch(""); setDraftFilters({}); setAreaSelectionPending(false); setFilters({}); setRoomSort(""); setPage(1); setFilterOpen(false);
                         }} />
                         <Button
                             secondary
