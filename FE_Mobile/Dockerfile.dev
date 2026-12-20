@@ -1,0 +1,8 @@
+FROM node:22-bookworm-slim
+
+WORKDIR /workspace/FE_Mobile
+COPY FE_Mobile/package.json FE_Mobile/package-lock.json ./
+RUN npm ci
+
+WORKDIR /workspace
+CMD ["node", "FE_Mobile/scripts/start.cjs", "--host", "lan"]

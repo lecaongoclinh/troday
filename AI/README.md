@@ -11,10 +11,33 @@ python -m pip install -r AI/requirements.txt
 python -m uvicorn AI.service:app --host 127.0.0.1 --port 8083
 ```
 
-Kiểm tra `GET http://127.0.0.1:8083/health` để xem phiên bản từng mô hình đã nạp. Để Spring Boot gọi dịch vụ đang chạy cục bộ, đặt `AI_SERVICE_URL=http://127.0.0.1:8083` trong `BE/.env` trước khi khởi động backend.
+Kiểm tra `GET http://127.0.0.1:8083/ready` để xác nhận E5 đã nạp; `/health` hiển thị phiên bản embedding và phiên bản mô hình ở ghép nếu có. Để Spring Boot gọi dịch vụ đang chạy cục bộ, đặt `AI_SERVICE_URL=http://127.0.0.1:8083` trong `BE/.env` trước khi khởi động backend.
+
+### Chạy toàn bộ stack local bằng Docker Compose
+
+Từ thư mục gốc repo, tạo `.env` theo `.env.example`. Muốn mở Expo trên điện thoại, đặt `LAN_IP` thành IPv4 của máy tính trong Wi-Fi hiện tại, ví dụ `LAN_IP=192.168.52.100`. Sau đó chạy stack đầy đủ:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose --profile mobile up --build db ai api web mobile
+```
+
+Lệnh này chạy foreground để giữ QR và menu Expo trong terminal. Mở Expo Go trên điện thoại cùng Wi-Fi rồi quét QR. Cần cho phép Windows Firewall nhận TCP 8081 (API) và 8082 (Metro) trên mạng Private; không dùng Guest Wi-Fi có client isolation. Bản mobile trong Docker chỉ là Metro dev server, chưa phải APK độc lập.
+
+Compose giữ cache Hugging Face trong volume `ai-model-cache`. Lần đầu tải model có thể mất vài phút; BE khởi động độc lập và tự dùng nhánh dự phòng nếu AI chưa sẵn sàng. AI health endpoint là `http://127.0.0.1:8083/ready`. Dừng stack bằng `Ctrl+C` hoặc `docker compose --profile mobile down`; không thêm `-v` nếu muốn giữ CSDL và cache model.
+
+Muốn chạy stack nền rồi mở log Expo riêng:
+
+```powershell
+docker compose --profile mobile up -d --build db ai api web mobile
+docker compose logs -f mobile
+```
+
+Nếu chạy Spring Boot trực tiếp trên máy và AI bằng Docker Compose, đặt `AI_SERVICE_URL=http://127.0.0.1:8083` trong `BE/.env`. Nếu chạy cả BE trong Compose, service `api` đã được cấu hình gọi `http://ai:8083` qua mạng nội bộ. Service mobile chỉ bật khi dùng `--profile mobile` và đọc `LAN_IP` từ `.env` để QR/ứng dụng trỏ về máy host thay vì IP nội bộ Docker.
 
 | Endpoint | Đầu vào | Kết quả |
 | --- | --- | --- |
+| `GET /ready` | — | HTTP 200 khi embedding E5 đã nạp; HTTP 503 nếu chưa sẵn sàng |
 | `POST /embed` | `texts` chứa từ 1 đến 17 văn bản có tiền tố `query: ` hoặc `passage: ` | `modelVersion` và `vectors`, mỗi vector có 384 chiều và chuẩn L2 bằng 1 |
 | `POST /roommates/score` | `featureVersion` là `roommate-pair-v2` và `features` chứa từ 1 đến 256 cặp, mỗi cặp có 11 đặc trưng | `modelVersion` và `scores` trong khoảng 0–1, giữ nguyên thứ tự đầu vào |
 
@@ -42,3 +65,11 @@ python -m uvicorn AI.service:app --host 127.0.0.1 --port 8083
 Hai phản hồi phù hợp tạo nhãn 1. Một phản hồi không phù hợp tạo nhãn 0. Cặp chỉ có một phản hồi phù hợp tiếp tục chờ. Tệp xuất chỉ lấy các cặp đủ nhãn và đặc trưng v2, theo đúng phiên bản hồ sơ. Dữ liệu v1 vẫn có thể tra cứu trong bảng phản hồi.
 
 Chương trình chia hồ sơ theo tỷ lệ 70/15/15, chỉ giữ các cặp thuộc cùng một tập và yêu cầu cả hai lớp ở mỗi tập. Chuẩn hóa học trên tập huấn luyện và được lưu cùng mô hình để tái sử dụng khi dự đoán. Huấn luyện dùng L2, thử `C` là `0.1`, `1`, `10` và so sánh trọng số lớp trên tập xác thực. Tập kiểm tra báo Average Precision, F1 và đối chứng cosine cục bộ. Đặt `AI_ROOMMATE_MODEL` trỏ đến tệp JSON trước khi khởi động dịch vụ.
+
+Với Compose, đặt tệp đã huấn luyện tại `deploy/models/roommate-model.json` (thư mục này bị loại khỏi Git và gói deploy), rồi đặt `AI_ROOMMATE_MODEL=/models/custom/roommate-model.json` trong `.env` local hoặc `deploy/.env` trên VM. Tạo lại service AI để nạp phiên bản mới:
+
+```powershell
+docker compose up -d --force-recreate ai
+```
+
+Trên VM production, dùng `sudo bash deploy/dc.sh up -d --force-recreate ai`.

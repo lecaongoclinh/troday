@@ -19,6 +19,7 @@ logs/
 uploads/
 troday-backups/
 deploy.env
+/deploy/models/
 *.log
 
 # Spring Boot and Maven

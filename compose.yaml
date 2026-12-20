@@ -23,6 +23,28 @@ services:
       retries: 30
       start_period: 30s
 
+  ai:
+    build:
+      context: .
+      dockerfile: deploy/ai.Dockerfile
+    environment:
+      HF_HOME: /models/huggingface
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      AI_ROOMMATE_MODEL: ${AI_ROOMMATE_MODEL:-}
+    volumes:
+      - ai-model-cache:/models/huggingface
+      - ./deploy/models:/models/custom:ro
+    ports:
+      - "127.0.0.1:${AI_PORT:-8083}:8083"
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 600s
+
   api:
     build:
       context: .
@@ -35,6 +57,7 @@ services:
       TZ: UTC
       FILE_STORAGE_ROOT: /app/uploads
       FILE_SIGNING_SECRET: ${FILE_SIGNING_SECRET:-troday-local-demo-file-signing-secret-change-before-public-use}
+      AI_SERVICE_URL: http://ai:8083
       VERIFICATION_DELIVERY_URL: ${VERIFICATION_DELIVERY_URL:-}
       VERIFICATION_DELIVERY_TOKEN: ${VERIFICATION_DELIVERY_TOKEN:-}
       PAPER_IMPORT_USER_IDS: ${PAPER_IMPORT_USER_IDS:-}
@@ -70,6 +93,42 @@ services:
       timeout: 5s
       retries: 5
 
+  mobile:
+    profiles: ["mobile"]
+    build:
+      context: .
+      dockerfile: FE_Mobile/Dockerfile.dev
+    working_dir: /workspace
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$LAN_IP" ]; then
+          echo "Set LAN_IP in the root .env to this PC's Wi-Fi IPv4 before starting the mobile profile." >&2
+          exit 1
+        fi
+        exec node FE_Mobile/scripts/start.cjs --host lan
+    environment:
+      API_PORT: ${API_PORT:-8081}
+      LAN_IP: ${LAN_IP:-}
+      EXPO_PACKAGER_PROXY_URL: http://${LAN_IP:-127.0.0.1}:${EXPO_PORT:-8082}
+    init: true
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    volumes:
+      - ./FE_Mobile:/workspace/FE_Mobile
+      - ./shared:/workspace/shared:ro
+      - ./scripts/environment.cjs:/workspace/scripts/environment.cjs:ro
+      - mobile-node-modules:/workspace/FE_Mobile/node_modules
+    ports:
+      - "${EXPO_PORT:-8082}:8082"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   mysql-data:
   uploads:
+  ai-model-cache:
+  mobile-node-modules:

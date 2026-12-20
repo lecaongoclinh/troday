@@ -4,6 +4,18 @@ Expo SDK 58 + React Native. API controller/service trong `../BE` là chuẩn; Mo
 
 Cần Node.js 22.13 trở lên; dùng Node 24 theo `.nvmrc` của repo. Giữ các phiên bản đã khóa trong package-lock. Expo Go/development build trên thiết bị cần tương thích SDK 58. Cách dựng BE + DB tự động: xem [README gốc](../README.md).
 
+### Chạy bằng Docker và quét QR bằng Expo Go
+
+Compose local có service `mobile` trong profile `mobile`. Nó chạy Metro trong container, publish cổng 8082 và giữ `node_modules` trong Docker volume. Từ thư mục gốc repo, chép `.env.example` thành `.env`, đặt `LAN_IP` thành IPv4 Wi-Fi của máy tính, rồi chạy:
+
+```powershell
+docker compose --profile mobile up --build db ai api web mobile
+```
+
+Expo in QR trong terminal. Điện thoại và máy tính cần ở cùng Wi-Fi; mở Expo Go rồi quét mã. API của app gọi `http://<LAN_IP>:8081/api/v1`, còn Metro dùng cổng 8082. Cho phép cổng TCP 8081 và 8082 trên Windows Firewall ở mạng Private. Nếu QR không kết nối, kiểm tra IP LAN, firewall và thiết lập client isolation của router. Compose production không chạy Metro.
+
+Để chạy stack trong nền: `docker compose --profile mobile up -d --build db ai api web mobile`, sau đó xem QR/log bằng `docker compose logs -f mobile`. Dừng bằng `docker compose --profile mobile down`; không thêm `-v` nếu cần giữ DB và cache E5.
+
 ```powershell
 npm.cmd ci
 npm.cmd start

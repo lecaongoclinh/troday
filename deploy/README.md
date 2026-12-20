@@ -1,8 +1,8 @@
-# Deploy Trọday: BE + MySQL + web trên Oracle, mobile bằng APK
+# Deploy Trọday: BE + AI + MySQL + web trên Oracle, mobile bằng APK
 
-Cập nhật ngày 17/11/2026. Các lệnh Windows chạy trong **PowerShell trên máy của bạn**; các lệnh Bash chạy trong **terminal SSH của VM Ubuntu**. Thay `YOUR-NAME.duckdns.org`, `PUBLIC_IP` và đường dẫn khóa SSH bằng thông tin thật của bạn.
+Cập nhật ngày 21/12/2026. Các lệnh Windows chạy trong **PowerShell trên máy của bạn**; các lệnh Bash chạy trong **terminal SSH của VM Ubuntu**. Thay `YOUR-NAME.duckdns.org`, `PUBLIC_IP` và đường dẫn khóa SSH bằng thông tin thật của bạn.
 
-**Sau merge 19/11/2026:** stack HTTPS được giữ trong `compose.production.yaml`. Các lệnh `deploy/dc.sh` bên dưới đã trỏ tới file này. `compose.yaml` dành cho demo local, dùng `.env` gốc; production tiếp tục dùng `deploy/.env`. Gói ZIP nay kèm cả `shared/api` và cấu hình Docker local.
+Stack production trong `compose.production.yaml` gồm MySQL, BE, AI và web/Caddy. Các lệnh `deploy/dc.sh` bên dưới dùng file đó. `compose.yaml` dành cho local, dùng `.env` gốc; production dùng `deploy/.env`. AI chỉ nằm trong mạng Docker, không mở cổng ra Internet. Gói deploy kèm mã nguồn AI nhưng không kèm cache model hay model Logistic Regression được huấn luyện riêng.
 
 Kết quả sau khi hoàn thành:
 
@@ -12,6 +12,7 @@ Kết quả sau khi hoàn thành:
 | BE | `https://YOUR-NAME.duckdns.org/api/v1` |
 | Mobile Android | APK cài trực tiếp, gọi cùng BE HTTPS |
 | MySQL | Chỉ trong mạng Docker, không mở cổng 3306 ra Internet |
+| AI | Chỉ trong mạng Docker tại `ai:8083`, cache model lưu bằng volume |
 | Tệp tải lên | Volume `troday_uploads` |
 | CSDL | Volume `troday_mysql_data` |
 
@@ -129,7 +130,7 @@ python deploy/package.py
 scp -i "C:\Users\YOUR_USER\Downloads\troday.key" ".cache\deploy\troday-deploy.zip" ubuntu@PUBLIC_IP:~/troday-deploy.zip
 ```
 
-Script đóng gói mã nguồn hiện có, bao gồm thay đổi chưa commit; bỏ `.env`, khóa riêng, cache, `node_modules`, file upload và DB local. Vì vậy không phụ thuộc việc GitHub đã có các sửa đổi mới nhất hay chưa.
+Script đóng gói mã nguồn hiện có, bao gồm thay đổi chưa commit; bỏ `.env`, khóa riêng, cache model, model Logistic Regression, `node_modules`, file upload và DB local. Vì vậy không phụ thuộc việc GitHub đã có các sửa đổi mới nhất hay chưa.
 
 Trong **Ubuntu SSH**:
 
@@ -158,31 +159,36 @@ nano deploy/.env
 
 Giữ nguyên mật khẩu DB và `FILE_SIGNING_SECRET` khi cập nhật ứng dụng. MySQL đã có dữ liệu sẽ không tự đổi mật khẩu chỉ vì bạn sửa `.env`.
 
-## 7. Build và chạy MySQL, BE, web
+`AI_MEMORY_LIMIT` mặc định là `2g` để giới hạn RAM service AI trên VM nhỏ. Nếu model không nạp được vì thiếu bộ nhớ, xem log AI và chỉ tăng giới hạn sau khi kiểm tra RAM trống của VM. Có thể để `AI_ROOMMATE_MODEL` rỗng; E5 vẫn hoạt động và BE dùng cách xếp hạng cosine cho bạn ở ghép. Muốn bật Logistic Regression đã huấn luyện, chép file vào `deploy/models/roommate-model.json` trên VM rồi đặt `AI_ROOMMATE_MODEL=/models/custom/roommate-model.json`.
+
+## 7. Build và chạy MySQL, AI, BE, web
 
 Trong **Ubuntu SSH**, tại `~/apps/troday`:
 
 ```bash
 sudo bash deploy/dc.sh config --quiet
 sudo bash deploy/dc.sh build db
+sudo bash deploy/dc.sh build ai
 sudo bash deploy/dc.sh build be
 sudo bash deploy/dc.sh build web
-sudo bash deploy/dc.sh up -d --wait --wait-timeout 360
+sudo bash deploy/dc.sh up -d --wait --wait-timeout 900
 sudo bash deploy/dc.sh ps
 ```
 
-Build lần lượt giúp giảm tải RAM trên VM nhỏ. Lần đầu cần tải Maven/npm và image, có thể mất vài phút. Các image dùng ở đây hỗ trợ ARM64; không ép platform `linux/amd64` trên A1.
+Build lần lượt giúp giảm tải RAM trên VM nhỏ. Lần đầu cần tải Maven/npm, các dependency Python và model E5 từ Hugging Face; model được giữ trong volume `ai_model_cache`, nên lần khởi động sau không tải lại. Các image dùng ở đây cần hỗ trợ ARM64; không ép platform `linux/amd64` trên A1.
 
-Kết quả mong đợi: `db` và `be` **healthy**, `web` **running**. MySQL tự nhập schema khi volume mới; BE tự tạo các bảng hỗ trợ. Dockerfile DB điều chỉnh câu tạo database thành `IF NOT EXISTS` trên bản sao trong image để tương thích với `MYSQL_DATABASE`; không thay schema gốc.
+Kết quả mong đợi: `db`, `be` và `ai` **healthy**, `web` **running**. AI chỉ healthy khi model embedding sẵn sàng; BE không phụ thuộc cứng vào AI và vẫn khởi động với logic dự phòng nếu model chưa nạp được. MySQL tự nhập schema khi volume mới; BE tự tạo các bảng hỗ trợ. Dockerfile DB điều chỉnh câu tạo database thành `IF NOT EXISTS` trên bản sao trong image để tương thích với `MYSQL_DATABASE`; không thay schema gốc.
 
 Không nhập lại `BE/schema.sql` và không nạp `BE/insert_data.sql` lên DB công khai. Bộ deploy khởi tạo **DB rỗng về dữ liệu nghiệp vụ**, không có tài khoản demo dùng mật khẩu đã công bố.
 
 Xem log nếu cần, nhấn Ctrl+C để dừng theo dõi log:
 
 ```bash
-sudo bash deploy/dc.sh logs --tail=100 db be web
-sudo bash deploy/dc.sh logs -f --tail=50 be web
+sudo bash deploy/dc.sh logs --tail=100 db ai be web
+sudo bash deploy/dc.sh logs -f --tail=50 ai be web
 ```
+
+Kiểm tra AI sẵn sàng từ trong VM bằng `sudo bash deploy/dc.sh exec ai python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8083/ready').read().decode())"`. Không cần và không nên mở thêm cổng 8083 trên firewall Oracle.
 
 Caddy tự cấp và gia hạn HTTPS khi DNS trỏ đúng, cổng 80/443 mở, volume chứng chỉ ghi được. Chứng chỉ được giữ trong `caddy_data`. Xem [Automatic HTTPS](https://caddyserver.com/docs/automatic-https).
 
@@ -278,12 +284,13 @@ Trước cập nhật, sao lưu theo bước 12. Đóng gói/chuyển ZIP mới 
 unzip -o ~/troday-deploy.zip -d ~/apps
 cd ~/apps/troday
 sudo bash deploy/dc.sh build be
+sudo bash deploy/dc.sh build ai
 sudo bash deploy/dc.sh build web
-sudo bash deploy/dc.sh up -d --wait --wait-timeout 360
+sudo bash deploy/dc.sh up -d --wait --wait-timeout 900
 sudo bash deploy/dc.sh ps
 ```
 
-ZIP không chứa `deploy/.env`, nên cấu hình server được giữ lại. Các volume giữ DB, upload và chứng chỉ khi container được tạo lại. Không dùng `docker compose down -v` hoặc xóa volume khi cập nhật.
+ZIP không chứa `deploy/.env` hay `deploy/models`, nên cấu hình và model Logistic Regression server được giữ lại. Các volume giữ DB, upload, cache E5 và chứng chỉ khi container được tạo lại. Không dùng `docker compose down -v` hoặc xóa volume khi cập nhật.
 
 Thay đổi schema nghiệp vụ cần migration riêng; sửa schema trong image không tự cập nhật DB đã tồn tại. Hướng dẫn khởi tạo này không phải quy trình migration DB đang dùng. Nếu đã có dữ liệu thật trên máy local, cần backup/restore cả SQL lẫn thư mục upload thay vì nạp lại seed.
 
@@ -298,13 +305,14 @@ cd ~/apps/troday
 sudo bash deploy/backup.sh
 ```
 
-Script dừng BE tạm thời để chụp SQL và upload ở cùng trạng thái, tự khởi động lại BE khi kết thúc. Nó lưu ba file trong `.cache/backups/<timestamp>/`:
+Script dừng BE tạm thời để chụp SQL và upload ở cùng trạng thái, tự khởi động lại BE khi kết thúc. Nó lưu các file trong `.cache/backups/<timestamp>/`:
 
 - `database.sql.gz`: DB, routine, trigger, event.
 - `uploads.tar.gz`: bytes của file đã tải lên.
 - `deploy.env`: cấu hình/khóa ký, cần giữ bí mật.
+- `roommate-models.tar.gz`: file Logistic Regression tùy chọn trong `deploy/models`, nếu thư mục đó tồn tại. Cache E5 không backup vì có thể tải lại từ Hugging Face.
 
-Trong lúc backup, API có thể trả 502. Chỉ coi backup hoàn tất nếu script thành công và cả ba file có mặt. Tải bản sao ra ngoài VM qua SCP; có thể sao chép vào thư mục riêng của ubuntu trước:
+Trong lúc backup, API có thể trả 502. Chỉ coi backup hoàn tất nếu script thành công và các file tương ứng có mặt. Tải bản sao ra ngoài VM qua SCP; có thể sao chép vào thư mục riêng của ubuntu trước:
 
 ```bash
 sudo mkdir -p ~/troday-backups
@@ -320,7 +328,7 @@ scp -i "C:\Users\YOUR_USER\Downloads\troday.key" -r ubuntu@PUBLIC_IP:~/troday-ba
 
 Lưu thư mục backup ngoài repository hoặc trong nơi được mã hóa; file `deploy.env` chứa mật khẩu. Chuyển tên thư mục backup local ra ngoài `troday` nếu chạy SCP từ thư mục project.
 
-Khi cần phục hồi: dựng VM/volume mới với đúng phiên bản ứng dụng, phục hồi `deploy.env`, khởi động DB, nhập SQL backup và giải nén uploads vào volume trước khi chạy BE. Kiểm tra phục hồi trên môi trường riêng trước khi thay máy đang phục vụ.
+Khi cần phục hồi: dựng VM/volume mới với đúng phiên bản ứng dụng, phục hồi `deploy.env`, khởi động DB, nhập SQL backup, giải nén uploads vào volume và giải nén `roommate-models.tar.gz` vào `deploy/models` nếu có trước khi chạy BE. Cache E5 sẽ tải lại khi cần. Kiểm tra phục hồi trên môi trường riêng trước khi thay máy đang phục vụ.
 
 ## 13. Các lỗi thường gặp
 
@@ -330,6 +338,8 @@ Khi cần phục hồi: dựng VM/volume mới với đúng phiên bản ứng d
 | Timeout web | DNS, public subnet/Internet Gateway/route, OCI ingress 80/443, firewall host, `dc.sh ps` |
 | HTTPS chưa có chứng chỉ | DNS A/AAAA phải đúng, cổng 80/443 mở, xem `dc.sh logs --tail=100 web`; không dùng IP thay domain |
 | 502 | `dc.sh logs --tail=100 be db`, kiểm tra BE healthy và mật khẩu trong `.env` khớp DB |
+| AI unhealthy hoặc gợi ý dùng dự phòng | `dc.sh logs --tail=200 ai`; kiểm tra model tải/nạp thành công, RAM và kết nối Internet outbound tới Hugging Face |
+| AI bị OOM | Kiểm tra `free -h` và log; điều chỉnh `AI_MEMORY_LIMIT` thận trọng, tránh vượt RAM VM khi DB/BE đang chạy |
 | DB lỗi khởi tạo | Xem log DB đầu tiên; không chạy seed hoặc schema thêm lần nữa, không xóa volume để thử nếu đã có dữ liệu |
 | Trang có nhưng API trả HTML | Kiểm tra image web có đúng Caddyfile; `/api/*` phải proxy và giữ nguyên prefix |
 | Ảnh mất sau deploy | Kiểm tra volume `uploads`, `FILE_STORAGE_ROOT` và việc có phục hồi bytes cùng SQL hay chưa |

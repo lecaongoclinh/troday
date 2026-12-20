@@ -15,6 +15,9 @@ def main():
         directory = root / relative
         if directory.exists():
             files.extend(p for p in directory.rglob("*") if p.is_file())
+    ai_directory = root / "AI"
+    files.append(ai_directory / "requirements.txt")
+    files.extend(p for p in ai_directory.rglob("*.py") if p.is_file())
     # Explicit allowlist prevents server .env, backups and private keys entering the ZIP.
     files.extend(p for p in (root / "deploy").iterdir()
                  if p.is_file() and (p.suffix in {".py", ".sh", ".Dockerfile", ".md"}

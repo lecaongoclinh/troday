@@ -17,4 +17,7 @@ dc exec -T db sh -c \
 dc run --rm --no-deps -T --entrypoint tar be \
   -C /app/uploads -czf - . > "$backup_dir/uploads.tar.gz"
 cp -- "$deploy_dir/.env" "$backup_dir/deploy.env"
+if [ -d "$deploy_dir/models" ]; then
+  tar -C "$deploy_dir/models" -czf "$backup_dir/roommate-models.tar.gz" .
+fi
 printf 'Backup saved to %s\n' "$backup_dir"
