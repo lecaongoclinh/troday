@@ -673,7 +673,7 @@ export function LiveProfile() {
         state = useApi(3);
     useEffect(() => {
         if (state.result?.data?.fullName)
-            document.title = `${state.result.data.fullName} · Trọday`;
+            document.title = `${state.result.data.fullName} · trọDay`;
     }, [state.result]);
     return (
         <>
@@ -773,7 +773,7 @@ export function LiveDialogs() {
                     {app.dialog.type === "operation"
                         ? endpoint(app.dialog.endpointId).title
                         : app.dialog.type === "connection"
-                          ? "Kết nối Trọday"
+                          ? "Kết nối trọDay"
                           : "Tiện ích"}
                 </h2>
                 <button

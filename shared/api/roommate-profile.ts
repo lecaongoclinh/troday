@@ -33,7 +33,7 @@ export type RoommateDraft = {
 };
 
 export const housingChoices: Choice[] = [
-    ["NO_ACCOMMODATION", "Đang tìm chỗ ở"], ["EXTERNAL", "Có chỗ ở ngoài Trọday"],
+    ["NO_ACCOMMODATION", "Đang tìm chỗ ở"], ["EXTERNAL", "Có chỗ ở ngoài trọDay"],
 ];
 export const genderChoices: Choice[] = [
     ["ANY", "Không giới hạn"], ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Giới tính thứ ba"],

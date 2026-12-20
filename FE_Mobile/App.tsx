@@ -93,7 +93,7 @@ function Navigation() {
                         options={({ route }) => ({
                             title: Object.hasOwn(features, route.params.feature)
                                 ? features[route.params.feature].title
-                                : "Trọday",
+                                : "trọDay",
                         })}
                     >
                         {({ route }) => (

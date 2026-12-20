@@ -5,7 +5,7 @@ import { dateLabel, shortMoney } from '../data/selectors';
 import { Badge, Button, Empty, Icon } from './ui';
 import { lifestyleDisplay, lifestyleName, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeAxis, swipeDecision, swipeThreshold } from '../../../shared/api/roommate-profile.ts';
 
-const housingLabel = { NO_ACCOMMODATION: 'Đang tìm chỗ ở', IN_SYSTEM: 'Có phòng trên Trọday', EXTERNAL: 'Có chỗ ở ngoài Trọday' };
+const housingLabel = { NO_ACCOMMODATION: 'Đang tìm chỗ ở', IN_SYSTEM: 'Có phòng trên trọDay', EXTERNAL: 'Có chỗ ở ngoài trọDay' };
 const guidesSeen = new Set();
 const swipeExitDuration = 240;
 

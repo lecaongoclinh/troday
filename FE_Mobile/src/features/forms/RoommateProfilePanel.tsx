@@ -135,7 +135,7 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
                         </Pressable>} />
                     <ChoiceField label="Tình trạng chỗ ở" value={draft.housingStatus}
                         choices={isRecord(current) && current.housingStatus === "IN_SYSTEM"
-                            ? [["IN_SYSTEM", "Có phòng trên Trọday"], ...housingChoices] : housingChoices}
+                            ? [["IN_SYSTEM", "Có phòng trên trọDay"], ...housingChoices] : housingChoices}
                         disabled={saving} onChange={value => change("housingStatus", value)} />
                     <View style={styles.field}>
                         <Text style={ui.text}>Tỉnh / thành phố muốn ở</Text>

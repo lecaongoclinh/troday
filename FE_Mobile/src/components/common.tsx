@@ -23,6 +23,8 @@ export function Icon({
 }
 export function Button({
   title,
+  shortTitle,
+  stacked = false,
   onPress,
   icon,
   secondary = false,
@@ -32,6 +34,8 @@ export function Button({
   compact = false,
 }: {
   title: string;
+  shortTitle?: string;
+  stacked?: boolean;
   onPress: () => void;
   icon?: IconName;
   secondary?: boolean;
@@ -49,6 +53,8 @@ export function Button({
       style={({ pressed }) => [
         s.button,
         secondary && s.secondary,
+        shortTitle && { paddingHorizontal: 6 },
+        stacked && s.stacked,
         compact && { alignSelf: "flex-start", paddingHorizontal: 13 },
         danger && { backgroundColor: colors.redSoft, borderColor: "#F0CCCC" },
         (disabled || loading) && { opacity: 0.5 },
@@ -63,19 +69,20 @@ export function Button({
       ) : icon ? (
         <Icon
           name={icon}
-          size={17}
+          size={stacked ? 19 : 17}
           color={danger ? colors.red : secondary ? colors.teal : colors.white}
         />
       ) : null}
       <Text
         style={[
           s.buttonLabel,
+          stacked && { fontSize: 11 },
           { flexShrink: 1, textAlign: "center" },
           secondary && { color: colors.teal },
           danger && { color: colors.red },
         ]}
       >
-        {title}
+        {shortTitle ?? title}
       </Text>
     </Pressable>
   );
@@ -152,7 +159,7 @@ export function ErrorState({
       <EmptyState
         icon="cloud-off"
         title="Chưa kết nối máy chủ"
-        description="Dữ liệu sẽ xuất hiện khi máy chủ Trọday sẵn sàng. Bạn có thể thiết lập kết nối trong mục Tài khoản."
+        description="Dữ liệu sẽ xuất hiện khi máy chủ trọDay sẵn sàng. Bạn có thể thiết lập kết nối trong mục Tài khoản."
       />
     );
   if (error.code === "LOGIN_REQUIRED")
@@ -234,6 +241,13 @@ const s = StyleSheet.create({
     gap: 8,
   },
   secondary: { backgroundColor: colors.white, borderColor: colors.line },
+  stacked: {
+    flexDirection: "column",
+    paddingVertical: 7,
+    gap: 5,
+    backgroundColor: "transparent",
+    borderWidth: 0,
+  },
   buttonLabel: {
     fontFamily: fonts.semibold,
     fontSize: 12,

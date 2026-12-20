@@ -78,7 +78,7 @@ export function Reports() {
 }
 export function Users() {
   const { data, me, openDialog } = useApp();
-  return <><PageHeader title="Người dùng" description="Quản lý thành viên và giữ gìn cộng đồng Trọday." /><Table rows={data.users} columns={[{ label: 'Thành viên', render: p => <div className="room-row"><Avatar id={p.id} /><strong>{p.name}</strong></div> }, { label: 'Vai trò', render: p => ({ ADMIN: 'Quản trị', LANDLORD: 'Chủ trọ', TENANT: 'Người thuê' })[p.role] }, { label: 'Trạng thái', render: p => <Badge tone={data.lockedUsers.includes(p.id) ? 'red' : 'green'}>{data.lockedUsers.includes(p.id) ? 'Đã khóa' : 'Hoạt động'}</Badge> }, { actions: true, render: p => p.id !== me && <Button variant="small" onClick={() => openDialog('user-lock', { id: p.id })}>{data.lockedUsers.includes(p.id) ? 'Mở khóa' : 'Khóa tài khoản'}</Button> }]} /></>;
+  return <><PageHeader title="Người dùng" description="Quản lý thành viên và giữ gìn cộng đồng trọDay an toàn." /><Table rows={data.users} columns={[{ label: 'Thành viên', render: p => <div className="room-row"><Avatar id={p.id} /><strong>{p.name}</strong></div> }, { label: 'Vai trò', render: p => ({ ADMIN: 'Quản trị', LANDLORD: 'Chủ trọ', TENANT: 'Người thuê' })[p.role] }, { label: 'Trạng thái', render: p => <Badge tone={data.lockedUsers.includes(p.id) ? 'red' : 'green'}>{data.lockedUsers.includes(p.id) ? 'Đã khóa' : 'Hoạt động'}</Badge> }, { actions: true, render: p => p.id !== me && <Button variant="small" onClick={() => openDialog('user-lock', { id: p.id })}>{data.lockedUsers.includes(p.id) ? 'Mở khóa' : 'Khóa tài khoản'}</Button> }]} /></>;
 }
 export function Audit() {
   const { data, person } = useApp();

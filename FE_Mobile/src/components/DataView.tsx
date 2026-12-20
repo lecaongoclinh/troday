@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, Image, Pressable, ScrollView } from "react-native";
+import { View, Text, Image, Pressable, ScrollView, StyleSheet } from "react-native";
 import { isRecord } from "../api/types";
 import { safeHttpUrl } from "../api/client";
 import { label, displayFieldValue } from "../features/forms/labels";
@@ -17,6 +17,7 @@ import { dateLabel } from "../features/presentation";
 import { ManagementCard } from "./ManagementCard";
 import { managementKinds } from "../features/management-presentation";
 import { FavoriteButton } from "./FavoriteButton";
+import { formatRoomArea, postDescription } from "../features/post-details";
 const privateKey =
     /(password|token|secret|storageKey|sha256|uploadUrl|downloadUrl|resetGrant)/i;
 const moneyKeys = new Set([
@@ -367,7 +368,7 @@ export function PostCard({
                         <Icon name="maximize" size={14} />
                         <Text style={ui.muted}>
                             {room.area !== undefined
-                                ? `${room.area} m²`
+                                ? formatRoomArea(room.area)
                                 : "Chưa có diện tích"}
                         </Text>
                         {room.capacity !== undefined && (
@@ -412,6 +413,12 @@ export function PostDetails({ data, actions, reviewMode = false }: { data: Recor
     const { baseUrl } = useApp();
     const room = isRecord(data.room) ? data.room : {};
     const house = isRecord(data.house) ? data.house : {};
+    const rent = room.rentAmount ?? data.rentAmount;
+    const area = formatRoomArea(room.area ?? data.area);
+    const amenities = Array.isArray(data.amenities)
+        ? [...new Set(data.amenities.map(item => String(item ?? "").trim()).filter(Boolean))]
+        : [];
+    const description = postDescription(data.content, Boolean(!reviewMode && house.address && area && rent != null), amenities);
     const photos = Array.isArray(data.images)
         ? data.images
               .map((value) => safeHttpUrl(value, baseUrl))
@@ -442,32 +449,72 @@ export function PostDetails({ data, actions, reviewMode = false }: { data: Recor
                 </ScrollView>
             )}
             <View style={ui.card}>
-                <Text style={ui.section}>{String(data.title ?? "Tin đăng")}</Text>
+                <View style={{ gap: 6 }}>
+                    <Text accessibilityRole="header" style={ui.section}>{String(data.title ?? "Tin đăng")}</Text>
+                    {!reviewMode && !!house.address && (
+                        <View style={postStyles.address}>
+                            <Icon name="map-pin" size={15} color={colors.muted} />
+                            <Text style={[ui.muted, { flex: 1 }]}>{String(house.address)}</Text>
+                        </View>
+                    )}
+                </View>
                 {reviewMode && data.status != null && <Tag text={displayFieldValue("status", data.status)} />}
                 {reviewMode && typeof data.createdAt === "string" && <Text style={ui.muted}>Ngày gửi: {dateTime(data.createdAt)}</Text>}
-                {!reviewMode && !!house.address && <Text style={ui.muted}>{String(house.address)}</Text>}
-                {!reviewMode && <Text style={[ui.section, { color: colors.teal }]}>{money(room.rentAmount ?? data.rentAmount)} / tháng</Text>}
-                {!reviewMode && room.depositAmount != null && <Text style={ui.muted}>Tiền cọc: {money(room.depositAmount)}</Text>}
-                {!reviewMode && <View style={ui.row}>
-                    {room.area != null && <Tag text={`${room.area} m²`} />}
-                    {room.capacity != null && <Tag text={`${room.capacity} người`} />}
-                </View>}
-                {actions}
-                {reviewMode && !!data.content && <Text style={ui.text}>{String(data.content)}</Text>}
-                {Array.isArray(data.amenities) && data.amenities.length > 0 && (
-                    <View
-                        style={{
-                            flexDirection: "row",
-                            flexWrap: "wrap",
-                            gap: 8,
-                        }}
-                    >
-                        {data.amenities.map((amenity, i) => (
-                            <Tag key={i} text={String(amenity)} />
-                        ))}
+                {!reviewMode && (
+                    <View style={{ gap: 10 }}>
+                        <View style={{ gap: 2 }}>
+                            <Text style={postStyles.price}>
+                                {money(rent)}{rent != null && <Text style={ui.muted}> / tháng</Text>}
+                            </Text>
+                            {room.depositAmount != null && (
+                                <Text style={ui.muted}>Tiền cọc <Text style={postStyles.value}>{money(room.depositAmount)}</Text></Text>
+                            )}
+                        </View>
+                        {(!!area || room.capacity != null) && (
+                            <View style={postStyles.facts}>
+                                {!!area && (
+                                    <View style={postStyles.fact}>
+                                        <Icon name="maximize" size={17} />
+                                        <View style={{ flexShrink: 1 }}>
+                                            <Text style={ui.muted}>Diện tích</Text>
+                                            <Text style={postStyles.value}>{area}</Text>
+                                        </View>
+                                    </View>
+                                )}
+                                {room.capacity != null && (
+                                    <View style={postStyles.fact}>
+                                        <Icon name="users" size={18} />
+                                        <View style={{ flexShrink: 1 }}>
+                                            <Text style={ui.muted}>Sức chứa</Text>
+                                            <Text style={postStyles.value}>{String(room.capacity)} người</Text>
+                                        </View>
+                                    </View>
+                                )}
+                            </View>
+                        )}
                     </View>
                 )}
-                {!reviewMode && !!data.content && <Text style={ui.text}>{String(data.content)}</Text>}
+                {amenities.length > 0 && (
+                    <View style={{ gap: 9 }}>
+                        <Text accessibilityRole="header" style={postStyles.heading}>Tiện ích</Text>
+                        <View style={postStyles.amenities}>
+                            {amenities.map(amenity => (
+                                <View key={amenity} style={postStyles.amenity}>
+                                    <Icon name="check-circle" size={15} />
+                                    <Text style={[ui.text, { fontSize: 13, flexShrink: 1 }]}>{amenity}</Text>
+                                </View>
+                            ))}
+                        </View>
+                    </View>
+                )}
+                {!!description && (
+                    <View style={{ gap: 6 }}>
+                        <View style={ui.divider} />
+                        <Text accessibilityRole="header" style={postStyles.heading}>Mô tả phòng</Text>
+                        <Text style={ui.text}>{description}</Text>
+                    </View>
+                )}
+                {actions}
             </View>
             {reviewMode && (
                 <View style={ui.card}>
@@ -481,7 +528,7 @@ export function PostDetails({ data, actions, reviewMode = false }: { data: Recor
                         <Text style={ui.muted}>Tiền cọc: {money(room.depositAmount)}</Text>
                     )}
                     <View style={ui.row}>
-                        {room.area != null && <Tag text={`${room.area} m²`} />}
+                        {!!area && <Tag text={area} />}
                         {room.capacity != null && <Tag text={`${room.capacity} người`} />}
                     </View>
                 </View>
@@ -489,3 +536,14 @@ export function PostDetails({ data, actions, reviewMode = false }: { data: Recor
         </View>
     );
 }
+
+const postStyles = StyleSheet.create({
+    address: { flexDirection: "row", gap: 6, alignItems: "baseline" },
+    price: { fontFamily: fonts.bold, color: colors.teal, fontSize: 22, lineHeight: 31 },
+    value: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 21, color: colors.ink },
+    heading: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 23, color: colors.ink },
+    facts: { flexDirection: "row", flexWrap: "wrap", backgroundColor: colors.soft, padding: 12, borderRadius: 12, gap: 10 },
+    fact: { flexDirection: "row", flexBasis: 95, flexGrow: 1, alignItems: "center", gap: 9 },
+    amenities: { flexDirection: "row", flexWrap: "wrap", rowGap: 7, justifyContent: "space-between" },
+    amenity: { flexDirection: "row", width: "48%", alignItems: "center", gap: 7 },
+});

@@ -59,14 +59,13 @@ export function AppShell() {
             <View style={s.header}>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Trọday, trang chủ"
+                    accessibilityLabel="trọDay, trang chủ"
                     style={ui.row}
                     onPress={() => setActive(primary[0])}
                 >
                     <View>
                         <Text style={s.wordmark}>
-                            trọ<Text style={{ color: colors.coral }}>day</Text>
-                            <Text style={{ color: colors.teal }}>.</Text>
+                            trọ<Text style={{ color: colors.coral }}>Day</Text>
                         </Text>
                     </View>
                 </Pressable>
@@ -215,7 +214,7 @@ export function AppShell() {
                                 { marginTop: 5, marginBottom: 20 },
                             ]}
                         >
-                            Mọi thứ bạn cần, ngay trong Trọday.
+                            Mọi thứ bạn cần, ngay trong trọDay
                         </Text>
                         <ScrollView
                             contentContainerStyle={{

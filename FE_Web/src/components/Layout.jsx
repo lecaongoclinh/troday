@@ -15,7 +15,7 @@ export function Brand({ sidebar = false }) {
     >
       <span className="brand-mark"><Icon name="building-2" /></span>
       <span>
-        trọ<span className="brand-accent">day{!sidebar && '.'}</span>
+        trọ<span className="brand-accent">Day</span>
         {!sidebar && <small>Một chỗ ở. Nhiều an tâm.</small>}
       </span>
     </a>
@@ -93,7 +93,7 @@ export default function Layout({ children }) {
                 navigate(role === 'tenant' ? 'discover' : 'dashboard');
               }}
             >
-              trọ<span>day.</span>
+              trọ<span>Day</span>
             </a>
             <div className="topbar-actions">
               <span className="preview-tag"><span />{session ? ROLES[role] : 'Khám phá'}</span>
@@ -123,7 +123,7 @@ export default function Layout({ children }) {
             {children}
           </main>
           <footer className="workspace-footer">
-            <span>© {new Date().getFullYear()} Trọday.</span>
+            <span>© {new Date().getFullYear()} trọDay</span>
             <span>Một chỗ ở. Nhiều an tâm. <span className="footer-flower">✳</span></span>
           </footer>
         </div>

@@ -30,7 +30,7 @@ export function AuthScreen({
       <Heading
         title={
           mode === "register"
-            ? "Bắt đầu cùng Trọday"
+            ? "Bắt đầu cùng trọDay"
             : mode === "reset"
               ? "Lấy lại tài khoản"
               : "Chào mừng bạn trở lại"
@@ -105,7 +105,7 @@ export function ConnectionScreen({
       contentContainerStyle={ui.body}
     >
       <Heading
-        title="Kết nối Trọday"
+        title="Kết nối trọDay"
         description="Thiết lập địa chỉ máy chủ cho ứng dụng."
       />
       <View style={ui.card}>

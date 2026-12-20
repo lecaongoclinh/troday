@@ -110,7 +110,8 @@ async function main() {
         roomId: 201,
         images: ["/api/v1/files/301/content"],
         house: { address: "Địa chỉ phòng thử nghiệm" },
-        amenities: ["Ban công", "Wi-Fi"],
+        amenities: ["Ban công", "Wi-Fi", "Chỗ để xe", "Cửa sổ", "Máy giặt", "Máy lạnh", "Nước nóng"],
+        content: "Có lối đi riêng. Thông tin lấy từ tin công khai; cần kiểm tra lại với nguồn.\nNguồn: https://example.org/room-101",
         status: "APPROVED",
         room: {
             id: 201,
@@ -119,6 +120,7 @@ async function main() {
             area: "25.00",
             capacity: "2",
             rentAmount: "3800000.00",
+            depositAmount: "3800000.00",
             status: "AVAILABLE",
         },
     };
@@ -1204,18 +1206,23 @@ async function main() {
             await evaluate(`document.querySelector('[aria-label="Tìm kiếm đã lưu"]').scrollIntoView({ block: "center" })`);
             await screenshot("discover-saved-search-summary");
             await click(byLabel("Xem Mobile Backend Room"));
-            await waitFor(`document.body.innerText.includes('Lưu tin phòng')`);
+            await waitFor(`!!(${byLabel("Lưu tin phòng")})`);
+            const detailText = await evaluate("document.body.innerText");
+            assert.match(detailText, /25 m²/);
+            assert.ok(detailText.includes("Có lối đi riêng."));
+            assert.doesNotMatch(detailText, /Nguồn:|example\.org\/room-101|Thông tin lấy từ tin công khai/);
+            assert.ok(detailText.indexOf("Tiện ích") >= 0 && detailText.indexOf("Tiện ích") < detailText.indexOf("Nhắn tin"));
             await waitFor(
                 `Array.from(document.images).some(img=>img.src.endsWith('/api/v1/files/301/content')&&img.naturalWidth>0)`,
             );
             assert.equal(
                 await evaluate(
-                    `document.body.innerText.includes('Bỏ lưu tin')`,
+                    `!!(${byLabel("Bỏ lưu tin")})`,
                 ),
                 false,
             );
             await click(byLabel("Lưu tin phòng"));
-            await waitFor(`document.body.innerText.includes('Bỏ lưu tin')`);
+            await waitFor(`!!(${byLabel("Bỏ lưu tin")})`);
             assert.equal(
                 await evaluate(`!!(${byLabel("Lưu tin phòng")})`),
                 false,

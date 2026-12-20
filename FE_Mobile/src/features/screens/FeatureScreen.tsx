@@ -487,7 +487,7 @@ export function FeatureScreen({
                     <Text style={ui.muted}>
                         {app.user
                             ? "Quản lý thông tin tài khoản của bạn."
-                            : "Đăng nhập để bắt đầu hành trình cùng Trọday."}
+                            : "Đăng nhập để bắt đầu hành trình cùng trọDay"}
                     </Text>
                     {!app.user && loginAction}
                 </View>
@@ -631,7 +631,7 @@ export function FeatureScreen({
                     />
                 )}
                 <Text style={[ui.muted, { textAlign: "center", fontSize: 10 }]}>
-                    Trọday · Phiên bản 0.1.0
+                    trọDay · Phiên bản 0.1.0
                 </Text>
             </ScrollView>
         );
