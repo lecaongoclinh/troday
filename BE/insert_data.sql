@@ -394,6 +394,7 @@ INSERT INTO `contract_templates` (`created_by_id`, `name`, `version`, `content`)
 SET @seed_template = LAST_INSERT_ID();
 
 -- Nhà, phòng, tin, ảnh và tiện ích từ bản crawl. Giá dịch vụ và hồ sơ xét duyệt được tự sinh.
+-- Mô tả được viết lại từ từng tin gốc, bỏ thông tin liên hệ. Ghi chú phí Internet ở tin 23 thuộc kịch bản xử lý báo cáo bên dưới.
 
 -- Tin 1: https://phongtro123.com/phong-tro-ngay-thanh-thai-trung-tam-quan-10-dep-trang-bi-day-du-noi-that-pr612116.html
 INSERT INTO `rental_houses` (`landlord_id`, `name`, `address`, `province_code`, `area_label`, `notes`) VALUES
@@ -413,7 +414,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r0verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r0verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r0house, @seed_r0room, 'Phòng trọ ngay Thành Thái, trung tâm Quận 10, đẹp, trang bị đầy đủ nội thất', 'Phòng cho thuê tại 43/3 Đường Thành Thái, Phường Diên Hồng, Hồ Chí Minh. Diện tích 25 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r0house, @seed_r0room, 'Phòng trọ ngay Thành Thái, trung tâm Quận 10, đẹp, trang bị đầy đủ nội thất', 'Phòng 25 m² trên đường Thành Thái, gần Vạn Hạnh Mall, Bệnh viện 115 và các trường Bách khoa, HUFLIT, Y khoa Phạm Ngọc Thạch. Phòng có sẵn nội thất, người thuê được tự do giờ giấc. Chủ nhà nhận sinh viên và khách đi công tác, có thể thuê ngắn hạn hoặc dài hạn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r0post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r0post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/01/27/z4064025740041-0c32a1d0197c20b63c64a57df8c64959_1674785592.jpg', 0);
@@ -472,7 +473,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r1verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r1verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r1house, @seed_r1room, 'Cho thuê phòng Master Full nội thất tolet riêng Chung cư Era Town Đức Khải 3tr5, 3tr3tr9, 4tr3, 4tr', 'Phòng cho thuê tại Đường Nguyễn Lương Bằng, Phường Tân Mỹ, Hồ Chí Minh. Diện tích 28 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Máy giặt, Tủ lạnh, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r1house, @seed_r1room, 'Cho thuê phòng Master Full nội thất tolet riêng Chung cư Era Town Đức Khải 3tr5, 3tr3tr9, 4tr3, 4tr', 'Phòng ngủ chính trong căn hộ Era Town Đức Khải trên đường Nguyễn Lương Bằng có nhà vệ sinh khép kín. Người thuê có thể dùng bếp, tủ lạnh và máy giặt của căn hộ, có khu phơi đồ rộng. Khuôn viên chung cư thoáng mát, có nhiều cây xanh, lối đi bộ và bảo vệ trực cả ngày lẫn đêm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r1post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r1post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/10/12/img-5718_1697075486.jpg', 0);
@@ -537,7 +538,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r2verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r2verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r2house, @seed_r2room, 'GẦN NGOẠI THƯƠNG, GTVT, HUTECH, HỒNG BÀNG, UEF, Ga Metro-UNG VĂN KHIÊM P.Thạnh Mỹ Tây, Tp. HCM', 'Phòng cho thuê tại 97/13 Đường Ung Văn Khiêm, Phường Thạnh Mỹ Tây, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Gác lửng, Tủ lạnh, Thang máy, Chỗ để xe, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r2house, @seed_r2room, 'GẦN NGOẠI THƯƠNG, GTVT, HUTECH, HỒNG BÀNG, UEF, Ga Metro-UNG VĂN KHIÊM P.Thạnh Mỹ Tây, Tp. HCM', 'Từ hẻm 97 Ung Văn Khiêm có thể đi bộ đến Đại học Giao thông Vận tải và Đại học Ngoại thương. Khu trọ yên tĩnh, gần chợ và cửa hàng tiện lợi, phù hợp sinh viên, nhân viên văn phòng. Phòng có gác, kệ bếp, bồn rửa và đồng hồ điện nước riêng. Nhà có thang máy, chỗ để xe, bảo vệ và thiết bị phòng cháy. Cổng dùng khóa vân tay, chỉ mở từ 6 giờ đến 24 giờ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r2post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r2post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2024/03/29/2_1711684797.jpg', 0);
@@ -608,7 +609,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r3verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r3verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r3house, @seed_r3room, 'Cho thuê phòng trọ mới sơn sửa 05/2025 - Lương Thế Vinh, P. Tân Thới Hòa, Quận Tân Phú (Gần Đầm Sen)', 'Phòng cho thuê tại 48/13 Đường Lương Thế Vinh, Phường Tân Phú, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 1,900,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Gác lửng, Cửa sổ, WC riêng, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r3house, @seed_r3room, 'Cho thuê phòng trọ mới sơn sửa 05/2025 - Lương Thế Vinh, P. Tân Thới Hòa, Quận Tân Phú (Gần Đầm Sen)', 'Phòng trên đường Lương Thế Vinh có 12 m² sàn và 8 m² gác lửng, cửa sổ thoáng và nhà vệ sinh riêng. Người thuê không chung chủ, được nấu ăn, đón bạn và tự do giờ giấc. Nhà có Wi-Fi, sân phơi, camera, người trông xe và thiết bị chữa cháy. Hẻm ô tô gần chợ, cửa hàng tiện lợi và Đầm Sen, thuận tiện cho sinh viên, công nhân và người đi làm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r3post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r3post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/05/08/11_1746698807.png', 0);
@@ -675,7 +676,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r4verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r4verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r4house, @seed_r4room, 'Phòng trọ Full nội thất - an ninh - giờ giấc tự do - lối đi riêng', 'Phòng cho thuê tại 212b/78 Đường Nguyễn Trãi, Phường Cầu Ông Lãnh, Hồ Chí Minh. Diện tích 25 m²; giá tham khảo 3,600,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, WC riêng, Tủ lạnh, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r4house, @seed_r4room, 'Phòng trọ Full nội thất - an ninh - giờ giấc tự do - lối đi riêng', 'Phòng 25 m² trong hẻm Nguyễn Trãi, Quận 1 có lối đi riêng và giờ giấc tự do. Không gian thoáng mát, có nhà vệ sinh riêng, giường nệm, tủ quần áo, máy lạnh và tủ lạnh. Từ đây dễ đi chợ Thái Bình, chợ Bến Thành hoặc siêu thị Co.opmart Cống Quỳnh. Gần trạm xe buýt, công viên 23/9 và các trường Đại học Sài Gòn, Khoa học Tự nhiên, Sư phạm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r4post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r4post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2022/02/06/z3161610435401-889bec8460d361ae21df3396f69936e9_1644137365.jpg', 0);
@@ -738,7 +739,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r5verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r5verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r5house, @seed_r5room, 'Cho thuê phòng trọ phố Lý Thường Kiệt, đối diện tt tdtt Phú Thọ, Q10, gần các trường đại học.', 'Phòng cho thuê tại 224/36 Phố Lý Thường Kiệt, Phường Diên Hồng, Hồ Chí Minh. Diện tích 16 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Thang máy, Chỗ để xe, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r5house, @seed_r5room, 'Cho thuê phòng trọ phố Lý Thường Kiệt, đối diện tt tdtt Phú Thọ, Q10, gần các trường đại học.', 'Phòng 16 m² ở lầu 4 trên đường Lý Thường Kiệt, đối diện khu thể thao Phú Thọ. Nhà có thang máy, hầm để xe và sân phơi ở mỗi tầng. Trong phòng có giường đơn, tủ quần áo, bàn máy tính, quạt và nhà vệ sinh. Phòng không có máy lạnh. Người thuê được dùng Wi-Fi và tự do giờ giấc.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r5post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r5post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/02/13/img-8083_1770969899.jpg', 0);
@@ -801,7 +802,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r6verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r6verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r6house, @seed_r6room, 'Cho thuê phòng trọ tại phường Bình Trưng Tây, Quận 2', 'Phòng cho thuê tại 56/1 Đường số 5, Phường Bình Trưng, Hồ Chí Minh. Diện tích 30 m²; giá tham khảo 3,100,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, WC riêng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r6house, @seed_r6room, 'Cho thuê phòng trọ tại phường Bình Trưng Tây, Quận 2', 'Phòng 30 m² ở đường số 5, Bình Trưng, gần trục Nguyễn Duy Trinh và Nguyễn Thị Định. Không gian ở riêng tư, yên tĩnh, có bếp và nhà vệ sinh trong phòng. Khu trọ có Wi-Fi, bãi giữ xe riêng, camera và người quản lý. Trong bán kính khoảng 2 km có trường học, siêu thị và bệnh viện.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r6post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r6post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/09/11/32ba5b3746c4cd9a94d51_1757553034.jpg', 0);
@@ -862,7 +863,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r7verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r7verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r7house, @seed_r7room, 'Chính chủ cho thuê phòng trọ lớn rộng 20m2, phường An Khánh, TP Thủ Đức, giá 3tr3 /tháng', 'Phòng cho thuê tại 21B Đường số 10, Phường An Khánh, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Cửa sổ, Máy giặt, Tủ lạnh.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r7house, @seed_r7room, 'Chính chủ cho thuê phòng trọ lớn rộng 20m2, phường An Khánh, TP Thủ Đức, giá 3tr3 /tháng', 'Phòng 20 m² tại chung cư Nguyễn Gia, cách đường Trần Não khoảng 200 m, gần bến tàu Bình An và ga metro Thảo Điền. Phòng có cửa sổ thoáng, giường nệm, máy lạnh, tủ lạnh, máy giặt, chỗ nấu ăn và nhà vệ sinh bên trong. Gần chợ, siêu thị và công viên. Chung cư có camera, bảo vệ và thiết bị phòng cháy. Cổng mở từ 5 giờ đến 23 giờ 30.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r7post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r7post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/11/1792390283475-5031620387965032671-5031620387965032671-747c8d6ee09bf8a2c8ee22a13d024804-1792390445_1794389374.jpg', 0);
@@ -927,7 +928,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r8verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r8verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r8house, @seed_r8room, 'Cho thuê phòng cao cấp, Đầy đủ tiện nghi, phòng trống giao ngay. Giá: 4 triệu/tháng', 'Phòng cho thuê tại 320 Đường Trường Chinh, Phường Tân Bình, Hồ Chí Minh. Diện tích 30 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Ban công, Cửa sổ, WC riêng, Máy giặt, Tủ lạnh, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r8house, @seed_r8room, 'Cho thuê phòng cao cấp, Đầy đủ tiện nghi, phòng trống giao ngay. Giá: 4 triệu/tháng', 'Phòng 30 m² trên đường Trường Chinh có giếng trời, cửa sổ lớn và ban công riêng để phơi đồ. Bếp từ, máy giặt, máy lạnh, tủ lạnh và nhà vệ sinh đều ở trong phòng. Nhà có thang máy, khóa vân tay và camera. Khu ở yên tĩnh, gần tòa nhà eTown, chợ Hoàng Hoa Thám và trạm xe buýt. Chủ nhà ưu tiên người thuê dài hạn, nhân viên văn phòng, giáo viên, kỹ sư và người nước ngoài.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r8post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r8post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/03/28/h1_1743143258.jpg', 0);
@@ -1002,7 +1003,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r9verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r9verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r9house, @seed_r9room, 'Phòng Đầy Đủ Tiện Nghi Q.Bình Thạnh, Có bếp, Có Bảo vệ, Thang Máy. Dt: 20m2. Giá: 4,2tr/tháng', 'Phòng cho thuê tại 44 Đường Nguyễn Cửu Vân, Phường Gia Định, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 4,200,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Máy giặt, Tủ lạnh, Thang máy, Giờ giấc tự do, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r9house, @seed_r9room, 'Phòng Đầy Đủ Tiện Nghi Q.Bình Thạnh, Có bếp, Có Bảo vệ, Thang Máy. Dt: 20m2. Giá: 4,2tr/tháng', 'Nhà mặt tiền Nguyễn Cửu Vân gần cầu và chợ Thị Nghè, thuận đường ra Điện Biên Phủ hoặc Xô Viết Nghệ Tĩnh. Phòng 20 m² có tủ lạnh và máy nước nóng. Người thuê dùng chung bếp, máy giặt, khu phơi đồ, sân thượng và sân vườn. Nhà có thang máy, bảo vệ, Wi-Fi và giờ giấc tự do. Phù hợp với sinh viên, người đi làm hoặc vợ chồng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r9post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r9post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/03/11/img-5368_1773220845.jpg', 0);
@@ -1073,7 +1074,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r10verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r10verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r10house, @seed_r10room, 'Phòng 35M2 từ 1tr6 đến 2tr2/1tháng LH 0962 036 228', 'Phòng cho thuê tại Số 15, Ngõ 90 Đường La Tinh 2, Xã An Khánh, Hà Nội. Diện tích 35 m²; giá tham khảo 2,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Ban công, Cửa sổ, Máy giặt, Tủ lạnh.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r10house, @seed_r10room, 'Phòng 35 m² có ban công, cửa sổ và vệ sinh riêng ở An Khánh', 'Phòng 35 m² ở An Khánh có ban công, cửa sổ và nhà vệ sinh khép kín. Trong phòng có giường đệm, bàn ghế, điều hòa, bình nóng lạnh, tủ bếp và tủ lạnh. Các phòng dùng chung máy giặt, mỗi phòng có công tơ điện riêng. Người thuê không chung chủ, giờ giấc tự do. Nhà dùng khóa vân tay, có camera và nhận xe điện, tính phí sạc riêng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r10post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r10post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/07/13/7_1783913395.jpg', 0);
@@ -1140,7 +1141,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r11verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r11verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r11house, @seed_r11room, 'CHO THUÊ PHÒNG KHÉP KÍN 36M² – XUÂN PHƯƠNG, NAM TỪ LIÊM – CHỈ 3 TRIỆU/THÁNG', 'Phòng cho thuê tại Số 28C, ngõ 80/101/32 Đường Xuân Phương, Phường Xuân Phương, Hà Nội. Diện tích 36 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, WC riêng, Máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r11house, @seed_r11room, 'CHO THUÊ PHÒNG KHÉP KÍN 36M² – XUÂN PHƯƠNG, NAM TỪ LIÊM – CHỈ 3 TRIỆU/THÁNG', 'Phòng khép kín rộng 36 m² trên tầng 3 trong ngõ Xuân Phương, gần ga Nhổn, Đại học Công nghiệp và Đại học Đông Á. Phòng có sẵn nội thất. Tiền sử dụng máy giặt, nước, vệ sinh và Internet tính riêng. Chủ nhà ưu tiên người ở lâu dài và yêu cầu ký hợp đồng ít nhất một năm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r11post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r11post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/871102574-122264786564273109-2221305156246182204-n_1794531576.jpg', 0);
@@ -1197,7 +1198,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r12verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r12verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r12house, @seed_r12room, 'Trống phòng 2tr5 Tư Đình cần cho thuê . Gần AEON MALL Long Biên', 'Phòng cho thuê tại Số 6 ngõ 188/35/14 Đường Tư Đình, Phường Long Biên, Hà Nội. Diện tích 25 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Cửa sổ, WC riêng, Máy giặt, Chỗ để xe, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r12house, @seed_r12room, 'Trống phòng 2tr5 Tư Đình cần cho thuê . Gần AEON MALL Long Biên', 'Phòng tầng 1 trong ngõ 188 Tư Đình, cách AEON Mall Long Biên khoảng 300 m, gần cầu Vĩnh Tuy. Khu ở yên tĩnh, phòng thoáng mát nhờ cửa sổ. Nhà vệ sinh nằm ngoài phòng nhưng chỉ dành cho người thuê phòng này. Có giường, tủ, bếp, nước nóng, máy giặt, chỗ phơi và chỗ để xe máy có camera. Phòng dành cho một đến hai người, phù hợp với khách nam. Chủ nhà nhận người đi làm, sinh viên năm cuối hoặc vợ chồng chưa có con, không nhận trẻ em.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r12post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r12post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/02/1791968344081-2279144030379059256-7519835379620783554-6d46e2b03f9ab091f79678aaeaba6ff7_1793606226.jpg', 0);
@@ -1266,7 +1267,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r13verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r13verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r13house, @seed_r13room, 'Nhà khép kín khu Nhật Tân, Tây Hồ, HN', 'Phòng cho thuê tại Đường Âu Cơ, Phường Hồng Hà, Hà Nội. Diện tích 35 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Gác lửng, WC riêng, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r13house, @seed_r13room, 'Nhà khép kín khu Nhật Tân, Tây Hồ, HN', 'Căn hộ khép kín trên đường Âu Cơ, gần chợ Nhật Tân, vườn hoa Lạc Long Quân và Lotte Mart Tây Hồ. Điểm nổi bật là gác xép bê tông rộng 15 m², đủ cao để đi lại. Có bình nóng lạnh. Hai căn liền kề cùng thanh toán điện nước theo giá hộ gia đình. Chủ nhà muốn cho gia đình thuê từ một năm trở lên, thanh toán tiền thuê ba tháng một lần.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r13post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r13post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2021/03/02/1b264294-67a4-46b8-af37-da389cb5d953_1614667496.jpg', 0);
@@ -1329,7 +1330,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r14verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r14verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r14house, @seed_r14room, 'Cho thuê phòng tại hẻm 56, giá 2.4tr, có ban công rộng, nấu ăn tại Ngõ 89', 'Phòng cho thuê tại Ngõ 89 ngách 38 hẻm 56 số 12 Đường Lạc Long Quân, Phường Ba Đình, Hà Nội. Diện tích 19 m²; giá tham khảo 2,400,000 đồng/tháng. Tiện ích ghi trong tin: Ban công, Máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r14house, @seed_r14room, 'Cho thuê phòng tại hẻm 56, giá 2.4tr, có ban công rộng, nấu ăn tại Ngõ 89', 'Người thuê được sử dụng cả tầng 5 của nhà trong ngõ 89 Lạc Long Quân. Phòng 19 m² có giường và ban công rộng, được phép nấu ăn, phù hợp cho một người. Nhà vệ sinh nằm ở tầng 1, cùng tầng với máy giặt dùng chung.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r14post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r14post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2024/03/02/417498499-949390436747715-8933503454347832153-n_1709364872.jpg', 0);
@@ -1386,7 +1387,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r15verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r15verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r15house, @seed_r15room, 'Cho thuê 1 phòng trong chung cư Hòa Bình Green, khu vực hai bà trưng', 'Phòng cho thuê tại 15 Phố Mạc Thị Bưởi, Phường Vĩnh Tuy, Hà Nội. Diện tích 30 m²; giá tham khảo 4,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r15house, @seed_r15room, 'Cho thuê 1 phòng trong chung cư Hòa Bình Green, khu vực hai bà trưng', 'Cho nữ thuê một phòng trong căn hộ hai phòng ngủ rộng 70 m² ở tòa B, chung cư Hòa Bình Green, khu vực Hai Bà Trưng. Phòng có sẵn nội thất, phòng khách rộng dùng chung với người ở cùng căn hộ. Điện nước tính theo giá dân dụng. Ưu tiên người đi làm, gọn gàng và giữ vệ sinh chung.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r15post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r15post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/08/18/image_1755479569.jpg', 0);
@@ -1441,7 +1442,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r16verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r16verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r16house, @seed_r16room, 'Cho thuê phòng ở nhà riêng 3,5 tầng, giá 1,7 tr/th, ngõ 254D Minh Khai, Hà Nội', 'Phòng cho thuê tại Ngõ 254D Đường Minh Khai, Phường Tương Mai, Hà Nội. Diện tích 15 m²; giá tham khảo 1,700,000 đồng/tháng. Tiện ích ghi trong tin: Cửa sổ, Máy giặt, Tủ lạnh, Chỗ để xe, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r16house, @seed_r16room, 'Cho thuê phòng ở nhà riêng 3,5 tầng, giá 1,7 tr/th, ngõ 254D Minh Khai, Hà Nội', 'Phòng 15 m² dành cho nữ trong ngõ 254D Minh Khai, gần Đại học Kinh tế Quốc dân, Bách khoa, Xây dựng và hồ Đền Lừ. Cửa sổ mở ra giếng trời, đón ánh sáng tự nhiên và gió. Phòng có giường, tủ và quạt. Tầng 1 có chỗ để xe, camera, bếp và tủ lạnh dùng chung. Trên tầng 4 có máy giặt, bồn tắm và sân phơi có mái che. Người thuê không chung chủ, giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r16post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r16post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/03/18/20191110-151751_1773804562.jpg', 0);
@@ -1504,7 +1505,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r17verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r17verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r17house, @seed_r17room, 'Cho thuê phòng tại Nguyễn An Ninh, Trương Định gần ĐHKT, XD, BK', 'Phòng cho thuê tại 57/35 Đường Nguyễn An Ninh, Phường Tương Mai, Hà Nội. Diện tích 25 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, WC riêng, Máy giặt, Tủ lạnh, Chỗ để xe, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r17house, @seed_r17room, 'Cho thuê phòng tại Nguyễn An Ninh, Trương Định gần ĐHKT, XD, BK', 'Phòng khép kín 25 m² ở ngõ 35 Nguyễn An Ninh, gần các trường Kinh tế Quốc dân, Xây dựng và Bách khoa. Khu nấu ăn có kệ bếp và máy hút mùi. Phòng có điều hòa, bình nóng lạnh, tủ lạnh, máy giặt, giường và tủ áo. Điện nước có công tơ riêng. Nhà có camera, chỗ để xe miễn phí ở tầng 1 và ô tô có thể đón khách tận cửa.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r17post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r17post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2020/12/01/mt001_1606798356.jpg', 0);
@@ -1573,7 +1574,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r18verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r18verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r18house, @seed_r18room, 'Cho Thuê CCMN 3,3TR Khép Kín Full Đồ và Máy Giặt Máy Sấy Tại 192 Kim Giang', 'Phòng cho thuê tại Ngõ 192 Đường Kim Giang, Phường Khương Đình, Hà Nội. Diện tích 30 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, WC riêng, Máy giặt, Tủ lạnh, Thang máy, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r18house, @seed_r18room, 'Cho Thuê CCMN 3,3TR Khép Kín Full Đồ và Máy Giặt Máy Sấy Tại 192 Kim Giang', 'Căn hộ mini trong ngõ 192 Kim Giang có khu vệ sinh và chỗ phơi đồ khép kín. Phòng có giường lớn, tủ áo, tủ lạnh riêng, điều hòa và bình nóng lạnh. Tòa nhà có máy giặt, máy sấy, thang máy, camera và thiết bị phòng cháy. Xung quanh có trường học, chợ và siêu thị. Giờ giấc tự do, ưu tiên nhóm từ hai người.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r18post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r18post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/03/13/z3890356541633-84d2be345b9c751261718a7a1497e7dd_1678688835.jpg', 0);
@@ -1646,7 +1647,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r19verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r19verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r19house, @seed_r19room, 'CHO THUÊ PHÒNG TẠI NHÀ MẶT PHỐ 395 THỤY KHUÊ ĐỦ NỘI THẤT, ĐIỀU HÒA, MÁY GIẶT, WIFI', 'Phòng cho thuê tại 395 đường Thụy Khuê, Phường Tây Hồ, Hà Nội. Diện tích 15 m²; giá tham khảo 2,600,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Ban công, Cửa sổ, Máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r19house, @seed_r19room, 'CHO THUÊ PHÒNG TẠI NHÀ MẶT PHỐ 395 THỤY KHUÊ ĐỦ NỘI THẤT, ĐIỀU HÒA, MÁY GIẶT, WIFI', 'Nhà có hai mặt phố Thụy Khuê và Đồng Cổ, gần chợ Bưởi, Bệnh viện Thu Cúc và trong tầm đi bộ ra Hồ Tây. Phòng 15 m² sáng, có cửa sổ thoáng khí và ban công. Nội thất gồm giường, tủ quần áo và điều hòa. Nhà có máy giặt và cung cấp Wi-Fi miễn phí.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r19post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r19post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/08/18/z7555259973327-d4a3586d3ec6cb077343a1eeb6711546_1787020132.jpg', 0);
@@ -1709,7 +1710,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r20verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r20verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r20house, @seed_r20room, 'PHÒNG CHO THUÊ – 410 VÕ NGUYÊN GIÁP, ĐÀ NẴNG', 'Phòng cho thuê tại 410 Đường Võ Nguyên Giáp, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 20 m²; giá tham khảo 3,900,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, WC riêng, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r20house, @seed_r20room, 'PHÒNG CHO THUÊ – 410 VÕ NGUYÊN GIÁP, ĐÀ NẴNG', 'Từ phòng trên đường Võ Nguyên Giáp có thể đi bộ ra biển Mỹ Khê trong vài phút. Vị trí gần Đại học Kinh tế Đà Nẵng, thuận tiện cho sinh viên và người đi làm muốn ở lâu dài. Phòng 20 m² thoáng mát, có nội thất, máy lạnh, Wi-Fi, nước nóng và nhà vệ sinh riêng. Người thuê không chung chủ, giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r20post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r20post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/06/1793173396314-196440184262168613-5216912787822216698-daac96f9ef8f17c25b88c46b52e5c6bc_1793952093.jpg', 0);
@@ -1772,7 +1773,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r21verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r21verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r21house, @seed_r21room, 'CHO THUÊ PHÒNG TRỌ SINH VIÊN GIÁ RẺ 2.5TR/THÁNG', 'Phòng cho thuê tại 168 Đường Kiều Phụng, Phường Hòa Xuân, Đà Nẵng. Diện tích 40 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Gác lửng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r21house, @seed_r21room, 'CHO THUÊ PHÒNG TRỌ SINH VIÊN GIÁ RẺ 2.5TR/THÁNG', 'Phòng trọ 40 m² ở số 168 đường Kiều Phụng, Hòa Xuân có một phòng ngủ, gác lửng và nhà vệ sinh. Phù hợp với sinh viên hoặc vợ chồng trẻ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r21post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r21post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/2-1761296754_1794542259.jpg', 0);
@@ -1825,7 +1826,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r22verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r22verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r22house, @seed_r22room, 'phòng trọ Đa Mặn 15, Ngũ Hành Sơn, giá rẻ, đầy đủ nội thất', 'Phòng cho thuê tại Đường Đa Mặn 15, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 24 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Gác lửng, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r22house, @seed_r22room, 'phòng trọ Đa Mặn 15, Ngũ Hành Sơn, giá rẻ, đầy đủ nội thất', 'Chỉ cho một hoặc hai nữ đã đi làm thuê, không cho phép nuôi thú cưng. Phòng trên đường Đa Mặn 15 không chung chủ, giờ giấc tự do. Tầng trệt rộng 18 m², có bếp, phía trên là gác lửng 6 m². Phòng có sẵn nội thất và Wi-Fi. Không gian yên tĩnh, thoáng mát, gần chợ, siêu thị, trường học và bệnh viện.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r22post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r22post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/phongtrotruoc1_1794540449.jpg', 0);
@@ -1882,7 +1883,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r23verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r23verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r23house, @seed_r23room, 'Phòng trọ 20m2, có gác lửng, điều hòa, 2,5 triêu/tháng, wifi miễn phí, an ninh tốt', 'Phòng cho thuê tại 207/31 Đường Phạm Như Xương, Phường Hòa Khánh, Đà Nẵng. Diện tích 20 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Gác lửng, WC riêng, Chỗ để xe, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r23house, @seed_r23room, 'Phòng trọ 20m2, có gác lửng, điều hòa, 2,5 triêu/tháng, wifi miễn phí, an ninh tốt', 'Phòng ở đường Phạm Như Xương gần Đại học Bách khoa, Đại học Sư phạm, chợ và khu công nghiệp Hòa Khánh. Có gác lửng, giường, điều hòa, khu nấu ăn và nhà vệ sinh khép kín. Điện nước có đồng hồ riêng. Khu trọ có Wi-Fi, camera hoạt động cả ngày, chỗ để xe và sân phơi rộng, thoáng mát.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r23post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r23post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/06/1793544165455-63170911842998449-63170911842998449-6bf121d90948cfed3eb008592bfdddf8_1793942394.jpg', 0);
@@ -1945,7 +1946,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r24verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r24verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r24house, @seed_r24room, 'PHÒNG TRỌ ĐẦY ĐỦ NỘI THẤT GẦN FPT PLAZA', 'Phòng cho thuê tại Lô 48- Vùng Trung 18 Đường Huỳnh Bá Chánh, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 30 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Thang máy, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r24house, @seed_r24room, 'PHÒNG TRỌ ĐẦY ĐỦ NỘI THẤT GẦN FPT PLAZA', 'Phòng 30 m² thuộc khu đô thị Phú Mỹ An, đường Vùng Trung 18, gần FPT Plaza và làng đại học. Người thuê không chung chủ. Nhà có thang máy và khu để xe. Bếp đã có sẵn bếp từ, nồi và chảo để tự nấu ăn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r24post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r24post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/01/img-5881_1793509102.jpg', 0);
@@ -2006,7 +2007,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r25verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r25verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r25house, @seed_r25room, 'Phòng đầy đủ trọ đầy đủ tiện nghi..nằm trông tòa nhà căn hô. Có thang máy...', 'Phòng cho thuê tại 12 Đường Phước Tường 10, Phường An Khê, Đà Nẵng. Diện tích 24 m²; giá tham khảo 4,200,000 đồng/tháng. Tiện ích ghi trong tin: Thang máy, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r25house, @seed_r25room, 'Phòng đầy đủ trọ đầy đủ tiện nghi..nằm trông tòa nhà căn hô. Có thang máy...', 'Phòng 24 m² nằm trong tòa nhà căn hộ ở số 12 đường Phước Tường 10, phường An Khê. Tòa nhà có thang máy và chỗ để xe cho người thuê.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r25post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r25post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/31/1793432482839-481093235249964449-5612045318695150317-2a29a28226781167b5c20b7b16c27a9d_1793432525.jpg', 0);
@@ -2059,7 +2060,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r26verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r26verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r26house, @seed_r26room, 'Cho thuê phòng trọ gần cầu vượt ngã ba huế', 'Phòng cho thuê tại 192, Phường An Khê, Đà Nẵng. Diện tích 25 m²; giá tham khảo 2,500,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r26house, @seed_r26room, 'Cho thuê phòng trọ gần cầu vượt ngã ba huế', 'Phòng 25 m² ở khu vực cầu vượt Ngã Ba Huế, phường An Khê, gần Đại học Duy Tân và Đại học Sư phạm Đà Nẵng. Giá thuê 2,5 triệu đồng mỗi tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r26post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r26post, 'https://phongtro123.com/images/thumb_default.svg', 0);
@@ -2106,7 +2107,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r27verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r27verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r27house, @seed_r27room, 'Phòng trọ kết hợp kinh doanh khu vực trung tâm Hải Châu', 'Phòng cho thuê tại Đường Hàn Thuyên, Phường Hòa Cường, Đà Nẵng. Diện tích 45 m²; giá tham khảo 7,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r27house, @seed_r27room, 'Phòng trọ kết hợp kinh doanh khu vực trung tâm Hải Châu', 'Mặt bằng 45 m² trên đường Hàn Thuyên, phường Hòa Cường cho phép kết hợp ở và kinh doanh. Vị trí trong khu trung tâm Hải Châu, gần trường học, trạm y tế, bệnh viện, chợ và siêu thị.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r27post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r27post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/24/screenshot-20261021-142232-maps2_1792805497.jpg', 0);
@@ -2159,7 +2160,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r28verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r28verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r28house, @seed_r28room, 'CHO THUÊ PHÒNG MẶT TIỀN TẦNG 2 — SỐ 51 AN TRUNG ĐÔNG 7 Địa chỉ: Số 51 đường An Trung Đông 7,', 'Phòng cho thuê tại 51 Đường An Trung Đông 7, Phường An Hải, Đà Nẵng. Diện tích 10 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Ban công, Cửa sổ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r28house, @seed_r28room, 'CHO THUÊ PHÒNG MẶT TIỀN TẦNG 2 — SỐ 51 AN TRUNG ĐÔNG 7 Địa chỉ: Số 51 đường An Trung Đông 7,', 'Phòng mặt tiền tầng 2 trên đường An Trung Đông 7, cách Võ Văn Kiệt khoảng 60 m. Phòng yên tĩnh, cửa sổ lớn đón sáng, có điều hòa, Wi-Fi, giường và tủ áo. Người thuê ở cùng chủ nhà, dùng chung bếp, nhà tắm và ban công có cây xanh. Nhà chỉ nhận nữ độc thân. Người thuê không được hút thuốc, nấu ăn trong phòng hay nuôi thú cưng. Chủ nhà yêu cầu trả trước sáu tháng tiền thuê.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r28post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r28post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/10/1791596879890-6576793955391885385-6576793955391885385-de2fa5bb66be4cea22b453b5cf5adf4c_1791596949.jpg', 0);
@@ -2222,7 +2223,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r29verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r29verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r29house, @seed_r29room, 'Cho thuê phòng trọ ban công thoáng mát', 'Phòng cho thuê tại 61 Đường Võ Chí Công, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 17 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, Ban công, Máy giặt, Tủ lạnh, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r29house, @seed_r29room, 'Cho thuê phòng trọ ban công thoáng mát', 'Phòng 17 m² trên đường Võ Chí Công có gác lửng và ban công thoáng mát. Trong phòng có bếp, điều hòa, quạt, tủ lạnh, bình nóng lạnh và nệm. Người thuê dùng chung máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r29post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r29post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/09/28/hinh-phong-ban-cong_1790563169.jpg', 0);
@@ -2287,7 +2288,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r30verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r30verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r30house, @seed_r30room, 'CHO THUÊ PHÒNG RỘNG RÃI ĐẸP GIÁ RẺ NGAY KHU TRUNG TÂM Q.Tân Bình', 'Phòng cho thuê tại Đường Nguyễn Thái Bình, Phường 4, Tân Bình, Hồ Chí Minh. Diện tích 16 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Gác lửng, WC riêng, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r30house, @seed_r30room, 'CHO THUÊ PHÒNG RỘNG RÃI ĐẸP GIÁ RẺ NGAY KHU TRUNG TÂM Q.Tân Bình', 'Phòng có gác trên đường Nguyễn Thái Bình, gần Lotte và VinMart Cộng Hòa. Mức thuê 2,5 triệu đồng áp dụng cho một người. Phòng thoáng mát, có nhà vệ sinh khép kín, lối đi riêng, Internet và truyền hình cáp. Người thuê không chung chủ. Nhà có sân phơi có mái che, camera và khóa vân tay. Cổng đóng lúc 23 giờ, sau giờ này không ra vào được.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r30post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r30post, 'https://img.thuephongtro.com/images/large/2020/12/02/20201202154613-jv4av.jpg', 0);
@@ -2352,7 +2353,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r31verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r31verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r31house, @seed_r31room, 'PHÒNG TRỌ QUẬN 10 CHO 01 BẠN NỮ KHÔNG NẤU ĂN. Gần ĐH Bách Khoa, Kinh Tế, Y Dược, Huflit', 'Phòng cho thuê tại Phố Lý Thường Kiệt, Phường 14, Quận 10, Hồ Chí Minh. Diện tích 28 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r31house, @seed_r31room, 'PHÒNG TRỌ QUẬN 10 CHO 01 BẠN NỮ KHÔNG NẤU ĂN. Gần ĐH Bách Khoa, Kinh Tế, Y Dược, Huflit', 'Phòng trong hẻm Lý Thường Kiệt, đoạn giữa đường 3 Tháng 2 và Tô Hiến Thành, gần Đại học Bách khoa và HUFLIT. Mức giá niêm yết dành cho một nữ ở riêng. Không gian yên tĩnh, có Wi-Fi riêng, nước nóng năng lượng mặt trời, sân phơi, chỗ để xe và công tơ điện riêng. Chủ nhà không cho phép nấu ăn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r31post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r31post, 'https://img.thuephongtro.com/images/large/2025/04/02/20250402101218-xbnsw.jpg', 0);
@@ -2411,7 +2412,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r32verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r32verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r32house, @seed_r32room, 'Cho nữ thuê phòng (1 bạn nữ / 1 phòng / không ở ghép)', 'Phòng cho thuê tại Đường Lê Văn Sỹ, Phường 12, Quận 3, Hồ Chí Minh. Diện tích 18 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r32house, @seed_r32room, 'Cho nữ thuê phòng (1 bạn nữ / 1 phòng / không ở ghép)', 'Phòng 18 m² trên đường Lê Văn Sỹ chỉ dành cho một nữ, không ở ghép. Phòng có lối đi riêng, giờ giấc tự do, dùng chung nhà vệ sinh. Nhà sử dụng nước máy, điện nước tính riêng. Vị trí gần chợ và siêu thị ở Quận 3.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r32post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r32post, 'https://img.thuephongtro.com/images/large/2023/09/17/20230917190603-l4agi.jpg', 0);
@@ -2462,7 +2463,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r33verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r33verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r33house, @seed_r33room, 'Cho Thuê phòng trọ sạch đẹp Khu vực q7', 'Phòng cho thuê tại Phường Phú Mỹ, Quận 7, Hồ Chí Minh. Diện tích 22 m²; giá tham khảo 3,700,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, Cửa sổ, Máy giặt, Chỗ để xe, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r33house, @seed_r33room, 'Cho Thuê phòng trọ sạch đẹp Khu vực q7', 'Phòng tầng 2 trên đường Huỳnh Tấn Phát, Phú Mỹ, Quận 7 có gác lửng, cửa sổ và nhà vệ sinh riêng. Phòng ở tối đa hai người, có điều hòa, nước nóng, kệ bếp và bồn rửa chén. Khu nhà có máy giặt, nhà xe và sân phơi chung. Cần xác nhận với chủ nhà về việc nuôi thú cưng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r33post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r33post, 'https://img.thuephongtro.com/images/large/2026/11/08/20261108122131-raf2i.jpg', 0);
@@ -2533,7 +2534,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r34verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r34verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r34house, @seed_r34room, 'Phòng cho thuê dạng chung cư tại Bình Thạnh', 'Phòng cho thuê tại Đường Bùi Đình Túy, Phường 12, Bình Thạnh, Hồ Chí Minh. Diện tích 19 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Cửa sổ, Máy giặt, Thang máy, Chỗ để xe, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r34house, @seed_r34room, 'Phòng cho thuê dạng chung cư tại Bình Thạnh', 'Phòng trong hẻm ô tô yên tĩnh trên đường Bùi Đình Túy, gần chợ Long Vân Tự, ngã tư Hàng Xanh và các trường HUTECH, Ngoại thương, Giao thông Vận tải. Cửa sổ đón nắng và gió, sân thượng phơi đồ thoáng mát. Người thuê không chung chủ, tự do giờ giấc. Tòa nhà có thang máy, máy giặt chung, Wi-Fi, bãi xe dùng thẻ và bảo vệ trực 24 giờ. Có người dọn khu vực chung hằng tuần và hỗ trợ bảo trì tại chỗ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r34post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r34post, 'https://img.thuephongtro.com/images/large/2019/01/06/20190106111138-20180730_114651.jpg', 0);
@@ -2602,7 +2603,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r35verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r35verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r35house, @seed_r35room, 'Cho thuê phòng trọ đẹp xung quanh quận 12', 'Phòng cho thuê tại Phường An Phú Đông, Quận 12, Hồ Chí Minh. Diện tích 22 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r35house, @seed_r35room, 'Cho thuê phòng trọ đẹp xung quanh quận 12', 'Phòng 22 m² ở phường An Phú Đông, Quận 12 có sẵn nội thất. Không gian thoáng mát, người thuê không chung chủ và được tự do giờ giấc.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r35post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r35post, 'https://img.thuephongtro.com/images/large/2026/11/04/20261104215819-vjdf0.jpg', 0);
@@ -2659,7 +2660,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r36verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r36verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r36house, @seed_r36room, 'CHÍNH CHỦ CHO THUÊ PHÒNG 40m2 - FULL NT', 'Phòng cho thuê tại Phố Trần Quốc Hoàn, Phường 4, Tân Bình, Hồ Chí Minh. Diện tích 40 m²; giá tham khảo 7,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy giặt, Tủ lạnh, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r36house, @seed_r36room, 'CHÍNH CHỦ CHO THUÊ PHÒNG 40m2 - FULL NT', 'Phòng rộng 40 m² trên đường Trần Quốc Hoàn, gần sân bay và công viên Hoàng Văn Thụ. Có bếp, bàn ghế, tủ lạnh, máy giặt và nước nóng. Người thuê không chung chủ, giờ giấc tự do. Chủ nhà cho phép thương lượng giá thuê.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r36post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r36post, 'https://img.thuephongtro.com/images/large/2026/10/28/20261028102720-mwsfo.jpg', 0);
@@ -2722,7 +2723,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r37verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r37verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r37house, @seed_r37room, 'Phòng sạch đẹp, wc và lối đi riêng, giá 2.000.000 - 3.600.000/ tháng', 'Phòng cho thuê tại Đường Điện Biên Phủ, Phường 10, Quận 10, Hồ Chí Minh. Diện tích 18 m²; giá tham khảo 3,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r37house, @seed_r37room, 'Phòng sạch đẹp, wc và lối đi riêng, giá 2.000.000 - 3.600.000/ tháng', 'Phòng 18 m² ở hẻm 750 Điện Biên Phủ, gần vòng xoay Ngã Bảy, Quận 10. Nhà nằm trong khu yên tĩnh. Phòng có nhà vệ sinh và lối đi riêng, phù hợp với người muốn có không gian riêng tư.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r37post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r37post, 'https://img.thuephongtro.com/images/large/2022/05/28/20220528133822-cr5u3.jpg', 0);
@@ -2769,7 +2770,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r38verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r38verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r38house, @seed_r38room, 'PHÒNG TRỌ THÀNH PHỐ THỦ ĐỨC CẠNH KHU ĐÔ THỊ VẠN PHÚC, GIGAMALL', 'Phòng cho thuê tại Phường Hiệp Bình Phước, Thủ Đức, Hồ Chí Minh. Diện tích 25 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r38house, @seed_r38room, 'PHÒNG TRỌ THÀNH PHỐ THỦ ĐỨC CẠNH KHU ĐÔ THỊ VẠN PHÚC, GIGAMALL', 'Từ đường 19, Hiệp Bình Phước có thể đi ra Quốc lộ 13, ngã tư Bình Phước và chợ đầu mối Thủ Đức. Phòng gần chợ, siêu thị và khu đô thị Vạn Phúc. Tường ốp gạch, bếp có kệ và giá treo chén. Phòng tắm có vòi sen, bồn rửa và kệ để đồ. Cổng dùng khóa vân tay. Người thuê có thể dùng Internet và truyền hình cáp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r38post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r38post, 'https://img.thuephongtro.com/images/large/2020/11/21/20201121215514-dfwyh.jpg', 0);
@@ -2830,7 +2831,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r39verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r39verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r39house, @seed_r39room, 'CHO THUÊ PHÒNG TRỌ CAO CẤP, GẦN AEON Mall Tân Phú, XEM HÌNH', 'Phòng cho thuê tại Tân Phú, Hồ Chí Minh. Diện tích 28 m²; giá tham khảo 2,700,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Thang máy, Chỗ để xe, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r39house, @seed_r39room, 'CHO THUÊ PHÒNG TRỌ CAO CẤP, GẦN AEON Mall Tân Phú, XEM HÌNH', 'Phòng 28 m² trong biệt thự phố đối diện chung cư Celadon, cách AEON Mall Tân Phú khoảng 500 m. Phòng bố trí như một căn hộ nhỏ, có lối đi riêng, thoáng mát và yên tĩnh, phù hợp với vợ chồng trẻ. Nhà có thang máy, chỗ để xe, nước nóng năng lượng mặt trời, Internet và truyền hình cáp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r39post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r39post, 'https://img.thuephongtro.com/images/large/2025/12/26/20251226201047-rfmjo.jpg', 0);
@@ -2895,7 +2896,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r40verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r40verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r40house, @seed_r40room, 'Cho thuê phòng Full đồ tại Trần Khát Chân, gần Đại học Bách Khoa', 'Phòng cho thuê tại Số 49, ngõ 272, Đường Trần Khát Chân, Phường Thanh Nhàn, Hai Bà Trưng, Hà Nội. Diện tích 30 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, WC riêng, Máy giặt, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r40house, @seed_r40room, 'Cho thuê phòng Full đồ tại Trần Khát Chân, gần Đại học Bách Khoa', 'Phòng 30 m² trong ngõ 272 Trần Khát Chân, gần Đại học Bách khoa Hà Nội. Có gác xép, giường, tủ, điều hòa, bình nóng lạnh, máy giặt và nhà vệ sinh khép kín. Người thuê không chung chủ. Chủ nhà nhận cả vợ chồng có con nhỏ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r40post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r40post, 'https://img.thuephongtro.com/images/large/2026/10/29/20261029091435-1faon.jpg', 0);
@@ -2958,7 +2959,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r41verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r41verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r41house, @seed_r41room, 'Chính chủ cho thuê phòng trọ mới xây khép kín, thiết bị mới 100%', 'Phòng cho thuê tại Phố Láng Hạ, Phường Láng Hạ, Đống Đa, Hà Nội. Diện tích 22 m²; giá tham khảo 5,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, WC riêng, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r41house, @seed_r41room, 'Chính chủ cho thuê phòng trọ mới xây khép kín, thiết bị mới 100%', 'Nhà trong ngõ 90 Láng Hạ có 22 m² sàn và gác xép 10 m². Không gian yên tĩnh, có điều hòa, bình nóng lạnh, giường tủ và bàn ghế. Điện nước tính riêng theo hóa đơn. Vị trí gần chợ Láng Hạ, Đại học Luật, Đại học Ngoại thương và các văn phòng trên phố Nguyễn Chí Thanh. Phù hợp với gia đình, nhân viên văn phòng hoặc sinh viên muốn thuê lâu dài.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r41post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r41post, 'https://img.thuephongtro.com/images/large/2022/10/07/20221007153048-zvst3.jpg', 0);
@@ -3023,7 +3024,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r42verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r42verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r42house, @seed_r42room, 'PHÒNG MỚI – CHỈ 2,5 TRIỆU/THÁNG – CẦU DIỄN (gần Tàu điện, Buýt, Chợ)', 'Phòng cho thuê tại Đường Cầu Diễn, Phường Phú Diễn, Bắc Từ Liêm, Hà Nội. Diện tích 18.5 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, WC riêng, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r42house, @seed_r42room, 'PHÒNG MỚI – CHỈ 2,5 TRIỆU/THÁNG – CẦU DIỄN (gần Tàu điện, Buýt, Chợ)', 'Từ ngõ 99 Cầu Diễn đi khoảng 30 m tới bến xe buýt, 40 m tới chợ và 300 m tới ga tàu điện trên cao. Phòng khép kín có 12,5 m² sàn và 6 m² gác xép, trang bị điều hòa và bình nóng lạnh. Khu ở yên tĩnh, xung quanh có nhiều hàng quán, thuận tiện cho sinh viên và nhân viên văn phòng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r42post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r42post, 'https://img.thuephongtro.com/images/large/2026/08/18/20260818200526-tpcah.jpg', 0);
@@ -3088,7 +3089,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r43verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r43verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r43house, @seed_r43room, 'CHO THUÊ PHÒNG TRỌ KHÉP KÍN MỚI XÂY – NGÕ QUỲNH, THANH NHÀN 2026', 'Phòng cho thuê tại Đường Thanh Nhàn, Phường Quỳnh Lôi, Hai Bà Trưng, Hà Nội. Diện tích 16 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Gác lửng, WC riêng, Máy giặt, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r43house, @seed_r43room, 'CHO THUÊ PHÒNG TRỌ KHÉP KÍN MỚI XÂY – NGÕ QUỲNH, THANH NHÀN 2026', 'Phòng trong ngõ Quỳnh gần chợ và Bệnh viện Thanh Nhàn, thuận đường tới các trường Bách khoa, Kinh tế Quốc dân và Xây dựng. Phần sàn rộng 12 m², gác xép 4 m², phù hợp một đến hai người. Có điều hòa, bình nóng lạnh, máy giặt, Internet, công tơ điện nước riêng và sân chung thoáng mát để phơi đồ. Nhà nhận xe điện và cho sạc tại phòng. Ưu tiên sinh viên, người đi làm ở ổn định, trả tiền thuê trước theo quý.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r43post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r43post, 'https://img.thuephongtro.com/images/large/2026/07/21/20260721120013-lvryi.jpg', 0);
@@ -3157,7 +3158,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r44verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r44verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r44house, @seed_r44room, 'Phòng có WC khép kín rộng thoáng Lĩnh Nam, thang máy, nóng lạnh, điều hòa', 'Phòng cho thuê tại Đường Lĩnh Nam, Phường Lĩnh Nam, Hoàng Mai, Hà Nội. Diện tích 21 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Cửa sổ, WC riêng, Máy giặt, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r44house, @seed_r44room, 'Phòng có WC khép kín rộng thoáng Lĩnh Nam, thang máy, nóng lạnh, điều hòa', 'Phòng khép kín trên đường Lĩnh Nam, không chung chủ. Cửa sổ mở trực tiếp ra ngoài, khu vực yên tĩnh, nhiều cây xanh. Phòng có điều hòa, bình nóng lạnh, bệ bếp và chỗ đặt máy giặt. Tòa nhà có thang máy, cửa thoát hiểm và cửa chống khói. Đường vào rộng, gần chợ, trạm y tế và bến xe buýt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r44post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r44post, 'https://img.thuephongtro.com/images/large/2024/05/23/20240523062030-2sr5q.jpg', 0);
@@ -3218,7 +3219,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r45verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r45verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r45house, @seed_r45room, 'Phố Trần Nhân Tông - HBT. Giá phòng 3.5Tr - VSKK - Ô TÔ ĐỖ CỬA - VIEW THÀNH PHỐ', 'Phòng cho thuê tại Đường Trần Nhân Tông, Phường Nguyễn Du, Hai Bà Trưng, Hà Nội. Diện tích 20 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, WC riêng, Tủ lạnh, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r45house, @seed_r45room, 'Phố Trần Nhân Tông - HBT. Giá phòng 3.5Tr - VSKK - Ô TÔ ĐỖ CỬA - VIEW THÀNH PHỐ', 'Phòng 20 m² trên phố Trần Nhân Tông nhìn ra thành phố, cách khu Đại học Bách khoa, Kinh tế Quốc dân và Xây dựng khoảng 1,7 km. Ô tô có thể đỗ trước cửa. Phòng có nhà vệ sinh riêng, giường tủ, điều hòa, quạt, tủ lạnh và bình nóng lạnh. Không chung chủ, có khóa vân tay ở lối vào và khóa riêng từng phòng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r45post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r45post, 'https://img.thuephongtro.com/images/large/2026/07/13/20260713231928-wi3ut.jpg', 0);
@@ -3279,7 +3280,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r46verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r46verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r46house, @seed_r46room, '🏡Cho thuê phòng studio ngõ 281 Trần Khát Chân, Hai BÀ Trưng, Hà Nội', 'Phòng cho thuê tại Đường Trần Khát Chân, Phường Bạch Mai, Hai Bà Trưng, Hà Nội. Diện tích 25 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Máy giặt, Thang máy.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r46house, @seed_r46room, '🏡Cho thuê phòng studio ngõ 281 Trần Khát Chân, Hai BÀ Trưng, Hà Nội', 'Studio 25 m² trong ngõ 281 Trần Khát Chân có sẵn nội thất và máy giặt riêng. Người thuê không chung chủ. Tòa nhà có thang máy, Internet và dịch vụ vệ sinh. Người thuê trả tiền từng tháng và đặt cọc một tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r46post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r46post, 'https://img.thuephongtro.com/images/large/2026/07/12/20260712100725-r12by.jpg', 0);
@@ -3340,7 +3341,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r47verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r47verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r47house, @seed_r47room, 'Cho thuê phòng studio ngõ 195 Trần Cung, Cầu Giấy, Hà Nội', 'Phòng cho thuê tại Phố Trần Cung, Phường Cổ Nhuế 1, Bắc Từ Liêm, Hà Nội. Diện tích 25 m²; giá tham khảo 4,100,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Cửa sổ, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r47house, @seed_r47room, 'Cho thuê phòng studio ngõ 195 Trần Cung, Cầu Giấy, Hà Nội', 'Studio 25 m² ở ngõ 195 Trần Cung có cửa sổ lớn đón nhiều ánh sáng tự nhiên. Trong phòng có tủ bếp, bàn, giường, tủ quần áo, điều hòa và bình nóng lạnh. Không chung chủ. Nhà không nhận xe điện và không cho nuôi thú cưng. Người muốn xem phòng cần hẹn trước một giờ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r47post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r47post, 'https://img.thuephongtro.com/images/large/2026/07/11/20260711174436-4mb32.jpg', 0);
@@ -3401,7 +3402,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r48verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r48verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r48house, @seed_r48room, '🏡Cho thuê phòng studio Ngõ 30 Lê Trọng Tấn, Hà Đông, Hà Nội', 'Phòng cho thuê tại Phố Lê Trọng Tấn, Phường La Khê, Hà Đông, Hà Nội. Diện tích 25 m²; giá tham khảo 4,100,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Máy giặt, Tủ lạnh, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r48house, @seed_r48room, '🏡Cho thuê phòng studio Ngõ 30 Lê Trọng Tấn, Hà Đông, Hà Nội', 'Studio 25 m² ở ngõ 30 Lê Trọng Tấn, Hà Đông cho phép nuôi thú cưng và nhận xe điện. Khu bếp có máy hút mùi, tủ lạnh và bàn ăn hai ghế. Phòng có máy giặt sấy, điều hòa, bình nóng lạnh, giường và tủ áo. Tòa nhà có thang máy. Hợp đồng 12 tháng, thanh toán từng tháng và đặt cọc một tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r48post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r48post, 'https://img.thuephongtro.com/images/large/2026/07/11/20260711181543-m4zy1.jpg', 0);
@@ -3468,7 +3469,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r49verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r49verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r49house, @seed_r49room, '🏡Cho thuê phòng studio Ngõ 87 Yên Xá, Hà Đông, Hà Nội', 'Phòng cho thuê tại Đường Yên Xá, Xã Tân Triều, Thanh Trì, Hà Nội. Diện tích 25 m²; giá tham khảo 3,800,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Máy giặt, Tủ lạnh, Thang máy, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r49house, @seed_r49room, '🏡Cho thuê phòng studio Ngõ 87 Yên Xá, Hà Đông, Hà Nội', 'Studio tầng 2 trong ngõ 87 Yên Xá cho phép nuôi thú cưng và nhận xe điện. Khách nước ngoài có thể thuê nếu có người Việt Nam đứng tên hợp đồng. Phòng 25 m² có tủ và kệ bếp, tủ lạnh, máy giặt, giường, tủ áo, điều hòa và bình nóng lạnh. Nhà có thang máy. Thời hạn thuê 12 tháng, trả tiền từng tháng và đặt cọc một tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r49post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r49post, 'https://img.thuephongtro.com/images/large/2026/07/11/20260711182614-3ebj1.jpg', 0);
@@ -3537,7 +3538,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r50verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r50verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r50house, @seed_r50room, 'Phòng Trọ giá rẻ, an toàn gần KCN Hòa Khánh', 'Phòng cho thuê tại 393 Đường Nguyễn Lương Bằng, Phường Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng. Diện tích 12 m²; giá tham khảo 600,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r50house, @seed_r50room, 'Phòng Trọ giá rẻ, an toàn gần KCN Hòa Khánh', 'Dãy trọ trên đường Nguyễn Lương Bằng nằm gần khu công nghiệp Hòa Khánh, tiện cho người làm việc quanh đây. Phòng rộng 12 m², giá thuê 600.000 đồng mỗi tháng. Chủ nhà có thể giảm 50.000 đồng cho sinh viên hoặc người có hoàn cảnh khó khăn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r50post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r50post, 'https://img.thuephongtro.com/images/large/2025/02/06/20250206113828-z4fkh.jpg', 0);
@@ -3590,7 +3591,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r51verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r51verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r51house, @seed_r51room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng cho thuê tại Đường Ngũ Hành Sơn, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 32 m²; giá tham khảo 2,700,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r51house, @seed_r51room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng 32 m² ở số 346 Ngũ Hành Sơn, cách chợ Mỹ An khoảng 100 m và Đại học Kinh tế Đà Nẵng khoảng 700 m. Mỗi phòng có nhà vệ sinh riêng và hệ thống nước nóng. Nhà có thang máy, không gian mở, phù hợp cho sinh viên, người đi làm và gia đình trẻ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r51post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r51post, 'https://img.thuephongtro.com/images/large/2023/11/09/20231109190052-p1fkz.jpg', 0);
@@ -3653,7 +3654,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r52verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r52verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r52house, @seed_r52room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng cho thuê tại 346 Đường Ngũ Hành Sơn, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 25 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r52house, @seed_r52room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng 25 m² trong nhà có thang máy tại 346 Ngũ Hành Sơn. Phòng có khu vệ sinh riêng và hệ thống nước nóng. Từ nhà đi khoảng 100 m tới chợ Mỹ An và 700 m tới Đại học Kinh tế Đà Nẵng. Khu ở thoáng, phù hợp với gia đình trẻ, sinh viên và người đi làm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r52post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r52post, 'https://img.thuephongtro.com/images/large/2023/10/24/20231024215629-b2bv3.jpg', 0);
@@ -3716,7 +3717,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r53verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r53verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r53house, @seed_r53room, 'Cho thuê phòng khách sạn sát biển Mỹ Khuê TP Đà Nẵng', 'Phòng cho thuê tại 42B Đường Lâm Hoành, Phường Phước Mỹ, Sơn Trà, Đà Nẵng. Diện tích 25 m²; giá tham khảo 2,700,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Tủ lạnh, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r53house, @seed_r53room, 'Cho thuê phòng khách sạn sát biển Mỹ Khuê TP Đà Nẵng', 'Phòng lưu trú 25 m² trên đường Lâm Hoành, cách biển Mỹ Khê khoảng 100 m và cầu Rồng khoảng 1 km. Phòng thoáng, có điều hòa, tủ lạnh, tivi, truyền hình cáp, Internet và máy nước nóng. Khách du lịch hoặc người cần ở dài ngày có thể thuê theo giờ, ngày hoặc tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r53post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r53post, 'https://img.thuephongtro.com/images/large/2022/04/25/20220425142301-hl2p1.jpg', 0);
@@ -3777,7 +3778,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r54verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r54verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r54house, @seed_r54room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng cho thuê tại 38 Đường Hải Sơn, Phường Thanh Bình, Hải Châu, Đà Nẵng. Diện tích 20 m²; giá tham khảo 1,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r54house, @seed_r54room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng 20 m² trên đường Hải Sơn, phường Thanh Bình có lối đi riêng và hai lớp cổng. Không gian yên tĩnh, thoáng mát, gần chợ Đống Đa và trung tâm Đà Nẵng, thuận tiện đi học, đi làm hoặc đi siêu thị.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r54post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r54post, 'https://img.thuephongtro.com/images/large/2021/11/07/20211107155259-a440o.jpg', 0);
@@ -3826,7 +3827,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r55verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r55verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r55house, @seed_r55room, 'Cho thuê phòng trọ giá rẻ,trung tâm thành phố đà nẵng', 'Phòng cho thuê tại Đường Nguyễn Hoàng, Phường Vĩnh Trung, Thanh Khê, Đà Nẵng. Diện tích 25 m²; giá tham khảo 1,200,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r55house, @seed_r55room, 'Cho thuê phòng trọ giá rẻ,trung tâm thành phố đà nẵng', 'Phòng 25 m² trên đường Nguyễn Hoàng, khu trung tâm Đà Nẵng, gần chợ và trường đại học. Phòng rộng thoáng, có nhà vệ sinh riêng. Người thuê không chung chủ và được tự do giờ giấc.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r55post = LAST_INSERT_ID();
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r55post, 'WC riêng');
@@ -3875,7 +3876,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r56verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r56verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r56house, @seed_r56room, 'Căn hộ Có Hồ Bơi Bao Điện Nước - Ngay Trường ĐH Kinh Tế Đà Nẵng - Chỉ 4.5tr/Tháng', 'Phòng cho thuê tại Đường Hồ Xuân Hương, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 45 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Máy giặt, Tủ lạnh, Chỗ để xe, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r56house, @seed_r56room, 'Căn hộ Có Hồ Bơi Bao Điện Nước - Ngay Trường ĐH Kinh Tế Đà Nẵng - Chỉ 4.5tr/Tháng', 'Căn hộ 45 m² trên đường Hồ Xuân Hương có một phòng ngủ với hai giường lớn, phù hợp cho sinh viên, người đi làm và gia đình nhỏ. Có điều hòa, tủ lạnh, bếp từ rời, nồi cơm điện và nước nóng. Tòa nhà có hồ bơi, hầm xe, máy giặt và sân phơi trên tầng 11. Giờ giấc tự do, có hỗ trợ dọn phòng hằng tuần. Cách chợ Bắc Mỹ An khoảng 300 m, bãi biển 500 m và Đại học Kinh tế Đà Nẵng 1,5 km.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r56post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r56post, 'https://img.thuephongtro.com/images/large/2021/09/28/20210928102641-ay3g4.jpg', 0);
@@ -3946,7 +3947,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r57verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r57verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r57house, @seed_r57room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng cho thuê tại 38 Đường Hải Sơn, Phường Thanh Bình, Hải Châu, Đà Nẵng. Diện tích 20 m²; giá tham khảo 1,500,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r57house, @seed_r57room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng trên đường Hải Sơn gần chợ Đống Đa, thuận đường đến Đại học Duy Tân, Đại học Sư phạm Kỹ thuật và Đại học Ngoại ngữ. Có Wi-Fi, hai lớp cổng và lối đi riêng. Người thuê được nấu ăn và chủ động giờ giấc, nhưng cần giữ yên tĩnh từ 22 giờ để tránh ảnh hưởng đến hàng xóm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r57post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r57post, 'https://img.thuephongtro.com/images/large/2021/09/28/20210928080112-qo5a2.jpg', 0);
@@ -3995,7 +3996,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r58verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r58verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r58house, @seed_r58room, 'Phòng Căn Hộ Cao Cấp Giá Sinh Viên - Q.Ngũ Hành Sơn- Chỉ 4.5 triệu/tháng- Miễn Phí Điện,Nước,Wifi', 'Phòng cho thuê tại Đường Hồ Xuân Hương, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 45 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Máy giặt, Thang máy, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r58house, @seed_r58room, 'Phòng Căn Hộ Cao Cấp Giá Sinh Viên - Q.Ngũ Hành Sơn- Chỉ 4.5 triệu/tháng- Miễn Phí Điện,Nước,Wifi', 'Căn hộ một phòng ngủ trên đường Hồ Xuân Hương cho thuê dài hạn, dành cho một đến ba người lớn. Tòa nhà có các phòng nhìn ra biển hoặc thành phố, có điều hòa, Wi-Fi, thang máy, hồ bơi và hầm xe. Người thuê có thể dùng máy giặt, sân phơi ngoài trời và dịch vụ dọn phòng hằng tuần. Riêng loại studio có bếp từ và tủ bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r58post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r58post, 'https://img.thuephongtro.com/images/large/2021/09/22/20210922211502-3shb0.jpg', 0);
@@ -4062,7 +4063,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r59verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r59verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r59house, @seed_r59room, 'Phòng trọ có gác 1.3tr sạch sẽ Bình Kỳ ĐN', 'Phòng cho thuê tại Đường Bình Kỳ, Phường Hòa Quý, Ngũ Hành Sơn, Đà Nẵng. Diện tích 24 m²; giá tham khảo 1,300,000 đồng/tháng. Tiện ích ghi trong tin: Gác lửng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r59house, @seed_r59room, 'Phòng trọ có gác 1.3tr sạch sẽ Bình Kỳ ĐN', 'Phòng 24 m² có gác rộng trong dãy trọ gồm năm phòng trên đường Bình Kỳ, Hòa Quý. Khu ở yên tĩnh, người thuê không tổ chức nhậu gây ồn ào. Điện nước tính theo công tơ riêng. Tiền thuê trả trước vào ngày đầu tháng, có lựa chọn thanh toán ba tháng một lần.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r59post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r59post, 'https://img.thuephongtro.com/images/large/2021/07/07/20210707164615-e2mak.jpg', 0);
