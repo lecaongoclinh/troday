@@ -34,6 +34,7 @@ export type RootStackParamList = {
         kind?: string;
         relatedId?: number;
         postPreview?: RecordValue;
+        postReview?: boolean;
     };
     Operation: {
         endpointId: number;

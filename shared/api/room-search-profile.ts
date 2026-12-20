@@ -1,12 +1,11 @@
 import { isRecord } from "./types.ts";
+import { readAreaFields, type AreaFields } from "./areas.ts";
 
 export const roomSearchProfilePath = "/me/room-search-profile";
 
 export const roomSearchFields = [
     { name: "title", label: "Loại phòng mong muốn", placeholder: "Ví dụ phòng studio", maxLength: 120, kind: "text" },
     { name: "address", label: "Địa điểm muốn ở gần", placeholder: "Ví dụ gần ga Metro", maxLength: 150, kind: "text" },
-    { name: "areaLabel", label: "Khu vực mong muốn", placeholder: "Ví dụ Cầu Giấy, Hà Nội", maxLength: 120, kind: "text" },
-    { name: "provinceCode", label: "Mã tỉnh / thành phố", placeholder: "01 Hà Nội, 79 TP. Hồ Chí Minh", maxLength: 30, kind: "text" },
     { name: "minArea", label: "Diện tích tối thiểu (m²)", placeholder: "20", maxLength: 11, kind: "decimal" },
     { name: "maxArea", label: "Diện tích tối đa (m²)", placeholder: "35", maxLength: 11, kind: "decimal" },
     { name: "minRent", label: "Giá thuê tối thiểu (đ/tháng)", placeholder: "2500000", maxLength: 16, kind: "decimal" },
@@ -17,14 +16,15 @@ export const roomSearchFields = [
 ] as const;
 
 type ProfileField = (typeof roomSearchFields)[number]["name"];
-export type RoomSearchDraft = Record<ProfileField, string>;
+export type RoomSearchDraft = Record<ProfileField, string> & AreaFields;
 
 export function roomSearchDraft(profile: unknown): RoomSearchDraft {
     const source = isRecord(profile) ? profile : {};
-    return Object.fromEntries(roomSearchFields.map(({ name }) => {
+    const fields = Object.fromEntries(roomSearchFields.map(({ name }) => {
         const value = source[name];
         return [name, name === "amenities" && Array.isArray(value) ? value.join(", ") : String(value ?? "")];
-    })) as RoomSearchDraft;
+    })) as Record<ProfileField, string>;
+    return { ...fields, ...readAreaFields(source) };
 }
 
 export function roomSearchProfileBody(draft: RoomSearchDraft) {
@@ -47,10 +47,13 @@ export function roomSearchProfileBody(draft: RoomSearchDraft) {
         throw new Error("Số người ở phải là số nguyên dương hợp lệ.");
     if (values.provinceCode && !/^[A-Za-z0-9_-]+$/.test(values.provinceCode))
         throw new Error("Mã tỉnh/thành không hợp lệ.");
+    if (values.areaLabel.length > 120) throw new Error("Khu vực mong muốn dài tối đa 120 ký tự.");
+    if (values.localityCode && (!values.provinceCode || !/^\d{5}$/.test(values.localityCode)))
+        throw new Error("Vui lòng chọn lại phường hoặc xã từ danh sách.");
     const amenities = [...new Set(values.amenities.split(",").map(value => value.trim()).filter(Boolean))];
     if (amenities.length > 10 || amenities.some(value => value.length > 100))
         throw new Error("Nhập tối đa 10 tiện ích, mỗi tiện ích dài tối đa 100 ký tự.");
-    if (!roomSearchFields.some(({ name }) => name === "amenities" ? amenities.length > 0 : values[name]))
+    if (!values.areaLabel && !values.provinceCode && !roomSearchFields.some(({ name }) => name === "amenities" ? amenities.length > 0 : values[name]))
         throw new Error("Nhập ít nhất một nhu cầu tìm trọ.");
     return { ...values, amenities };
 }

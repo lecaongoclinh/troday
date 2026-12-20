@@ -206,6 +206,7 @@ export function FeatureScreen({
         kind?: string,
         relatedId?: number,
         postPreview?: RecordValue,
+        postReview?: boolean,
     ) =>
         navigation.navigate("Resource", {
             endpointId,
@@ -214,6 +215,7 @@ export function FeatureScreen({
             kind,
             relatedId,
             postPreview,
+            postReview,
         });
     function openItem(value: unknown) {
         if (!isRecord(value)) return;
@@ -256,10 +258,15 @@ export function FeatureScreen({
             open(
                 config.detail,
                 { [config.param]: value.id },
-                config.kind === "post" ? "Chi tiết phòng" : config.title,
+                feature === "moderation"
+                    ? "Chi tiết tin đăng"
+                    : config.kind === "post"
+                      ? "Chi tiết phòng"
+                      : config.title,
                 config.kind,
                 feature === "services" ? 140 : undefined,
                 feature === "listings" || feature === "moderation" ? value : undefined,
+                feature === "moderation",
             );
     }
     const data = state.result?.data;
@@ -451,7 +458,7 @@ export function FeatureScreen({
     }
     if (feature === "profile")
         return (
-            <ScrollView contentContainerStyle={ui.body}>
+            <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
                 <Heading
                     title="Tài khoản của bạn"
                     description="Thông tin, bảo mật và kết nối."
@@ -480,7 +487,7 @@ export function FeatureScreen({
                     <Text style={ui.muted}>
                         {app.user
                             ? "Quản lý thông tin tài khoản của bạn."
-                            : "Đăng nhập để bắt đầu hành trình cùng Trọday."}
+                            : "Đăng nhập để bắt đầu hành trình cùng trọDay"}
                     </Text>
                     {!app.user && loginAction}
                 </View>
@@ -566,11 +573,6 @@ export function FeatureScreen({
                                 />
                                 <Button
                                     secondary
-                                    title="Liên kết cư trú"
-                                    onPress={() => operation(28)}
-                                />
-                                <Button
-                                    secondary
                                     title="Đăng ký trở thành chủ trọ"
                                     onPress={() =>
                                         open(
@@ -629,7 +631,7 @@ export function FeatureScreen({
                     />
                 )}
                 <Text style={[ui.muted, { textAlign: "center", fontSize: 10 }]}>
-                    Trọday · Phiên bản 0.1.0
+                    trọDay · Phiên bản 0.1.0
                 </Text>
             </ScrollView>
         );
@@ -649,8 +651,9 @@ export function FeatureScreen({
         );
     return (
         <ScrollView
+            style={{ width: "100%", minWidth: 0 }}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={ui.body}
+            contentContainerStyle={[ui.body, { width: "100%", minWidth: 0 }]}
             refreshControl={
                 <RefreshControl
                     refreshing={state.loading && !!state.result}
@@ -919,7 +922,7 @@ export function FeatureScreen({
                         <Text style={ui.section}>Không gian dành cho bạn</Text>
                         <Icon name="home" size={19} />
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    <ScrollView horizontal style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                         {roomSortOptions.map(([key, title]) => <Button key={key} compact title={title}
                             secondary={roomSort !== key} onPress={() => { setRoomSort(key); setPage(1); }} />)}
                     </ScrollView>
@@ -979,7 +982,7 @@ export function FeatureScreen({
             {config.alternate && (
                 <ScrollView
                     horizontal
-                    style={{ flexGrow: 0 }}
+                    style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }}
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{
                         gap: 4,
@@ -1078,7 +1081,7 @@ export function FeatureScreen({
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    style={{ flexGrow: 0 }}
+                    style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }}
                     contentContainerStyle={{ gap: 8 }}
                 >
                     {statusOptions.map(([value, title]) => (

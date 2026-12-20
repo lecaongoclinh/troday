@@ -113,7 +113,7 @@ async function mockBackend() {
       idempotencyKey: req.headers['idempotency-key'] });
     const reply = (data, status = 200) => {
       let pagination;
-      if (method === 'GET' && status < 400 && !route.endsWith('/messages') && (Array.isArray(data) || Array.isArray(data?.items))) {
+      if (method === 'GET' && status < 400 && route !== '/roommate-areas' && !route.endsWith('/messages') && (Array.isArray(data) || Array.isArray(data?.items))) {
         const rows = (Array.isArray(data) ? data : data.items).filter(row => (!url.searchParams.get('status') || row.status === url.searchParams.get('status')) && (!url.searchParams.get('q') || JSON.stringify(row).toLowerCase().includes(url.searchParams.get('q').toLowerCase())));
         const page = Number(url.searchParams.get('page') || 1), pageSize = Number(url.searchParams.get('pageSize') || 20);
         pagination = { page, pageSize, total: rows.length, totalPages: Math.ceil(rows.length / pageSize) };
@@ -151,10 +151,14 @@ async function mockBackend() {
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
     if (route === '/me/favorites') return reply([...favorites].map(postId => ({ postId, post: posts.some(p => p.id === postId) ? post(posts.find(p => p.id === postId)) : null })));
     if (route.startsWith('/me/favorites/')) { method === 'PUT' ? favorites.add(suffixId) : favorites.delete(suffixId); return reply({ postId: suffixId, saved: method === 'PUT' }); }
+    if (route === '/roommate-areas') return reply([
+      { code: '01', provinceCode: '01', label: 'Thành phố Hà Nội' },
+      { code: '00166', provinceCode: '01', label: 'Phường Cầu Giấy, Thành phố Hà Nội' },
+    ]);
     if (route === '/me/roommate-profile') {
       if (method === 'GET') return roommateProfile ? reply(roommateProfile) : reply('Chưa có hồ sơ', 404);
       if (body.criteria) lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) })));
-      roommateProfile = { id: 1801, tenantId: user.id, ...body, profileVersion: (roommateProfile?.profileVersion || 0) + 1 };
+      roommateProfile = { id: 1801, tenantId: user.id, ...body, preferredLocation: 'Thành phố Hà Nội', profileVersion: (roommateProfile?.profileVersion || 0) + 1 };
       return reply(roommateProfile);
     }
     if (route === '/me/room-search-profile') {
@@ -368,6 +372,11 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   };
   const click = async (label, area = 'main') => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(area + ' button')})].find(b => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw Error('Missing button: '+${JSON.stringify(label)}); b.click(); })()`);
   const submit = async () => { await evaluate('document.querySelector("dialog form").requestSubmit()'); await waitFor('!document.querySelector("dialog[open]") || Boolean(document.querySelector("dialog [role=alert]"))'); };
+  const chooseArea = async (query, label) => {
+    await setInput('dialog [data-area-search]', query);
+    await waitFor(`[...document.querySelectorAll('dialog [aria-label="Khu vực gợi ý"] button')].some(button => button.textContent === ${JSON.stringify(label)})`);
+    await clickText(label);
+  };
   const login = async (role, account = role) => {
     await navigate('login'); await waitFor('Boolean(document.querySelector(".auth-form"))');
     await setInput('input[name=identifier]', `${account}@test.example`); await setInput('input[name=password]', '123456');
@@ -418,6 +427,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && document.querySelectorAll(".property-card").length === 1');
   fixture.posts.splice(-discoveryPosts.length);
   await click('Tạo hồ sơ tìm trọ');
+  await chooseArea('cau giay', 'Phường Cầu Giấy, Thành phố Hà Nội');
   await setInput('dialog input[name=maxRent]', '3500000');
   await setInput('dialog input[name=minArea]', '20,5');
   await setInput('dialog input[name=amenities]', 'Wi-Fi, Ban công');
@@ -427,6 +437,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const savedSearch = fixture.calls.findLast(c => c.route === '/me/room-search-profile' && c.method === 'PUT');
   assert.equal(savedSearch.body.maxRent, '3500000');
   assert.equal(savedSearch.body.minArea, '20.5');
+  assert.equal(savedSearch.body.provinceCode, '01');
+  assert.equal(savedSearch.body.localityCode, '00166');
   assert.deepEqual(savedSearch.body.amenities, ['Wi-Fi', 'Ban công']);
   assert.ok(fixture.calls.some(c => c.route === '/recommendations/rooms' && c.query.useProfile === 'true' && !c.query.q && c.authorization));
   await click('Sửa hồ sơ tìm trọ');
@@ -547,7 +559,12 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('discover'); await navigate('roommates');
   assert.ok(await evaluate('!document.querySelector(".roommate-swipe-guide[open]")'));
   await click('Tạo hồ sơ ở ghép'); await waitFor('Boolean(document.querySelector("dialog form"))');
-  await setInput('dialog input[name=preferredLocation]', 'Hà Nội');
+  await setInput('dialog input[name=preferredLocation]', 'ha noi');
+  await submit();
+  await waitFor('document.querySelector("dialog .form-error")?.textContent.includes("chọn khu vực từ danh sách")');
+  assert.ok(!fixture.calls.some(c => c.method === 'PUT' && c.route === '/me/roommate-profile'));
+  await waitFor('[...document.querySelectorAll("dialog button")].some(button => button.textContent === "Thành phố Hà Nội")');
+  await click('Thành phố Hà Nội', 'dialog');
   await evaluate(`for (const [name, value] of [['selfValue', 'false'], ['preferredValue', 'true']]) {
     const field = document.querySelector('dialog select[name="1-' + name + '"]');
     field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
@@ -567,6 +584,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await chooseHabit('3-preferredValue', 'Rất yên tĩnh');
   await submit(); await waitFor('Boolean(__troday.getState().roommateProfile && document.querySelector(".roommate-swipe-card")) && !document.querySelector("dialog[open]")');
   const lifestyle = fixture.calls.find(c => c.method === 'PUT' && c.route === '/me/roommate-profile');
+  assert.equal(lifestyle.body.preferredAreaCode, '01');
+  assert.ok(!Object.hasOwn(lifestyle.body, 'preferredLocation'));
   assert.equal(lifestyle.body.criteria[0].selfValue, false); assert.equal(lifestyle.body.criteria[0].preferredValue, true);
   assert.deepEqual(lifestyle.body.criteria[1], { criterionId: '2', selfValue: 4, preferredValue: 5, isMandatory: false, importance: 4 });
   assert.equal(lifestyle.body.criteria[2].preferredValue, 1);
@@ -604,13 +623,21 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(fixture.calls.filter(c => c.route === '/conversations/501/messages' && c.method === 'GET').length, readsBefore, 'Do not fetch messages from a merged private conversation');
   assert.ok(await evaluate('document.querySelector(".chat-pane-body").textContent.includes("kiểm tra quyền truy cập")')); fixture.conversations[0].participants.pop();
   await login('landlord'); await navigate('viewings'); await click('Chấp nhận'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().viewingProposals[0].status === "ACCEPTED"');
-  await navigate('properties'); await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Nhà tạo qua API'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử'); await setInput('dialog input[name=provinceCode]', '01'); await submit(); await waitFor('__troday.getState().houses.some(h => h.name === "Nhà tạo qua API")');
-  await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Giữ dữ liệu khi lỗi'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử'); await setInput('dialog input[name=provinceCode]', '01');
+  await navigate('properties'); await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Nhà tạo qua API'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử');
+  await chooseArea('cau giay', 'Phường Cầu Giấy, Thành phố Hà Nội');
+  await submit(); await waitFor('__troday.getState().houses.some(h => h.name === "Nhà tạo qua API")');
+  const createdHouse = fixture.calls.find(c => c.method === 'POST' && c.route === '/houses').body;
+  assert.equal(createdHouse.provinceCode, '01');
+  assert.equal(createdHouse.localityCode, '00166');
+  assert.equal(createdHouse.areaLabel, 'Phường Cầu Giấy, Thành phố Hà Nội');
+  await click('Thêm nhà trọ'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog input[name=name]', 'Giữ dữ liệu khi lỗi'); await setInput('dialog input[name=address]', 'Địa chỉ kiểm thử');
+  await chooseArea('ha noi', 'Thành phố Hà Nội');
   for (const status of [400, 403, 404, 409, 500]) {
     const before = fixture.calls.filter(c => c.method === 'POST' && c.route === '/houses').length;
     fixture.fail('POST', '/houses', status); await evaluate('document.querySelector("dialog form").requestSubmit(); document.querySelector("dialog form").requestSubmit()');
     await waitFor('Boolean(document.querySelector("dialog .form-error")) && !document.querySelector("dialog fieldset").disabled');
     assert.equal(fixture.calls.filter(c => c.method === 'POST' && c.route === '/houses').length, before + 1, 'Double submit sends one request');
+    assert.equal(fixture.calls.findLast(c => c.method === 'POST' && c.route === '/houses').body.localityCode, null);
     assert.equal(await evaluate('document.querySelector("dialog input[name=name]").value'), 'Giữ dữ liệu khi lỗi');
     assert.equal(await evaluate('__troday.getState().houses.filter(h => h.name === "Giữ dữ liệu khi lỗi").length'), 0);
   }

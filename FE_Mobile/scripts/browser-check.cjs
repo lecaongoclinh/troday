@@ -110,7 +110,8 @@ async function main() {
         roomId: 201,
         images: ["/api/v1/files/301/content"],
         house: { address: "Địa chỉ phòng thử nghiệm" },
-        amenities: ["Ban công", "Wi-Fi"],
+        amenities: ["Ban công", "Wi-Fi", "Chỗ để xe", "Cửa sổ", "Máy giặt", "Máy lạnh", "Nước nóng"],
+        content: "Có lối đi riêng. Thông tin lấy từ tin công khai; cần kiểm tra lại với nguồn.\nNguồn: https://example.org/room-101",
         status: "APPROVED",
         room: {
             id: 201,
@@ -119,6 +120,7 @@ async function main() {
             area: "25.00",
             capacity: "2",
             rentAmount: "3800000.00",
+            depositAmount: "3800000.00",
             status: "AVAILABLE",
         },
     };
@@ -247,7 +249,7 @@ async function main() {
     ];
     const roommateVotes = new Map();
     let failNextRoommateFeedback = false;
-    const roommateProfile = { id: 25, tenantId: 7, housingStatus: "NO_ACCOMMODATION", preferredLocation: "Cầu Giấy, Hà Nội", availableFrom: "2027-01-02", active: true, profileVersion: 1 };
+    const roommateProfile = { id: 25, tenantId: 7, housingStatus: "NO_ACCOMMODATION", preferredLocation: "Cầu Giấy, Hà Nội", preferredAreaCode: "00166", availableFrom: "2027-01-02", active: true, profileVersion: 1 };
     let roommateLifestyles = [
         { criterionId: 1, selfValue: "2", preferredValue: "4", isMandatory: false, importance: 0 },
         { criterionId: 2, selfValue: "3", preferredValue: "2", isMandatory: false, importance: 3 },
@@ -330,6 +332,10 @@ async function main() {
             }
             if (req.headers.authorization !== "Bearer mobile-test-token")
                 return respond(null, 401);
+            if (url.pathname === "/api/v1/roommate-areas") return respond([
+                { code: "01", provinceCode: "01", label: "Thành phố Hà Nội" },
+                { code: "00166", provinceCode: "01", label: "Phường Cầu Giấy, Thành phố Hà Nội" },
+            ]);
             if (url.pathname === "/api/v1/events") {
                 res.writeHead(200, { "Content-Type": "text/event-stream" });
                 res.write('event:connected\ndata:{}\n\n');
@@ -435,7 +441,6 @@ async function main() {
                     {
                         id: 1201,
                         houseId: 501,
-                        serviceId: 1,
                         name: "Điện",
                         unit: "kWh",
                         unitPrice: "4000",
@@ -1113,6 +1118,9 @@ async function main() {
                 `Boolean(${byLabel("Tạo hồ sơ tìm trọ")}) && (${byLabel("Tạo hồ sơ tìm trọ")}).getAttribute('aria-disabled') !== 'true'`,
             );
             await click(byLabel("Tạo hồ sơ tìm trọ"));
+            await input("Khu vực mong muốn", "cau giay");
+            await waitFor(`Boolean(${byLabel("Phường Cầu Giấy, Thành phố Hà Nội")})`);
+            await click(byLabel("Phường Cầu Giấy, Thành phố Hà Nội"));
             await input("Giá thuê tối đa (đ/tháng)", "3500000");
             await input("Mô tả nhu cầu", "Phòng yên tĩnh gần trường");
             await click(byLabel("Lưu và tìm phòng"));
@@ -1120,6 +1128,8 @@ async function main() {
                 `document.body.innerText.includes('Đang tìm theo hồ sơ của bạn.') && document.body.innerText.includes('Mobile Backend Room')`,
             );
             assert.equal(roomSearchProfile.maxRent, "3500000");
+            assert.equal(roomSearchProfile.provinceCode, "01");
+            assert.equal(roomSearchProfile.localityCode, "00166");
             assert.ok(
                 fixtureCalls.some(
                     (call) =>
@@ -1196,18 +1206,23 @@ async function main() {
             await evaluate(`document.querySelector('[aria-label="Tìm kiếm đã lưu"]').scrollIntoView({ block: "center" })`);
             await screenshot("discover-saved-search-summary");
             await click(byLabel("Xem Mobile Backend Room"));
-            await waitFor(`document.body.innerText.includes('Lưu tin phòng')`);
+            await waitFor(`!!(${byLabel("Lưu tin phòng")})`);
+            const detailText = await evaluate("document.body.innerText");
+            assert.match(detailText, /25 m²/);
+            assert.ok(detailText.includes("Có lối đi riêng."));
+            assert.doesNotMatch(detailText, /Nguồn:|example\.org\/room-101|Thông tin lấy từ tin công khai/);
+            assert.ok(detailText.indexOf("Tiện ích") >= 0 && detailText.indexOf("Tiện ích") < detailText.indexOf("Nhắn tin"));
             await waitFor(
                 `Array.from(document.images).some(img=>img.src.endsWith('/api/v1/files/301/content')&&img.naturalWidth>0)`,
             );
             assert.equal(
                 await evaluate(
-                    `document.body.innerText.includes('Bỏ lưu tin')`,
+                    `!!(${byLabel("Bỏ lưu tin")})`,
                 ),
                 false,
             );
             await click(byLabel("Lưu tin phòng"));
-            await waitFor(`document.body.innerText.includes('Bỏ lưu tin')`);
+            await waitFor(`!!(${byLabel("Bỏ lưu tin")})`);
             assert.equal(
                 await evaluate(`!!(${byLabel("Lưu tin phòng")})`),
                 false,

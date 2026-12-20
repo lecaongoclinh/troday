@@ -1,2 +1,5 @@
 package com.troday.api.dto.account;
-public record LoginRequest(String identifier, String password) { }
+
+import jakarta.validation.constraints.NotBlank;
+
+public record LoginRequest(@NotBlank String identifier, @NotBlank String password) {}

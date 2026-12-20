@@ -93,7 +93,7 @@ function Navigation() {
                         options={({ route }) => ({
                             title: Object.hasOwn(features, route.params.feature)
                                 ? features[route.params.feature].title
-                                : "Trọday",
+                                : "trọDay",
                         })}
                     >
                         {({ route }) => (
@@ -233,6 +233,8 @@ export default function App() {
                     flex: 1,
                     backgroundColor: "#E9EEE4",
                     alignItems: "center",
+                    width: "100%",
+                    minWidth: 0,
                 }}
             >
                 <View
@@ -240,6 +242,7 @@ export default function App() {
                         flex: 1,
                         width: "100%",
                         maxWidth: 640,
+                        minWidth: 0,
                         backgroundColor: colors.page,
                     }}
                 >

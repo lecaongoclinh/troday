@@ -1,10 +1,10 @@
-# Trọday | 176 API và JSON mẫu
+# Trọday | Danh mục API và JSON mẫu
 
 Nguồn: danh mục API của repo tại commit `347c845`. Base path: `/api/v1`. Đây là đặc tả triển khai. Các ví dụ response được giữ nguyên từ repo và có thể chỉ minh họa một phần cấu trúc trả về. Dùng dòng **Dữ liệu trả về** để đối chiếu khi ví dụ thiếu trường.
 
 ## Danh mục theo Epic
 
-### 01. Tài khoản & xác minh (28 API)
+### 01. Tài khoản & xác minh (26 API)
 
 | Mã | Method | Endpoint | Chức năng |
 |---|---|---|---|
@@ -34,8 +34,6 @@ Nguồn: danh mục API của repo tại commit `347c845`. Base path: `/api/v1`.
 | [API-024](#api-024) | POST | `/api/v1/auth/password-resets` | Yêu cầu đặt lại mật khẩu |
 | [API-025](#api-025) | POST | `/api/v1/auth/password-resets/verify` | Đổi OTP hợp lệ lấy quyền reset ngắn hạn |
 | [API-026](#api-026) | POST | `/api/v1/auth/password-resets/complete` | Đặt mật khẩu mới |
-| [API-027](#api-027) | POST | `/api/v1/contracts/{contractId}/members/{memberId}/account-invitations` | Mời cư dân chưa có tài khoản liên kết |
-| [API-028](#api-028) | POST | `/api/v1/me/residency-links` | Nhận liên kết tài khoản với lượt cư trú |
 
 ### 02. Nhà, quyền cho thuê & phòng (22 API)
 
@@ -190,9 +188,6 @@ Nguồn: danh mục API của repo tại commit `347c845`. Base path: `/api/v1`.
 
 | Mã | Method | Endpoint | Chức năng |
 |---|---|---|---|
-| [API-137](#api-137) | GET | `/api/v1/rental-services` | Danh mục dịch vụ cho cấu hình |
-| [API-138](#api-138) | POST | `/api/v1/admin/rental-services` | Quản trị bổ sung danh mục dịch vụ |
-| [API-139](#api-139) | PATCH | `/api/v1/admin/rental-services/{serviceId}` | Sửa nội dung mẫu dịch vụ |
 | [API-140](#api-140) | GET | `/api/v1/houses/{houseId}/services` | Cấu hình dịch vụ của nhà |
 | [API-141](#api-141) | POST | `/api/v1/houses/{houseId}/services` | Thêm dịch vụ vào nhà |
 | [API-142](#api-142) | PATCH | `/api/v1/houses/{houseId}/services/{houseServiceId}` | Sửa/bật/ngừng dịch vụ nhà |
@@ -1063,69 +1058,6 @@ API này không có JSON body.
 {
   "resetGrant": "grant-example",
   "newPassword": "Another-example-only-password"
-}
-```
-
-**Response mẫu**
-
-```json
-{
-  "data": {
-    "id": "1001"
-  },
-  "meta": {
-    "requestId": "req-example",
-    "timestamp": "2026-10-29T03:00:00Z"
-  },
-  "error": null
-}
-```
-
-### API-027
-
-**POST `/api/v1/contracts/{contractId}/members/{memberId}/account-invitations`** · Mời cư dân chưa có tài khoản liên kết
-
-- **Quyền** — LANDLORD: sở hữu nhà/phòng/hợp đồng
-- **HTTP** — 201
-- **Dữ liệu trả về** — {selector,expiresAt}
-- **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 409 STATE_CONFLICT, 409 IDEMPOTENCY_KEY_REUSED, 422 VALIDATION_ERROR, 422 TOKEN_INVALID_OR_EXPIRED, 409 TOKEN_ALREADY_CONSUMED, 429 RATE_LIMITED
-- **Headers** — Authorization: Bearer <accessToken>, Idempotency-Key: <UUID>
-
-**Request**
-
-API này không có JSON body.
-
-**Response mẫu**
-
-```json
-{
-  "data": {
-    "id": "1001"
-  },
-  "meta": {
-    "requestId": "req-example",
-    "timestamp": "2026-10-29T03:00:00Z"
-  },
-  "error": null
-}
-```
-
-### API-028
-
-**POST `/api/v1/me/residency-links`** · Nhận liên kết tài khoản với lượt cư trú
-
-- **Quyền** — TENANT: chỉ chính người thuê và tài nguyên được phép
-- **HTTP** — 201
-- **Dữ liệu trả về** — Resident {id,tenantId,status}
-- **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 409 STATE_CONFLICT, 409 IDEMPOTENCY_KEY_REUSED, 422 VALIDATION_ERROR, 422 TOKEN_INVALID_OR_EXPIRED, 409 TOKEN_ALREADY_CONSUMED, 429 RATE_LIMITED
-- **Headers** — Authorization: Bearer <accessToken>, Content-Type: application/json, Idempotency-Key: <UUID>
-
-**Request**
-
-```json
-{
-  "selector": "9cf1501e-e248-4b11-8d19-4b6cb7f923d1",
-  "token": "example-link-token"
 }
 ```
 
@@ -4718,110 +4650,6 @@ API này không có JSON body.
 }
 ```
 
-### API-137
-
-**GET `/api/v1/rental-services`** · Danh mục dịch vụ cho cấu hình
-
-- **Quyền** — LANDLORD: sở hữu nhà/phòng/hợp đồng
-- **HTTP** — 200
-- **Dữ liệu trả về** — RentalService[] {id,name,unit,defaultCalculationMethod}
-- **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 422 VALIDATION_ERROR
-- **Headers** — Authorization: Bearer <accessToken>
-- **Phân trang** — page
-
-**Request**
-
-API này không có JSON body.
-
-**Response mẫu**
-
-```json
-{
-  "data": [],
-  "meta": {
-    "requestId": "req-example",
-    "timestamp": "2026-10-29T03:00:00Z",
-    "pagination": {
-      "page": 1,
-      "pageSize": 20,
-      "total": 0,
-      "totalPages": 0
-    }
-  },
-  "error": null
-}
-```
-
-### API-138
-
-**POST `/api/v1/admin/rental-services`** · Quản trị bổ sung danh mục dịch vụ
-
-- **Quyền** — ADMIN: tài khoản ACTIVE có dòng admins
-- **HTTP** — 201
-- **Dữ liệu trả về** — RentalService
-- **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 409 STATE_CONFLICT, 409 IDEMPOTENCY_KEY_REUSED, 422 VALIDATION_ERROR, 409 SERVICE_NAME_EXISTS, 422 CROSS_HOUSE_SERVICE, 422 SERVICE_PRICE_INVALID
-- **Headers** — Authorization: Bearer <accessToken>, Content-Type: application/json, Idempotency-Key: <UUID>
-
-**Request**
-
-```json
-{
-  "name": "Điện",
-  "unit": "kWh",
-  "defaultCalculationMethod": "METERED"
-}
-```
-
-**Response mẫu**
-
-```json
-{
-  "data": {
-    "id": "1001"
-  },
-  "meta": {
-    "requestId": "req-example",
-    "timestamp": "2026-10-29T03:00:00Z"
-  },
-  "error": null
-}
-```
-
-### API-139
-
-**PATCH `/api/v1/admin/rental-services/{serviceId}`** · Sửa nội dung mẫu dịch vụ
-
-- **Quyền** — ADMIN: tài khoản ACTIVE có dòng admins
-- **HTTP** — 200
-- **Dữ liệu trả về** — RentalService
-- **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 409 STATE_CONFLICT, 409 IDEMPOTENCY_KEY_REUSED, 422 VALIDATION_ERROR, 409 SERVICE_NAME_EXISTS, 422 CROSS_HOUSE_SERVICE, 422 SERVICE_PRICE_INVALID
-- **Headers** — Authorization: Bearer <accessToken>, Content-Type: application/json
-
-**Request**
-
-```json
-{
-  "name": "Điện",
-  "unit": "kWh",
-  "defaultCalculationMethod": "METERED"
-}
-```
-
-**Response mẫu**
-
-```json
-{
-  "data": {
-    "id": "1001"
-  },
-  "meta": {
-    "requestId": "req-example",
-    "timestamp": "2026-10-29T03:00:00Z"
-  },
-  "error": null
-}
-```
-
 ### API-140
 
 **GET `/api/v1/houses/{houseId}/services`** · Cấu hình dịch vụ của nhà
@@ -4870,7 +4698,6 @@ API này không có JSON body.
 
 ```json
 {
-  "serviceId": "41",
   "name": "Điện",
   "unit": "kWh",
   "unitPrice": "3500.00",

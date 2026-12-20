@@ -1,5 +1,11 @@
 # Backend Trọday
 
+Xem [cấu trúc và ranh giới các tầng](../docs/BACKEND_ARCHITECTURE.md) trước khi thêm endpoint, truy vấn hoặc tích hợp mới.
+
+Schema hiện tại giữ 148 khóa ngoại chính và 81 CHECK nghiệp vụ; bỏ 8 FK bắc cầu, 76 CHECK đã có kiểm tra trong BE và các cấu trúc riêng của chức năng liên kết cư trú đã loại bỏ. Xem [chính sách ràng buộc dữ liệu](../docs/DATABASE_CONSTRAINT_POLICY.md). Với database có sẵn, triển khai BE mới rồi chạy [V004](../database/migrations/V004__retain_core_references.sql); migration hỗ trợ cả database đã chạy V003. Sau V004, chạy [V005](../database/migrations/V005__remove_residency_account_link.sql) để gỡ liên kết tài khoản với lượt cư trú. Backend không tự chạy migration. Không chạy lại V004 sau V005.
+
+Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, áp dụng theo phòng qua `room_services`; không có danh mục dịch vụ chung. Với database đã chạy V005, chạy [V006](../database/migrations/V006__house_owned_services.sql). Với database đã chạy V006, chạy [V007](../database/migrations/V007__contract_expiry_with_active_stays.sql) để bật nhắc hết hạn hợp đồng và cho phép hợp đồng hết hạn khi người thuê vẫn ở. Database mới dùng bootstrap hiện tại có 49 bảng. Xem [mô hình dịch vụ theo nhà](../docs/HOUSE_SERVICES.md).
+
 Yêu cầu: JDK 17 trở lên, Maven và MySQL.
 
 ## Cấu hình dùng chung
@@ -30,12 +36,13 @@ Việc đọc file sử dụng [cơ chế nhập cấu hình của Spring Boot](
 Với MySQL local hoặc kiểm thử, mở các tệp bằng MySQL Workbench hoặc chạy các lệnh sau từ thư mục gốc repo. Dùng một MySQL riêng có thể tạo database `troday` mới. Nạp từng tệp theo thứ tự và dừng nếu có lỗi.
 
 ```powershell
-mysql --default-character-set=utf8mb4 -u root -p -e "SOURCE BE/schema.sql"
-mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE BE/src/main/resources/api-support.sql"
+mysql --default-character-set=utf8mb4 -u root -p -e "SOURCE BE/schema_v2.sql"
 mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE BE/insert_data.sql"
 ```
 
-`BE/insert_data.sql` là tệp dữ liệu duy nhất. Tệp nạp một lần trong một giao dịch, với khóa ngoại và trigger được bật. Các tài khoản dưới đây có mật khẩu kiểm thử `123456` và dùng miền `.example`.
+[`BE/schema_v2.sql`](schema_v2.sql) là file tạo CSDL mới hoàn chỉnh theo thiết kế hiện tại: database `troday`, 49 bảng, 148 FK, 81 CHECK, 7 view, 35 trigger và 35 procedure. File gộp 42 bảng nghiệp vụ và 7 bảng hỗ trợ API; không cần nhập thêm `schema.sql`, `api-support.sql` hoặc chạy V001–V007. Lệnh CREATE DATABASE dừng nếu `troday` đã tồn tại. Backend có thể chạy lại phần khởi tạo hỗ trợ bằng IF NOT EXISTS khi khởi động.
+
+`BE/insert_data.sql` là tệp dữ liệu local/test tùy chọn, không nằm trong `schema_v2.sql`. Tệp nạp một lần trong một giao dịch, với khóa ngoại và trigger được bật. Các tài khoản dưới đây có mật khẩu kiểm thử `123456` và dùng miền `.example`.
 
 Khối `BEGIN TENANT01 WORKFLOW DATA` tự lưu giá trị `SQL_SAFE_UPDATES`, tạm tắt khi cập nhật dữ liệu kịch bản rồi khôi phục ở cuối khối. Không cần tắt Safe Updates trong Preferences của Workbench. Nếu bản SQL cũ dừng ở lỗi 1175 trước `COMMIT`, chạy `ROLLBACK;` và `DROP TEMPORARY TABLE IF EXISTS seed_tenant01_contexts;` trong chính tab/kết nối đang lỗi, sau đó mở lại tệp đã sửa và chạy toàn bộ. Không chạy lại toàn bộ seed nếu lần trước đã `COMMIT`; khi đó chỉ bổ sung khối tenant01 trong một giao dịch riêng.
 
@@ -57,6 +64,8 @@ mvn spring-boot:run
 
 API sử dụng tiền tố `/api/v1`; với cấu hình mẫu, địa chỉ là `http://localhost:8081/api/v1`.
 
+Với database đã tạo trước tính năng chọn khu vực ở ghép, chạy [migration V002](../database/migrations/V002__roommate_preferred_area.sql) trên database trong `DB_URL` trước khi khởi động backend mới.
+
 ### Ghi chú dữ liệu khởi tạo
 
 - **Tin phòng.** Dùng lại 60 tin đã crawl từ Phongtro123 và ThuePhongTro, gồm 20 tin mỗi thành phố tại TP. Hồ Chí Minh, Hà Nội và Đà Nẵng. Giữ giá và diện tích theo bản crawl, địa chỉ, tiện ích và 280 liên kết ảnh. Mỗi cụm tin trong SQL có URL nguồn. Tên nhà được đặt theo địa điểm. Tiền cọc, sức chứa, phí dịch vụ, tài khoản chủ trọ và tình trạng khai thác là dữ liệu xây dựng cho kiểm thử. Giá và ảnh có thể thay đổi ở trang nguồn.
@@ -76,4 +85,4 @@ Spring tạo các bảng phụ bằng `src/main/resources/api-support.sql` (CREA
 
 Tham khảo các biến mới trong `.env.example`: kho tệp/khóa ký URL, provider gửi mã hoặc inbox local cho phát triển, allowlist `PAPER_IMPORT_USER_IDS` và bật/tắt worker. Mặc định không cấp quyền import và không giả gửi mã khi chưa cấu hình provider. Với local có thể đặt `VERIFICATION_LOCAL_INBOX=../.cache/local-inbox` trong `.env`; thư mục này chỉ dùng cho phát triển.
 
-Maven build kiểm tra biên dịch. Bộ hồi quy API thật dùng Python, có yêu cầu cờ ghi rõ ràng và DB tạm; xem hướng dẫn trong tài liệu thay đổi. Các kiểm tra trên DB tạm không thay thế kiểm tra migration/backup dữ liệu thật.
+`mvn test` chạy kiểm thử API contract, validation, ranh giới kiến trúc, phân trang và lưu file. `mvn package` chạy các kiểm tra này trước khi đóng gói. Bộ hồi quy API thật dùng Python, có yêu cầu cờ ghi rõ ràng và DB tạm; xem hướng dẫn trong tài liệu thay đổi. Các kiểm tra trên DB tạm không thay thế kiểm tra migration/backup dữ liệu thật.

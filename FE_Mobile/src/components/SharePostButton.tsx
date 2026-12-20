@@ -75,7 +75,7 @@ export function SharePostButton({ postId, disabled = false }: { postId: string; 
     }
 
     return <>
-        <Button title="Chia sẻ cho bạn ghép" icon="share-2" secondary disabled={disabled}
+        <Button title="Chia sẻ cho bạn ghép" shortTitle="Chia sẻ" stacked icon="share-2" secondary disabled={disabled}
             onPress={() => setOpen(true)} />
         <Modal transparent visible={open} animationType="slide" onRequestClose={close}>
             <View style={styles.backdrop}>

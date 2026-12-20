@@ -14,7 +14,7 @@ export function AuthScreen({
   const { baseUrl } = useApp();
   const mode = route.params?.mode ?? "login";
   return (
-    <ScrollView contentContainerStyle={[ui.body, { paddingTop: 35 }]}>
+    <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={[ui.body, { paddingTop: 35 }]}>
       <View
         style={{
           height: 65,
@@ -30,7 +30,7 @@ export function AuthScreen({
       <Heading
         title={
           mode === "register"
-            ? "Bắt đầu cùng Trọday"
+            ? "Bắt đầu cùng trọDay"
             : mode === "reset"
               ? "Lấy lại tài khoản"
               : "Chào mừng bạn trở lại"
@@ -100,11 +100,12 @@ export function ConnectionScreen({
     [error, setError] = useState("");
   return (
     <ScrollView
+      style={{ width: "100%", minWidth: 0 }}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={ui.body}
     >
       <Heading
-        title="Kết nối Trọday"
+        title="Kết nối trọDay"
         description="Thiết lập địa chỉ máy chủ cho ứng dụng."
       />
       <View style={ui.card}>

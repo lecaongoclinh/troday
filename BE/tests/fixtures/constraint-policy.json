@@ -1,0 +1,3577 @@
+{
+  "removedChecks": {
+    "ck_users_bool_in_app_enabled": "AccountService.updateSettings / boolean User fields",
+    "ck_users_bool_email_enabled": "AccountService.updateSettings / boolean User fields",
+    "ck_users_bool_push_enabled": "AccountService.updateSettings / boolean User fields",
+    "ck_users_contact": "RegisterRequest.isContactProvided / AccountService.register",
+    "ck_files_size": "CreateUploadRequest / FileService.createUploadSession / FileStorage.save",
+    "ck_rooms_rent_price": "HouseService.applyRoom",
+    "ck_rooms_deposit_amount": "HouseService.applyRoom",
+    "ck_rooms_area": "HouseService.applyRoom",
+    "ck_rooms_capacity": "HouseService.applyRoom / sp_set_room_capacity",
+    "ck_house_services_default_unit_price": "BillingService.money",
+    "ck_house_services_bool_active": "HouseServiceConfig boolean field / BillingService",
+    "ck_room_services_unit_price_override": "BillingService.money",
+    "ck_room_services_bool_active": "RoomServiceSetting boolean field / BillingService",
+    "ck_post_images_position": "PostService.replaceImages assigns sequential nonnegative positions",
+    "ck_rep_history_bool": "RepresentativeHistory boolean field / workflow procedures",
+    "ck_contract_templates_bool_active": "ContractTemplate boolean field / AdminService",
+    "ck_roommate_profiles_budget_min": "RoommateService.applyProfile",
+    "ck_roommate_profiles_budget_max": "RoommateService.applyProfile",
+    "ck_roommate_profiles_budget": "RoommateService.applyProfile compares min and max",
+    "ck_roommate_profiles_bool_active": "RoommateProfile boolean field / RoommateService",
+    "ck_lifestyle_criteria_bool_active": "LifestyleCriterion boolean field / RoommateService",
+    "ck_profile_lifestyles_bool_is_mandatory": "ProfileLifestyle boolean field / RoommateService",
+    "ck_profile_lifestyles_importance": "RoommateService.parseLifestyles validates 0..5",
+    "ck_invoice_items_position": "BillingService.replaceItems assigns sequential nonnegative positions",
+    "ck_reviews_rating": "AdminService.createReview validates 1..5",
+    "ck_conversation_participants_bool_muted": "ConversationParticipant boolean field / MessagingService",
+    "ck_conversation_participants_bool_archived": "ConversationParticipant boolean field / MessagingService",
+    "ck_conversation_participants_bool_deleted": "ConversationParticipant boolean field / MessagingService",
+    "ck_notifications_bool_is_read": "Notification boolean field / MessagingService",
+    "ck_users_role": "User.setRole / ValueRules.oneOf",
+    "ck_users_status": "User.setStatus / ValueRules.oneOf",
+    "ck_files_purpose": "FileAsset.setPurpose / ValueRules.oneOf",
+    "ck_files_visibility": "FileAsset.setVisibility / ValueRules.oneOf",
+    "ck_files_status": "FileAsset.setStatus / ValueRules.oneOf",
+    "ck_landlord_verifications_status": "LandlordVerification.setStatus / ValueRules.oneOf",
+    "ck_tenant_identity_verifications_status": "TenantIdentityVerification.setStatus / ValueRules.oneOf",
+    "ck_verification_tokens_purpose": "VerificationToken.setPurpose / ValueRules.oneOf",
+    "ck_rooms_status": "Room.setStatus / ValueRules.oneOf",
+    "ck_house_services_default_method": "HouseServiceConfig.setDefaultCalculationMethod / ValueRules.oneOf",
+    "ck_posts_status": "Post.setStatus / ValueRules.oneOf",
+    "ck_posts_availability_status": "Post.setAvailabilityStatus / ValueRules.oneOf",
+    "ck_room_viewing_requests_status": "Viewing.setStatus / ValueRules.oneOf",
+    "ck_room_viewing_requests_rental_decision": "Viewing.setRentalDecision / ValueRules.oneOf",
+    "ck_rep_history_event": "RepresentativeHistory.setEventType / ValueRules.oneOf",
+    "ck_contracts_source": "Contract.setSource / ValueRules.oneOf",
+    "ck_contracts_status": "Contract.setStatus / ValueRules.oneOf",
+    "ck_room_tenants_status": "RoomTenant.setStatus / ValueRules.oneOf",
+    "ck_room_tenants_intake_source": "RoomTenant.setIntakeSource / ValueRules.oneOf",
+    "ck_contract_revisions_kind": "ContractRevision.setKind / ValueRules.oneOf",
+    "ck_contract_revisions_status": "ContractRevision.setStatus / ValueRules.oneOf",
+    "ck_contract_change_requests_type": "ContractChangeRequest.setType / ValueRules.oneOf",
+    "ck_contract_change_requests_status": "ContractChangeRequest.setStatus / ValueRules.oneOf",
+    "ck_occupant_join_requests_status": "OccupantJoinRequest.setStatus / ValueRules.oneOf",
+    "ck_roommate_profiles_housing_status": "RoommateProfile.setHousingStatus / ValueRules.oneOf",
+    "ck_lifestyle_criteria_value_type": "LifestyleCriterion.setValueType / ValueRules.oneOf",
+    "ck_roommate_requests_scenario": "RoommateRequest.setScenario / ValueRules.oneOf",
+    "ck_roommate_requests_status": "RoommateRequest.setStatus / ValueRules.oneOf",
+    "ck_invoices_status": "Invoice.setStatus / ValueRules.oneOf",
+    "ck_invoice_items_type": "InvoiceItem.setItemType / ValueRules.oneOf",
+    "ck_reviews_status": "Review.setStatus / ValueRules.oneOf",
+    "ck_conversations_type": "Conversation.setType / ValueRules.oneOf",
+    "ck_chat_messages_message_type": "ChatMessage.setMessageType / ValueRules.oneOf",
+    "ck_reports_type": "Report.setType / ValueRules.oneOf",
+    "ck_reports_status": "Report.setStatus / ValueRules.oneOf",
+    "ck_proposal_status": "ViewingProposal.setStatus / ValueRules.oneOf",
+    "ck_house_right_type": "RentalHouseVerification.setRightType / ValueRules.oneOf",
+    "ck_house_proof_status": "RentalHouseVerification.setStatus / ValueRules.oneOf",
+    "ck_room_services_method_override": "RoomServiceSetting.setCalculationMethodOverride / ValueRules.oneOf",
+    "ck_contracts_rent_amount": "Contract.setRentAmount / ValueRules.nonNegative",
+    "ck_contracts_deposit_amount": "Contract.setDepositAmount / ValueRules.nonNegative",
+    "ck_contract_revisions_rent_amount": "ContractRevision.setRentAmount / ValueRules.nonNegative",
+    "ck_contract_revisions_deposit_amount": "ContractRevision.setDepositAmount / ValueRules.nonNegative",
+    "ck_contract_revisions_number": "ContractRevision.setRevisionNumber / ValueRules.positive",
+    "ck_contract_templates_version": "ContractTemplate.setVersion / ValueRules.positive",
+    "ck_invoices_occupant_count": "Invoice.setOccupantCountAtBilling / ValueRules.nonNegative",
+    "ck_invoices_period": "Invoice.setBillingPeriod / ValueRules.monthStart"
+  },
+  "removedForeignKeys": {
+    "fk_revisions_contract": "contract_revisions -> representative room_tenants -> contracts",
+    "fk_changes_contract": "contract_change_requests -> base revision -> representative room_tenants -> contracts",
+    "fk_join_contract": "occupant_join_requests -> representative room_tenants -> contracts",
+    "fk_join_applicant_consent": "ck_occupant_join_requests_applicant_consent equates confirmer and FK-protected applicant",
+    "fk_conversation_room": "ck_conversations_context requires post; matching post -> rooms",
+    "fk_rep_history_consent_tenant": "ck_rep_history_consent equates consented_by_id and tenant_id; fk_rep_history_account",
+    "fk_proposal_reviewer": "ck_proposal_evidence equates reviewer and owner; proposal -> house -> landlord",
+    "fk_proposal_withdrawer": "ck_proposal_evidence equates withdrawer and FK-protected tenant"
+  },
+  "proofChecks": [
+    "ck_occupant_join_requests_applicant_consent",
+    "ck_conversations_context",
+    "ck_rep_history_consent",
+    "ck_proposal_evidence"
+  ],
+  "retainedForeignKeys": [
+    {
+      "name": "fk_users_locked_by",
+      "table": "users",
+      "columns": [
+        "locked_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_tenants_user",
+      "table": "tenants",
+      "columns": [
+        "id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_tenants_user` FOREIGN KEY (`id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_landlords_user",
+      "table": "landlords",
+      "columns": [
+        "id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_landlords_user` FOREIGN KEY (`id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_admins_user",
+      "table": "admins",
+      "columns": [
+        "id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_admins_user` FOREIGN KEY (`id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_profiles_user",
+      "table": "personal_profiles",
+      "columns": [
+        "user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_profiles_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_profiles_avatar",
+      "table": "personal_profiles",
+      "columns": [
+        "avatar_file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_profiles_avatar` FOREIGN KEY (`avatar_file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_files_owner_user_id",
+      "table": "files",
+      "columns": [
+        "owner_user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_files_owner_user_id` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_files_report_id",
+      "table": "files",
+      "columns": [
+        "report_id"
+      ],
+      "target": "reports",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_files_report_id` FOREIGN KEY (`report_id`) REFERENCES `reports` (`id`)"
+    },
+    {
+      "name": "fk_files_chat_message_id",
+      "table": "files",
+      "columns": [
+        "chat_message_id"
+      ],
+      "target": "chat_messages",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_files_chat_message_id` FOREIGN KEY (`chat_message_id`) REFERENCES `chat_messages` (`id`)"
+    },
+    {
+      "name": "fk_files_landlord_verification_id",
+      "table": "files",
+      "columns": [
+        "landlord_verification_id"
+      ],
+      "target": "landlord_verifications",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_files_landlord_verification_id` FOREIGN KEY (`landlord_verification_id`) REFERENCES `landlord_verifications` (`id`)"
+    },
+    {
+      "name": "fk_landlord_applicant",
+      "table": "landlord_verifications",
+      "columns": [
+        "applicant_user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_landlord_applicant` FOREIGN KEY (`applicant_user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_landlord_identity",
+      "table": "landlord_verifications",
+      "columns": [
+        "identity_file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_landlord_identity` FOREIGN KEY (`identity_file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_landlord_reviewer",
+      "table": "landlord_verifications",
+      "columns": [
+        "reviewed_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_landlord_reviewer` FOREIGN KEY (`reviewed_by_id`) REFERENCES `admins` (`id`)"
+    },
+    {
+      "name": "fk_identity_tenant",
+      "table": "tenant_identity_verifications",
+      "columns": [
+        "tenant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_identity_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_identity_file",
+      "table": "tenant_identity_verifications",
+      "columns": [
+        "identity_file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_identity_file` FOREIGN KEY (`identity_file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_identity_reviewer",
+      "table": "tenant_identity_verifications",
+      "columns": [
+        "reviewed_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_identity_reviewer` FOREIGN KEY (`reviewed_by_id`) REFERENCES `admins` (`id`)"
+    },
+    {
+      "name": "fk_sessions_user",
+      "table": "auth_sessions",
+      "columns": [
+        "user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_tokens_user",
+      "table": "verification_tokens",
+      "columns": [
+        "user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_tokens_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_houses_landlord",
+      "table": "rental_houses",
+      "columns": [
+        "landlord_id"
+      ],
+      "target": "landlords",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_houses_landlord` FOREIGN KEY (`landlord_id`) REFERENCES `landlords` (`id`)"
+    },
+    {
+      "name": "fk_rooms_house",
+      "table": "rooms",
+      "columns": [
+        "house_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_rooms_house` FOREIGN KEY (`house_id`) REFERENCES `rental_houses` (`id`)"
+    },
+    {
+      "name": "fk_house_services_house",
+      "table": "house_services",
+      "columns": [
+        "house_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_house_services_house` FOREIGN KEY (`house_id`) REFERENCES `rental_houses` (`id`)"
+    },
+    {
+      "name": "fk_room_services_room_house",
+      "table": "room_services",
+      "columns": [
+        "room_id",
+        "house_id"
+      ],
+      "target": "rooms",
+      "targetColumns": [
+        "id",
+        "house_id"
+      ],
+      "definition": "CONSTRAINT `fk_room_services_room_house` FOREIGN KEY (`room_id`, `house_id`) REFERENCES `rooms` (`id`, `house_id`)"
+    },
+    {
+      "name": "fk_room_services_house_service",
+      "table": "room_services",
+      "columns": [
+        "house_service_id",
+        "house_id"
+      ],
+      "target": "house_services",
+      "targetColumns": [
+        "id",
+        "house_id"
+      ],
+      "definition": "CONSTRAINT `fk_room_services_house_service` FOREIGN KEY (`house_service_id`, `house_id`) REFERENCES `house_services` (`id`, `house_id`)"
+    },
+    {
+      "name": "fk_posts_house_owner",
+      "table": "posts",
+      "columns": [
+        "house_id",
+        "landlord_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_posts_house_owner` FOREIGN KEY (`house_id`, `landlord_id`) REFERENCES `rental_houses` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_posts_room_house",
+      "table": "posts",
+      "columns": [
+        "room_id",
+        "house_id"
+      ],
+      "target": "rooms",
+      "targetColumns": [
+        "id",
+        "house_id"
+      ],
+      "definition": "CONSTRAINT `fk_posts_room_house` FOREIGN KEY (`room_id`, `house_id`) REFERENCES `rooms` (`id`, `house_id`)"
+    },
+    {
+      "name": "fk_posts_reviewer",
+      "table": "posts",
+      "columns": [
+        "reviewed_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_posts_reviewer` FOREIGN KEY (`reviewed_by_id`) REFERENCES `admins` (`id`)"
+    },
+    {
+      "name": "fk_posts_hidden_by",
+      "table": "posts",
+      "columns": [
+        "hidden_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_posts_hidden_by` FOREIGN KEY (`hidden_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_post_images_post",
+      "table": "post_images",
+      "columns": [
+        "post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_post_images_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`)"
+    },
+    {
+      "name": "fk_post_images_file",
+      "table": "post_images",
+      "columns": [
+        "file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_post_images_file` FOREIGN KEY (`file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_post_amenities_post",
+      "table": "post_amenities",
+      "columns": [
+        "post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_post_amenities_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`)"
+    },
+    {
+      "name": "fk_favorites_user",
+      "table": "favorite_posts",
+      "columns": [
+        "user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_favorites_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_favorites_post",
+      "table": "favorite_posts",
+      "columns": [
+        "post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_favorites_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`)"
+    },
+    {
+      "name": "fk_viewings_room_house",
+      "table": "room_viewing_requests",
+      "columns": [
+        "room_id",
+        "house_id"
+      ],
+      "target": "rooms",
+      "targetColumns": [
+        "id",
+        "house_id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_room_house` FOREIGN KEY (`room_id`, `house_id`) REFERENCES `rooms` (`id`, `house_id`)"
+    },
+    {
+      "name": "fk_viewings_house_owner",
+      "table": "room_viewing_requests",
+      "columns": [
+        "house_id",
+        "created_by_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_house_owner` FOREIGN KEY (`house_id`, `created_by_id`) REFERENCES `rental_houses` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_viewings_conversation_room",
+      "table": "room_viewing_requests",
+      "columns": [
+        "conversation_id",
+        "room_id"
+      ],
+      "target": "conversations",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_conversation_room` FOREIGN KEY (`conversation_id`, `room_id`) REFERENCES `conversations` (`id`, `room_id`)"
+    },
+    {
+      "name": "fk_viewings_conversation_tenant",
+      "table": "room_viewing_requests",
+      "columns": [
+        "conversation_id",
+        "tenant_id"
+      ],
+      "target": "conversation_participants",
+      "targetColumns": [
+        "conversation_id",
+        "user_id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_conversation_tenant` FOREIGN KEY (`conversation_id`, `tenant_id`) REFERENCES `conversation_participants` (`conversation_id`, `user_id`)"
+    },
+    {
+      "name": "fk_viewings_conversation_creator",
+      "table": "room_viewing_requests",
+      "columns": [
+        "conversation_id",
+        "created_by_id"
+      ],
+      "target": "conversation_participants",
+      "targetColumns": [
+        "conversation_id",
+        "user_id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_conversation_creator` FOREIGN KEY (`conversation_id`, `created_by_id`) REFERENCES `conversation_participants` (`conversation_id`, `user_id`)"
+    },
+    {
+      "name": "fk_viewings_attendance",
+      "table": "room_viewing_requests",
+      "columns": [
+        "attendance_confirmed_by_id"
+      ],
+      "target": "landlords",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_attendance` FOREIGN KEY (`attendance_confirmed_by_id`) REFERENCES `landlords` (`id`)"
+    },
+    {
+      "name": "fk_viewings_rental_decider",
+      "table": "room_viewing_requests",
+      "columns": [
+        "rental_decided_by_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_rental_decider` FOREIGN KEY (`rental_decided_by_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_viewings_cancelled_by",
+      "table": "room_viewing_requests",
+      "columns": [
+        "cancelled_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_viewings_cancelled_by` FOREIGN KEY (`cancelled_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_templates_creator",
+      "table": "contract_templates",
+      "columns": [
+        "created_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_templates_creator` FOREIGN KEY (`created_by_id`) REFERENCES `admins` (`id`)"
+    },
+    {
+      "name": "fk_contract_room_house",
+      "table": "contracts",
+      "columns": [
+        "room_id",
+        "house_id"
+      ],
+      "target": "rooms",
+      "targetColumns": [
+        "id",
+        "house_id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_room_house` FOREIGN KEY (`room_id`, `house_id`) REFERENCES `rooms` (`id`, `house_id`)"
+    },
+    {
+      "name": "fk_contract_house_owner",
+      "table": "contracts",
+      "columns": [
+        "house_id",
+        "landlord_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_house_owner` FOREIGN KEY (`house_id`, `landlord_id`) REFERENCES `rental_houses` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_contract_viewing_tenant",
+      "table": "contracts",
+      "columns": [
+        "viewing_id",
+        "room_id",
+        "viewing_tenant_id"
+      ],
+      "target": "room_viewing_requests",
+      "targetColumns": [
+        "id",
+        "room_id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_viewing_tenant` FOREIGN KEY (`viewing_id`, `room_id`, `viewing_tenant_id`) REFERENCES `room_viewing_requests` (`id`, `room_id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_contract_previous",
+      "table": "contracts",
+      "columns": [
+        "previous_contract_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_previous` FOREIGN KEY (`previous_contract_id`) REFERENCES `contracts` (`id`)"
+    },
+    {
+      "name": "fk_contract_paper",
+      "table": "contracts",
+      "columns": [
+        "paper_document_file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_paper` FOREIGN KEY (`paper_document_file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_contract_representative",
+      "table": "contracts",
+      "columns": [
+        "id",
+        "representative_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_representative` FOREIGN KEY (`id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_contract_initial_representative",
+      "table": "contracts",
+      "columns": [
+        "id",
+        "initial_representative_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_initial_representative` FOREIGN KEY (`id`, `initial_representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_contract_viewing_initial_rep",
+      "table": "contracts",
+      "columns": [
+        "id",
+        "initial_representative_room_tenant_id",
+        "viewing_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_viewing_initial_rep` FOREIGN KEY (`id`, `initial_representative_room_tenant_id`, `viewing_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_contract_current_revision",
+      "table": "contracts",
+      "columns": [
+        "id",
+        "current_revision_id"
+      ],
+      "target": "contract_revisions",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_contract_current_revision` FOREIGN KEY (`id`, `current_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_occupants_contract_room",
+      "table": "room_tenants",
+      "columns": [
+        "contract_id",
+        "room_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_occupants_contract_room` FOREIGN KEY (`contract_id`, `room_id`) REFERENCES `contracts` (`id`, `room_id`)"
+    },
+    {
+      "name": "fk_occupants_tenant",
+      "table": "room_tenants",
+      "columns": [
+        "tenant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_occupants_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_occupants_approved_join",
+      "table": "room_tenants",
+      "columns": [
+        "join_request_id",
+        "contract_id",
+        "tenant_id"
+      ],
+      "target": "occupant_join_requests",
+      "targetColumns": [
+        "id",
+        "contract_id",
+        "applicant_id"
+      ],
+      "definition": "CONSTRAINT `fk_occupants_approved_join` FOREIGN KEY (`join_request_id`, `contract_id`, `tenant_id`) REFERENCES `occupant_join_requests` (`id`, `contract_id`, `applicant_id`)"
+    },
+    {
+      "name": "fk_occupants_move_in_owner",
+      "table": "room_tenants",
+      "columns": [
+        "contract_id",
+        "move_in_confirmed_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_occupants_move_in_owner` FOREIGN KEY (`contract_id`, `move_in_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_occupants_move_out_owner",
+      "table": "room_tenants",
+      "columns": [
+        "contract_id",
+        "move_out_confirmed_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_occupants_move_out_owner` FOREIGN KEY (`contract_id`, `move_out_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_occupants_linked_by",
+      "table": "room_tenants",
+      "columns": [
+        "account_linked_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_occupants_linked_by` FOREIGN KEY (`account_linked_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_revisions_template",
+      "table": "contract_revisions",
+      "columns": [
+        "template_id"
+      ],
+      "target": "contract_templates",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_revisions_template` FOREIGN KEY (`template_id`) REFERENCES `contract_templates` (`id`)"
+    },
+    {
+      "name": "fk_revisions_creator",
+      "table": "contract_revisions",
+      "columns": [
+        "created_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_revisions_creator` FOREIGN KEY (`created_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_revisions_representative",
+      "table": "contract_revisions",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_revisions_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_revisions_landlord_confirmation",
+      "table": "contract_revisions",
+      "columns": [
+        "contract_id",
+        "landlord_confirmed_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_revisions_landlord_confirmation` FOREIGN KEY (`contract_id`, `landlord_confirmed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_revisions_tenant_confirmation",
+      "table": "contract_revisions",
+      "columns": [
+        "representative_room_tenant_id",
+        "tenant_confirmed_by_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_revisions_tenant_confirmation` FOREIGN KEY (`representative_room_tenant_id`, `tenant_confirmed_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_revisions_document",
+      "table": "contract_revisions",
+      "columns": [
+        "document_file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_revisions_document` FOREIGN KEY (`document_file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_changes_requester",
+      "table": "contract_change_requests",
+      "columns": [
+        "representative_room_tenant_id",
+        "requested_by_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_requester` FOREIGN KEY (`representative_room_tenant_id`, `requested_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_changes_representative",
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_changes_base_revision_id",
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "base_revision_id"
+      ],
+      "target": "contract_revisions",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_base_revision_id` FOREIGN KEY (`contract_id`, `base_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_changes_proposed_revision_id",
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "proposed_revision_id"
+      ],
+      "target": "contract_revisions",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_proposed_revision_id` FOREIGN KEY (`contract_id`, `proposed_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_changes_target",
+      "table": "contract_change_requests",
+      "columns": [
+        "target_room_id"
+      ],
+      "target": "rooms",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_target` FOREIGN KEY (`target_room_id`) REFERENCES `rooms` (`id`)"
+    },
+    {
+      "name": "fk_changes_result",
+      "table": "contract_change_requests",
+      "columns": [
+        "result_contract_id",
+        "target_room_id",
+        "contract_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "room_id",
+        "previous_contract_id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_result` FOREIGN KEY (`result_contract_id`, `target_room_id`, `contract_id`) REFERENCES `contracts` (`id`, `room_id`, `previous_contract_id`)"
+    },
+    {
+      "name": "fk_changes_reviewer",
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "reviewed_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_reviewer` FOREIGN KEY (`contract_id`, `reviewed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_changes_tenant_confirmation",
+      "table": "contract_change_requests",
+      "columns": [
+        "representative_room_tenant_id",
+        "tenant_confirmed_by_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_tenant_confirmation` FOREIGN KEY (`representative_room_tenant_id`, `tenant_confirmed_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_changes_applier",
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "applied_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_applier` FOREIGN KEY (`contract_id`, `applied_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_join_source_roommate",
+      "table": "occupant_join_requests",
+      "columns": [
+        "source_roommate_request_id",
+        "contract_id"
+      ],
+      "target": "roommate_requests",
+      "targetColumns": [
+        "id",
+        "target_contract_id"
+      ],
+      "definition": "CONSTRAINT `fk_join_source_roommate` FOREIGN KEY (`source_roommate_request_id`, `contract_id`) REFERENCES `roommate_requests` (`id`, `target_contract_id`)"
+    },
+    {
+      "name": "fk_join_applicant",
+      "table": "occupant_join_requests",
+      "columns": [
+        "applicant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_join_applicant` FOREIGN KEY (`applicant_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_join_requester",
+      "table": "occupant_join_requests",
+      "columns": [
+        "requested_by_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_join_requester` FOREIGN KEY (`requested_by_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_join_representative",
+      "table": "occupant_join_requests",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_join_representative` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_join_representative_consent",
+      "table": "occupant_join_requests",
+      "columns": [
+        "representative_room_tenant_id",
+        "representative_consented_by_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_join_representative_consent` FOREIGN KEY (`representative_room_tenant_id`, `representative_consented_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_join_reviewer",
+      "table": "occupant_join_requests",
+      "columns": [
+        "contract_id",
+        "reviewed_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_join_reviewer` FOREIGN KEY (`contract_id`, `reviewed_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_join_completed",
+      "table": "occupant_join_requests",
+      "columns": [
+        "id",
+        "contract_id",
+        "applicant_id",
+        "completed_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "join_request_id",
+        "contract_id",
+        "tenant_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_join_completed` FOREIGN KEY (`id`, `contract_id`, `applicant_id`, `completed_room_tenant_id`) REFERENCES `room_tenants` (`join_request_id`, `contract_id`, `tenant_id`, `id`)"
+    },
+    {
+      "name": "fk_roommate_profile_tenant",
+      "table": "roommate_profiles",
+      "columns": [
+        "tenant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_roommate_profile_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_roommate_profile_stay",
+      "table": "roommate_profiles",
+      "columns": [
+        "current_room_tenant_id",
+        "tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_roommate_profile_stay` FOREIGN KEY (`current_room_tenant_id`, `tenant_id`) REFERENCES `room_tenants` (`id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_profile_lifestyle_profile",
+      "table": "profile_lifestyles",
+      "columns": [
+        "profile_id"
+      ],
+      "target": "roommate_profiles",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_profile_lifestyle_profile` FOREIGN KEY (`profile_id`) REFERENCES `roommate_profiles` (`id`)"
+    },
+    {
+      "name": "fk_profile_lifestyle_criterion",
+      "table": "profile_lifestyles",
+      "columns": [
+        "criterion_id"
+      ],
+      "target": "lifestyle_criteria",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_profile_lifestyle_criterion` FOREIGN KEY (`criterion_id`) REFERENCES `lifestyle_criteria` (`id`)"
+    },
+    {
+      "name": "fk_roommate_request_sender",
+      "table": "roommate_requests",
+      "columns": [
+        "sender_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_roommate_request_sender` FOREIGN KEY (`sender_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_roommate_request_receiver",
+      "table": "roommate_requests",
+      "columns": [
+        "receiver_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_roommate_request_receiver` FOREIGN KEY (`receiver_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_roommate_request_contract",
+      "table": "roommate_requests",
+      "columns": [
+        "target_contract_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_roommate_request_contract` FOREIGN KEY (`target_contract_id`) REFERENCES `contracts` (`id`)"
+    },
+    {
+      "name": "fk_invoice_contract_room",
+      "table": "invoices",
+      "columns": [
+        "contract_id",
+        "room_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_contract_room` FOREIGN KEY (`contract_id`, `room_id`) REFERENCES `contracts` (`id`, `room_id`)"
+    },
+    {
+      "name": "fk_invoice_revision",
+      "table": "invoices",
+      "columns": [
+        "contract_id",
+        "contract_revision_id"
+      ],
+      "target": "contract_revisions",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_revision` FOREIGN KEY (`contract_id`, `contract_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_invoice_payer",
+      "table": "invoices",
+      "columns": [
+        "contract_id",
+        "payer_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_payer` FOREIGN KEY (`contract_id`, `payer_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_invoice_replacement",
+      "table": "invoices",
+      "columns": [
+        "replacement_of_id",
+        "contract_id",
+        "billing_period"
+      ],
+      "target": "invoices",
+      "targetColumns": [
+        "id",
+        "contract_id",
+        "billing_period"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_replacement` FOREIGN KEY (`replacement_of_id`, `contract_id`, `billing_period`) REFERENCES `invoices` (`id`, `contract_id`, `billing_period`)"
+    },
+    {
+      "name": "fk_invoice_created_by_id",
+      "table": "invoices",
+      "columns": [
+        "created_by_id"
+      ],
+      "target": "landlords",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_created_by_id` FOREIGN KEY (`created_by_id`) REFERENCES `landlords` (`id`)"
+    },
+    {
+      "name": "fk_invoice_paid_by_id",
+      "table": "invoices",
+      "columns": [
+        "paid_by_id"
+      ],
+      "target": "landlords",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_paid_by_id` FOREIGN KEY (`paid_by_id`) REFERENCES `landlords` (`id`)"
+    },
+    {
+      "name": "fk_invoice_cancelled_by_id",
+      "table": "invoices",
+      "columns": [
+        "cancelled_by_id"
+      ],
+      "target": "landlords",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_cancelled_by_id` FOREIGN KEY (`cancelled_by_id`) REFERENCES `landlords` (`id`)"
+    },
+    {
+      "name": "fk_invoice_items_invoice_room",
+      "table": "invoice_items",
+      "columns": [
+        "invoice_id",
+        "room_id"
+      ],
+      "target": "invoices",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_items_invoice_room` FOREIGN KEY (`invoice_id`, `room_id`) REFERENCES `invoices` (`id`, `room_id`)"
+    },
+    {
+      "name": "fk_invoice_items_room_service",
+      "table": "invoice_items",
+      "columns": [
+        "room_service_id",
+        "room_id"
+      ],
+      "target": "room_services",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_invoice_items_room_service` FOREIGN KEY (`room_service_id`, `room_id`) REFERENCES `room_services` (`id`, `room_id`)"
+    },
+    {
+      "name": "fk_review_stay",
+      "table": "reviews",
+      "columns": [
+        "room_tenant_id",
+        "contract_id",
+        "room_id",
+        "reviewer_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "contract_id",
+        "room_id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_review_stay` FOREIGN KEY (`room_tenant_id`, `contract_id`, `room_id`, `reviewer_id`) REFERENCES `room_tenants` (`id`, `contract_id`, `room_id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_review_hidden_by",
+      "table": "reviews",
+      "columns": [
+        "hidden_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_review_hidden_by` FOREIGN KEY (`hidden_by_id`) REFERENCES `admins` (`id`)"
+    },
+    {
+      "name": "fk_conversation_post_room",
+      "table": "conversations",
+      "columns": [
+        "post_id",
+        "room_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_conversation_post_room` FOREIGN KEY (`post_id`, `room_id`) REFERENCES `posts` (`id`, `room_id`)"
+    },
+    {
+      "name": "fk_conversation_roommate",
+      "table": "conversations",
+      "columns": [
+        "roommate_request_id"
+      ],
+      "target": "roommate_requests",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_conversation_roommate` FOREIGN KEY (`roommate_request_id`) REFERENCES `roommate_requests` (`id`)"
+    },
+    {
+      "name": "fk_conversation_last_message",
+      "table": "conversations",
+      "columns": [
+        "id",
+        "last_message_id"
+      ],
+      "target": "chat_messages",
+      "targetColumns": [
+        "conversation_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_conversation_last_message` FOREIGN KEY (`id`, `last_message_id`) REFERENCES `chat_messages` (`conversation_id`, `id`)"
+    },
+    {
+      "name": "fk_participants_conversation",
+      "table": "conversation_participants",
+      "columns": [
+        "conversation_id"
+      ],
+      "target": "conversations",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_participants_conversation` FOREIGN KEY (`conversation_id`) REFERENCES `conversations` (`id`)"
+    },
+    {
+      "name": "fk_participants_user",
+      "table": "conversation_participants",
+      "columns": [
+        "user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_participants_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_messages_participant",
+      "table": "chat_messages",
+      "columns": [
+        "conversation_id",
+        "sender_id"
+      ],
+      "target": "conversation_participants",
+      "targetColumns": [
+        "conversation_id",
+        "user_id"
+      ],
+      "definition": "CONSTRAINT `fk_messages_participant` FOREIGN KEY (`conversation_id`, `sender_id`) REFERENCES `conversation_participants` (`conversation_id`, `user_id`)"
+    },
+    {
+      "name": "fk_messages_shared_post",
+      "table": "chat_messages",
+      "columns": [
+        "shared_post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_messages_shared_post` FOREIGN KEY (`shared_post_id`) REFERENCES `posts` (`id`)"
+    },
+    {
+      "name": "fk_notifications_user",
+      "table": "notifications",
+      "columns": [
+        "user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_reports_reporter_id",
+      "table": "reports",
+      "columns": [
+        "reporter_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_reports_reporter_id` FOREIGN KEY (`reporter_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_reports_reported_user_id",
+      "table": "reports",
+      "columns": [
+        "reported_user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_reports_reported_user_id` FOREIGN KEY (`reported_user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_reports_reported_post_id",
+      "table": "reports",
+      "columns": [
+        "reported_post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_reports_reported_post_id` FOREIGN KEY (`reported_post_id`) REFERENCES `posts` (`id`)"
+    },
+    {
+      "name": "fk_reports_contract_id",
+      "table": "reports",
+      "columns": [
+        "contract_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_reports_contract_id` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`)"
+    },
+    {
+      "name": "fk_reports_roommate_request_id",
+      "table": "reports",
+      "columns": [
+        "roommate_request_id"
+      ],
+      "target": "roommate_requests",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_reports_roommate_request_id` FOREIGN KEY (`roommate_request_id`) REFERENCES `roommate_requests` (`id`)"
+    },
+    {
+      "name": "fk_reports_handled_by_id",
+      "table": "reports",
+      "columns": [
+        "handled_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_reports_handled_by_id` FOREIGN KEY (`handled_by_id`) REFERENCES `admins` (`id`)"
+    },
+    {
+      "name": "fk_moderation_actor_user_id",
+      "table": "moderation_actions",
+      "columns": [
+        "actor_user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_actor_user_id` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_moderation_target_user_id",
+      "table": "moderation_actions",
+      "columns": [
+        "target_user_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_target_user_id` FOREIGN KEY (`target_user_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_moderation_target_post_id",
+      "table": "moderation_actions",
+      "columns": [
+        "target_post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_target_post_id` FOREIGN KEY (`target_post_id`) REFERENCES `posts` (`id`)"
+    },
+    {
+      "name": "fk_moderation_target_report_id",
+      "table": "moderation_actions",
+      "columns": [
+        "target_report_id"
+      ],
+      "target": "reports",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_target_report_id` FOREIGN KEY (`target_report_id`) REFERENCES `reports` (`id`)"
+    },
+    {
+      "name": "fk_moderation_related_report_id",
+      "table": "moderation_actions",
+      "columns": [
+        "related_report_id"
+      ],
+      "target": "reports",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_related_report_id` FOREIGN KEY (`related_report_id`) REFERENCES `reports` (`id`)"
+    },
+    {
+      "name": "fk_moderation_target_landlord_verification_id",
+      "table": "moderation_actions",
+      "columns": [
+        "target_landlord_verification_id"
+      ],
+      "target": "landlord_verifications",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_target_landlord_verification_id` FOREIGN KEY (`target_landlord_verification_id`) REFERENCES `landlord_verifications` (`id`)"
+    },
+    {
+      "name": "fk_moderation_target_tenant_verification_id",
+      "table": "moderation_actions",
+      "columns": [
+        "target_tenant_verification_id"
+      ],
+      "target": "tenant_identity_verifications",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_moderation_target_tenant_verification_id` FOREIGN KEY (`target_tenant_verification_id`) REFERENCES `tenant_identity_verifications` (`id`)"
+    },
+    {
+      "name": "fk_changes_cancelled_by",
+      "table": "contract_change_requests",
+      "columns": [
+        "cancelled_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_changes_cancelled_by` FOREIGN KEY (`cancelled_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_join_cancelled_by",
+      "table": "occupant_join_requests",
+      "columns": [
+        "cancelled_by_id"
+      ],
+      "target": "users",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_join_cancelled_by` FOREIGN KEY (`cancelled_by_id`) REFERENCES `users` (`id`)"
+    },
+    {
+      "name": "fk_rep_history_member",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_member` FOREIGN KEY (`contract_id`, `room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_rep_history_account",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "room_tenant_id",
+        "tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_account` FOREIGN KEY (`contract_id`, `room_tenant_id`, `tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_rep_history_previous",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "previous_history_id"
+      ],
+      "target": "contract_representative_history",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_previous` FOREIGN KEY (`contract_id`, `previous_history_id`) REFERENCES `contract_representative_history` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_rep_history_previous_member",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "previous_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_previous_member` FOREIGN KEY (`contract_id`, `previous_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_rep_history_revision",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "basis_revision_id"
+      ],
+      "target": "contract_revisions",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_revision` FOREIGN KEY (`contract_id`, `basis_revision_id`) REFERENCES `contract_revisions` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_rep_history_recorder",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "recorded_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_recorder` FOREIGN KEY (`contract_id`, `recorded_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_rep_history_consent_recorder",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "consent_recorded_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_consent_recorder` FOREIGN KEY (`contract_id`, `consent_recorded_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_rep_history_ended_by",
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "ended_by_id"
+      ],
+      "target": "contracts",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_ended_by` FOREIGN KEY (`contract_id`, `ended_by_id`) REFERENCES `contracts` (`id`, `landlord_id`)"
+    },
+    {
+      "name": "fk_rep_history_consent_file",
+      "table": "contract_representative_history",
+      "columns": [
+        "consent_file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_rep_history_consent_file` FOREIGN KEY (`consent_file_id`) REFERENCES `files` (`id`)"
+    },
+    {
+      "name": "fk_proposal_room",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "room_id",
+        "house_id"
+      ],
+      "target": "rooms",
+      "targetColumns": [
+        "id",
+        "house_id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_room` FOREIGN KEY (`room_id`,`house_id`) REFERENCES `rooms` (`id`,`house_id`)"
+    },
+    {
+      "name": "fk_proposal_owner",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "house_id",
+        "landlord_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id",
+        "landlord_id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_owner` FOREIGN KEY (`house_id`,`landlord_id`) REFERENCES `rental_houses` (`id`,`landlord_id`)"
+    },
+    {
+      "name": "fk_proposal_tenant",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "tenant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`)"
+    },
+    {
+      "name": "fk_proposal_conversation",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "conversation_id",
+        "room_id"
+      ],
+      "target": "conversations",
+      "targetColumns": [
+        "id",
+        "room_id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_conversation` FOREIGN KEY (`conversation_id`,`room_id`) REFERENCES `conversations` (`id`,`room_id`)"
+    },
+    {
+      "name": "fk_proposal_tenant_member",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "conversation_id",
+        "tenant_id"
+      ],
+      "target": "conversation_participants",
+      "targetColumns": [
+        "conversation_id",
+        "user_id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_tenant_member` FOREIGN KEY (`conversation_id`,`tenant_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`)"
+    },
+    {
+      "name": "fk_proposal_owner_member",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "conversation_id",
+        "landlord_id"
+      ],
+      "target": "conversation_participants",
+      "targetColumns": [
+        "conversation_id",
+        "user_id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_owner_member` FOREIGN KEY (`conversation_id`,`landlord_id`) REFERENCES `conversation_participants` (`conversation_id`,`user_id`)"
+    },
+    {
+      "name": "fk_proposal_schedule",
+      "table": "room_viewing_proposals",
+      "columns": [
+        "scheduled_viewing_id",
+        "room_id",
+        "tenant_id"
+      ],
+      "target": "room_viewing_requests",
+      "targetColumns": [
+        "id",
+        "room_id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_proposal_schedule` FOREIGN KEY (`scheduled_viewing_id`,`room_id`,`tenant_id`) REFERENCES `room_viewing_requests` (`id`,`room_id`,`tenant_id`)"
+    },
+    {
+      "name": "fk_house_proof_house",
+      "table": "rental_house_verifications",
+      "columns": [
+        "house_id"
+      ],
+      "target": "rental_houses",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_house_proof_house FOREIGN KEY (house_id) REFERENCES rental_houses(id)"
+    },
+    {
+      "name": "fk_house_proof_applicant",
+      "table": "rental_house_verifications",
+      "columns": [
+        "applicant_landlord_id"
+      ],
+      "target": "landlords",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_house_proof_applicant FOREIGN KEY (applicant_landlord_id) REFERENCES landlords(id)"
+    },
+    {
+      "name": "fk_house_proof_reviewer",
+      "table": "rental_house_verifications",
+      "columns": [
+        "reviewed_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_house_proof_reviewer FOREIGN KEY (reviewed_by_id) REFERENCES admins(id)"
+    },
+    {
+      "name": "fk_house_proof_revoker",
+      "table": "rental_house_verifications",
+      "columns": [
+        "revoked_by_id"
+      ],
+      "target": "admins",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_house_proof_revoker FOREIGN KEY (revoked_by_id) REFERENCES admins(id)"
+    },
+    {
+      "name": "fk_house_document_verification",
+      "table": "house_verification_documents",
+      "columns": [
+        "verification_id"
+      ],
+      "target": "rental_house_verifications",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_house_document_verification FOREIGN KEY (verification_id) REFERENCES rental_house_verifications(id)"
+    },
+    {
+      "name": "fk_house_document_file",
+      "table": "house_verification_documents",
+      "columns": [
+        "file_id"
+      ],
+      "target": "files",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_house_document_file FOREIGN KEY (file_id) REFERENCES files(id)"
+    },
+    {
+      "name": "fk_api_inquiry_post",
+      "table": "api_room_inquiries",
+      "columns": [
+        "post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_api_inquiry_post FOREIGN KEY (post_id) REFERENCES posts(id)"
+    },
+    {
+      "name": "fk_api_inquiry_conversation",
+      "table": "api_room_inquiries",
+      "columns": [
+        "conversation_id"
+      ],
+      "target": "conversations",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_api_inquiry_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id)"
+    },
+    {
+      "name": "fk_embedding_post",
+      "table": "post_embeddings",
+      "columns": [
+        "post_id"
+      ],
+      "target": "posts",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_embedding_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "fk_room_search_profile_tenant",
+      "table": "room_search_profiles",
+      "columns": [
+        "tenant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_room_search_profile_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "fk_room_saved_search_tenant",
+      "table": "room_saved_searches",
+      "columns": [
+        "tenant_id"
+      ],
+      "target": "tenants",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_room_saved_search_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "fk_feedback_low",
+      "table": "roommate_pair_feedback",
+      "columns": [
+        "low_profile_id"
+      ],
+      "target": "roommate_profiles",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_feedback_low FOREIGN KEY (low_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "fk_feedback_high",
+      "table": "roommate_pair_feedback",
+      "columns": [
+        "high_profile_id"
+      ],
+      "target": "roommate_profiles",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT fk_feedback_high FOREIGN KEY (high_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE"
+    }
+  ],
+  "applicationRules": [
+    {
+      "check": "ck_users_role",
+      "entity": "User",
+      "setter": "setRole",
+      "values": [
+        "TENANT",
+        "LANDLORD",
+        "ADMIN"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_users_status",
+      "entity": "User",
+      "setter": "setStatus",
+      "values": [
+        "ACTIVE",
+        "LOCKED",
+        "DISABLED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_files_purpose",
+      "entity": "FileAsset",
+      "setter": "setPurpose",
+      "values": [
+        "AVATAR",
+        "POST_IMAGE",
+        "IDENTITY",
+        "LANDLORD_PROOF",
+        "CONTRACT",
+        "REPORT_EVIDENCE",
+        "CHAT_IMAGE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_files_visibility",
+      "entity": "FileAsset",
+      "setter": "setVisibility",
+      "values": [
+        "PUBLIC",
+        "PRIVATE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_files_status",
+      "entity": "FileAsset",
+      "setter": "setStatus",
+      "values": [
+        "STAGED",
+        "ACTIVE",
+        "ARCHIVED",
+        "DELETED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_landlord_verifications_status",
+      "entity": "LandlordVerification",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "WITHDRAWN"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_tenant_identity_verifications_status",
+      "entity": "TenantIdentityVerification",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "WITHDRAWN"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_verification_tokens_purpose",
+      "entity": "VerificationToken",
+      "setter": "setPurpose",
+      "values": [
+        "PHONE_VERIFICATION",
+        "PASSWORD_RESET_OTP",
+        "PASSWORD_RESET_GRANT"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_rooms_status",
+      "entity": "Room",
+      "setter": "setStatus",
+      "values": [
+        "AVAILABLE",
+        "RESERVED",
+        "OCCUPIED",
+        "MAINTENANCE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_house_services_default_method",
+      "entity": "HouseServiceConfig",
+      "setter": "setDefaultCalculationMethod",
+      "values": [
+        "METERED",
+        "PER_PERSON",
+        "PER_ROOM"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_posts_status",
+      "entity": "Post",
+      "setter": "setStatus",
+      "values": [
+        "DRAFT",
+        "PENDING_REVIEW",
+        "APPROVED",
+        "REJECTED",
+        "HIDDEN"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_posts_availability_status",
+      "entity": "Post",
+      "setter": "setAvailabilityStatus",
+      "values": [
+        "OPEN",
+        "FULL",
+        "STALE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_room_viewing_requests_status",
+      "entity": "Viewing",
+      "setter": "setStatus",
+      "values": [
+        "SCHEDULED",
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_room_viewing_requests_rental_decision",
+      "entity": "Viewing",
+      "setter": "setRentalDecision",
+      "values": [
+        "WAITING",
+        "AGREED",
+        "DECLINED",
+        "WITHDRAWN"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_rep_history_event",
+      "entity": "RepresentativeHistory",
+      "setter": "setEventType",
+      "values": [
+        "INITIAL",
+        "HANDOVER",
+        "LEGACY_BASELINE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_contracts_source",
+      "entity": "Contract",
+      "setter": "setSource",
+      "values": [
+        "NEW_RENTAL",
+        "PAPER_IMPORT",
+        "TRANSFER",
+        "REPLACEMENT"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_contracts_status",
+      "entity": "Contract",
+      "setter": "setStatus",
+      "values": [
+        "DRAFT",
+        "PENDING_CONFIRMATION",
+        "CONFIRMED",
+        "ACTIVE",
+        "EXPIRED",
+        "TERMINATED",
+        "CANCELLED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_room_tenants_status",
+      "entity": "RoomTenant",
+      "setter": "setStatus",
+      "values": [
+        "PLANNED",
+        "ACTIVE",
+        "LEFT",
+        "CANCELLED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_room_tenants_intake_source",
+      "entity": "RoomTenant",
+      "setter": "setIntakeSource",
+      "values": [
+        "INITIAL_CONTRACT",
+        "APPROVED_JOIN",
+        "PAPER_IMPORT",
+        "TRANSFER"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_contract_revisions_kind",
+      "entity": "ContractRevision",
+      "setter": "setKind",
+      "values": [
+        "INITIAL",
+        "RENEWAL",
+        "TERMINATION",
+        "TRANSFER",
+        "REPLACEMENT",
+        "PAPER_IMPORT"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_contract_revisions_status",
+      "entity": "ContractRevision",
+      "setter": "setStatus",
+      "values": [
+        "DRAFT",
+        "PENDING_CONFIRMATION",
+        "CONFIRMED",
+        "IMPORTED",
+        "SUPERSEDED",
+        "CANCELLED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_contract_change_requests_type",
+      "entity": "ContractChangeRequest",
+      "setter": "setType",
+      "values": [
+        "RENEWAL",
+        "TERMINATION",
+        "TRANSFER"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_contract_change_requests_status",
+      "entity": "ContractChangeRequest",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "APPROVED_WAITING_CONFIRMATION",
+        "READY_TO_APPLY",
+        "COMPLETED",
+        "REJECTED",
+        "CANCELLED",
+        "EXPIRED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_occupant_join_requests_status",
+      "entity": "OccupantJoinRequest",
+      "setter": "setStatus",
+      "values": [
+        "PENDING_CONSENT",
+        "PENDING_LANDLORD",
+        "APPROVED",
+        "COMPLETED",
+        "REJECTED",
+        "CANCELLED",
+        "EXPIRED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_roommate_profiles_housing_status",
+      "entity": "RoommateProfile",
+      "setter": "setHousingStatus",
+      "values": [
+        "NO_ACCOMMODATION",
+        "IN_SYSTEM",
+        "EXTERNAL"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_lifestyle_criteria_value_type",
+      "entity": "LifestyleCriterion",
+      "setter": "setValueType",
+      "values": [
+        "BOOLEAN",
+        "NUMBER",
+        "CATEGORY",
+        "TIME",
+        "RANGE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_roommate_requests_scenario",
+      "entity": "RoommateRequest",
+      "setter": "setScenario",
+      "values": [
+        "SEARCH_TOGETHER",
+        "JOIN_SYSTEM_ROOM",
+        "JOIN_EXTERNAL_HOME"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_roommate_requests_status",
+      "entity": "RoommateRequest",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "ACCEPTED",
+        "REJECTED",
+        "CANCELLED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_invoices_status",
+      "entity": "Invoice",
+      "setter": "setStatus",
+      "values": [
+        "DRAFT",
+        "UNPAID",
+        "PAID",
+        "OVERDUE",
+        "CANCELLED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_invoice_items_type",
+      "entity": "InvoiceItem",
+      "setter": "setItemType",
+      "values": [
+        "RENT",
+        "SERVICE",
+        "OTHER",
+        "DISCOUNT"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_reviews_status",
+      "entity": "Review",
+      "setter": "setStatus",
+      "values": [
+        "PUBLISHED",
+        "HIDDEN",
+        "DELETED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_conversations_type",
+      "entity": "Conversation",
+      "setter": "setType",
+      "values": [
+        "ROOM_INQUIRY",
+        "ROOMMATE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_chat_messages_message_type",
+      "entity": "ChatMessage",
+      "setter": "setMessageType",
+      "values": [
+        "TEXT",
+        "IMAGE",
+        "SYSTEM",
+        "POST_SHARE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_reports_type",
+      "entity": "Report",
+      "setter": "setType",
+      "values": [
+        "VIOLATION",
+        "DISPUTE"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_reports_status",
+      "entity": "Report",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "INVESTIGATING",
+        "RESOLVED",
+        "DISMISSED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_proposal_status",
+      "entity": "ViewingProposal",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "ACCEPTED",
+        "REJECTED",
+        "WITHDRAWN",
+        "EXPIRED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_house_right_type",
+      "entity": "RentalHouseVerification",
+      "setter": "setRightType",
+      "values": [
+        "OWNER",
+        "AUTHORIZED",
+        "SUBLESSOR"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_house_proof_status",
+      "entity": "RentalHouseVerification",
+      "setter": "setStatus",
+      "values": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "WITHDRAWN",
+        "REVOKED",
+        "EXPIRED",
+        "SUPERSEDED"
+      ],
+      "nullable": false
+    },
+    {
+      "check": "ck_room_services_method_override",
+      "entity": "RoomServiceSetting",
+      "setter": "setCalculationMethodOverride",
+      "values": [
+        "METERED",
+        "PER_PERSON",
+        "PER_ROOM"
+      ],
+      "nullable": true
+    }
+  ],
+  "scalarRules": [
+    {
+      "check": "ck_contracts_rent_amount",
+      "entity": "Contract",
+      "setter": "setRentAmount",
+      "javaType": "BigDecimal",
+      "validator": "nonNegative"
+    },
+    {
+      "check": "ck_contracts_deposit_amount",
+      "entity": "Contract",
+      "setter": "setDepositAmount",
+      "javaType": "BigDecimal",
+      "validator": "nonNegative"
+    },
+    {
+      "check": "ck_contract_revisions_rent_amount",
+      "entity": "ContractRevision",
+      "setter": "setRentAmount",
+      "javaType": "BigDecimal",
+      "validator": "nonNegative"
+    },
+    {
+      "check": "ck_contract_revisions_deposit_amount",
+      "entity": "ContractRevision",
+      "setter": "setDepositAmount",
+      "javaType": "BigDecimal",
+      "validator": "nonNegative"
+    },
+    {
+      "check": "ck_contract_revisions_number",
+      "entity": "ContractRevision",
+      "setter": "setRevisionNumber",
+      "javaType": "Integer",
+      "validator": "positive"
+    },
+    {
+      "check": "ck_contract_templates_version",
+      "entity": "ContractTemplate",
+      "setter": "setVersion",
+      "javaType": "Integer",
+      "validator": "positive"
+    },
+    {
+      "check": "ck_invoices_occupant_count",
+      "entity": "Invoice",
+      "setter": "setOccupantCountAtBilling",
+      "javaType": "Integer",
+      "validator": "nonNegative"
+    },
+    {
+      "check": "ck_invoices_period",
+      "entity": "Invoice",
+      "setter": "setBillingPeriod",
+      "javaType": "LocalDate",
+      "validator": "monthStart"
+    }
+  ],
+  "lookupRequirements": [
+    {
+      "table": "users",
+      "columns": [
+        "locked_by_id"
+      ]
+    },
+    {
+      "table": "tenants",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "landlords",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "admins",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table": "personal_profiles",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table": "personal_profiles",
+      "columns": [
+        "avatar_file_id"
+      ]
+    },
+    {
+      "table": "files",
+      "columns": [
+        "owner_user_id"
+      ]
+    },
+    {
+      "table": "files",
+      "columns": [
+        "report_id"
+      ]
+    },
+    {
+      "table": "files",
+      "columns": [
+        "chat_message_id"
+      ]
+    },
+    {
+      "table": "files",
+      "columns": [
+        "landlord_verification_id"
+      ]
+    },
+    {
+      "table": "landlord_verifications",
+      "columns": [
+        "applicant_user_id"
+      ]
+    },
+    {
+      "table": "landlord_verifications",
+      "columns": [
+        "identity_file_id"
+      ]
+    },
+    {
+      "table": "landlord_verifications",
+      "columns": [
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "tenant_identity_verifications",
+      "columns": [
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "tenant_identity_verifications",
+      "columns": [
+        "identity_file_id"
+      ]
+    },
+    {
+      "table": "tenant_identity_verifications",
+      "columns": [
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "auth_sessions",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table": "verification_tokens",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table": "rental_houses",
+      "columns": [
+        "landlord_id"
+      ]
+    },
+    {
+      "table": "rooms",
+      "columns": [
+        "house_id"
+      ]
+    },
+    {
+      "table": "house_services",
+      "columns": [
+        "house_id"
+      ]
+    },
+    {
+      "table": "room_services",
+      "columns": [
+        "room_id",
+        "house_id"
+      ]
+    },
+    {
+      "table": "room_services",
+      "columns": [
+        "house_service_id",
+        "house_id"
+      ]
+    },
+    {
+      "table": "posts",
+      "columns": [
+        "house_id",
+        "landlord_id"
+      ]
+    },
+    {
+      "table": "posts",
+      "columns": [
+        "room_id",
+        "house_id"
+      ]
+    },
+    {
+      "table": "posts",
+      "columns": [
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "posts",
+      "columns": [
+        "hidden_by_id"
+      ]
+    },
+    {
+      "table": "post_images",
+      "columns": [
+        "post_id"
+      ]
+    },
+    {
+      "table": "post_images",
+      "columns": [
+        "file_id"
+      ]
+    },
+    {
+      "table": "post_amenities",
+      "columns": [
+        "post_id"
+      ]
+    },
+    {
+      "table": "favorite_posts",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table": "favorite_posts",
+      "columns": [
+        "post_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "room_id",
+        "house_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "house_id",
+        "created_by_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "conversation_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "conversation_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "conversation_id",
+        "created_by_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "attendance_confirmed_by_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "rental_decided_by_id"
+      ]
+    },
+    {
+      "table": "room_viewing_requests",
+      "columns": [
+        "cancelled_by_id"
+      ]
+    },
+    {
+      "table": "contract_templates",
+      "columns": [
+        "created_by_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "room_id",
+        "house_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "house_id",
+        "landlord_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "viewing_id",
+        "room_id",
+        "viewing_tenant_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "previous_contract_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "paper_document_file_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "id",
+        "representative_room_tenant_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "id",
+        "initial_representative_room_tenant_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "id",
+        "initial_representative_room_tenant_id",
+        "viewing_tenant_id"
+      ]
+    },
+    {
+      "table": "contracts",
+      "columns": [
+        "id",
+        "current_revision_id"
+      ]
+    },
+    {
+      "table": "room_tenants",
+      "columns": [
+        "contract_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "room_tenants",
+      "columns": [
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "room_tenants",
+      "columns": [
+        "join_request_id",
+        "contract_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "room_tenants",
+      "columns": [
+        "contract_id",
+        "move_in_confirmed_by_id"
+      ]
+    },
+    {
+      "table": "room_tenants",
+      "columns": [
+        "contract_id",
+        "move_out_confirmed_by_id"
+      ]
+    },
+    {
+      "table": "room_tenants",
+      "columns": [
+        "account_linked_by_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "contract_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "template_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "created_by_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "contract_id",
+        "landlord_confirmed_by_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "representative_room_tenant_id",
+        "tenant_confirmed_by_id"
+      ]
+    },
+    {
+      "table": "contract_revisions",
+      "columns": [
+        "document_file_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "representative_room_tenant_id",
+        "requested_by_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "base_revision_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "proposed_revision_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "target_room_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "result_contract_id",
+        "target_room_id",
+        "contract_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "representative_room_tenant_id",
+        "tenant_confirmed_by_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "contract_id",
+        "applied_by_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "contract_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "source_roommate_request_id",
+        "contract_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "applicant_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "requested_by_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "representative_room_tenant_id",
+        "representative_consented_by_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "applicant_consented_by_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "contract_id",
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "id",
+        "contract_id",
+        "applicant_id",
+        "completed_room_tenant_id"
+      ]
+    },
+    {
+      "table": "roommate_profiles",
+      "columns": [
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "roommate_profiles",
+      "columns": [
+        "current_room_tenant_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "profile_lifestyles",
+      "columns": [
+        "profile_id"
+      ]
+    },
+    {
+      "table": "profile_lifestyles",
+      "columns": [
+        "criterion_id"
+      ]
+    },
+    {
+      "table": "roommate_requests",
+      "columns": [
+        "sender_id"
+      ]
+    },
+    {
+      "table": "roommate_requests",
+      "columns": [
+        "receiver_id"
+      ]
+    },
+    {
+      "table": "roommate_requests",
+      "columns": [
+        "target_contract_id"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "contract_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "contract_id",
+        "contract_revision_id"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "contract_id",
+        "payer_room_tenant_id"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "replacement_of_id",
+        "contract_id",
+        "billing_period"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "created_by_id"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "paid_by_id"
+      ]
+    },
+    {
+      "table": "invoices",
+      "columns": [
+        "cancelled_by_id"
+      ]
+    },
+    {
+      "table": "invoice_items",
+      "columns": [
+        "invoice_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "invoice_items",
+      "columns": [
+        "room_service_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "reviews",
+      "columns": [
+        "room_tenant_id",
+        "contract_id",
+        "room_id",
+        "reviewer_id"
+      ]
+    },
+    {
+      "table": "reviews",
+      "columns": [
+        "hidden_by_id"
+      ]
+    },
+    {
+      "table": "conversations",
+      "columns": [
+        "room_id"
+      ]
+    },
+    {
+      "table": "conversations",
+      "columns": [
+        "post_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "conversations",
+      "columns": [
+        "roommate_request_id"
+      ]
+    },
+    {
+      "table": "conversations",
+      "columns": [
+        "id",
+        "last_message_id"
+      ]
+    },
+    {
+      "table": "conversation_participants",
+      "columns": [
+        "conversation_id"
+      ]
+    },
+    {
+      "table": "conversation_participants",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table": "chat_messages",
+      "columns": [
+        "conversation_id",
+        "sender_id"
+      ]
+    },
+    {
+      "table": "chat_messages",
+      "columns": [
+        "shared_post_id"
+      ]
+    },
+    {
+      "table": "notifications",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table": "reports",
+      "columns": [
+        "reporter_id"
+      ]
+    },
+    {
+      "table": "reports",
+      "columns": [
+        "reported_user_id"
+      ]
+    },
+    {
+      "table": "reports",
+      "columns": [
+        "reported_post_id"
+      ]
+    },
+    {
+      "table": "reports",
+      "columns": [
+        "contract_id"
+      ]
+    },
+    {
+      "table": "reports",
+      "columns": [
+        "roommate_request_id"
+      ]
+    },
+    {
+      "table": "reports",
+      "columns": [
+        "handled_by_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "actor_user_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "target_user_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "target_post_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "target_report_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "related_report_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "target_landlord_verification_id"
+      ]
+    },
+    {
+      "table": "moderation_actions",
+      "columns": [
+        "target_tenant_verification_id"
+      ]
+    },
+    {
+      "table": "contract_change_requests",
+      "columns": [
+        "cancelled_by_id"
+      ]
+    },
+    {
+      "table": "occupant_join_requests",
+      "columns": [
+        "cancelled_by_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "room_tenant_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "room_tenant_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "previous_history_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "previous_room_tenant_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "basis_revision_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "recorded_by_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "consent_recorded_by_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "room_tenant_id",
+        "consented_by_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "contract_id",
+        "ended_by_id"
+      ]
+    },
+    {
+      "table": "contract_representative_history",
+      "columns": [
+        "consent_file_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "room_id",
+        "house_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "house_id",
+        "landlord_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "conversation_id",
+        "room_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "conversation_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "conversation_id",
+        "landlord_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "withdrawn_by_id"
+      ]
+    },
+    {
+      "table": "room_viewing_proposals",
+      "columns": [
+        "scheduled_viewing_id",
+        "room_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "rental_house_verifications",
+      "columns": [
+        "house_id"
+      ]
+    },
+    {
+      "table": "rental_house_verifications",
+      "columns": [
+        "applicant_landlord_id"
+      ]
+    },
+    {
+      "table": "rental_house_verifications",
+      "columns": [
+        "reviewed_by_id"
+      ]
+    },
+    {
+      "table": "rental_house_verifications",
+      "columns": [
+        "revoked_by_id"
+      ]
+    },
+    {
+      "table": "house_verification_documents",
+      "columns": [
+        "verification_id"
+      ]
+    },
+    {
+      "table": "house_verification_documents",
+      "columns": [
+        "file_id"
+      ]
+    },
+    {
+      "table": "api_room_inquiries",
+      "columns": [
+        "post_id"
+      ]
+    },
+    {
+      "table": "api_room_inquiries",
+      "columns": [
+        "conversation_id"
+      ]
+    },
+    {
+      "table": "post_embeddings",
+      "columns": [
+        "post_id"
+      ]
+    },
+    {
+      "table": "room_search_profiles",
+      "columns": [
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "room_saved_searches",
+      "columns": [
+        "tenant_id"
+      ]
+    },
+    {
+      "table": "roommate_pair_feedback",
+      "columns": [
+        "low_profile_id"
+      ]
+    },
+    {
+      "table": "roommate_pair_feedback",
+      "columns": [
+        "high_profile_id"
+      ]
+    }
+  ],
+  "retainedCheckCount": 81,
+  "explicitIndexesAdded": 85,
+  "retiredFeatureChecks": [
+    "ck_verification_tokens_link_target"
+  ],
+  "retiredFeatureForeignKeys": [
+    "fk_tokens_occupant",
+    "fk_house_services_catalog"
+  ],
+  "retiredTables": [
+    "rental_services"
+  ],
+  "retiredTableChecks": [
+    "ck_rental_services_default_calculation_method"
+  ]
+}

@@ -21,6 +21,7 @@ export type HabitDraft = {
 export type RoommateDraft = {
     housingStatus: string;
     preferredLocation: string;
+    preferredAreaCode: string;
     availableFrom: string;
     preferredGender: string;
     budgetMin: string;
@@ -32,7 +33,7 @@ export type RoommateDraft = {
 };
 
 export const housingChoices: Choice[] = [
-    ["NO_ACCOMMODATION", "Đang tìm chỗ ở"], ["EXTERNAL", "Có chỗ ở ngoài Trọday"],
+    ["NO_ACCOMMODATION", "Đang tìm chỗ ở"], ["EXTERNAL", "Có chỗ ở ngoài trọDay"],
 ];
 export const genderChoices: Choice[] = [
     ["ANY", "Không giới hạn"], ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Giới tính thứ ba"],
@@ -63,6 +64,8 @@ export function lifestyleName(code: unknown, name: unknown) {
 }
 
 export const blankHabit: HabitDraft = { self: "", preferred: "", importance: "3", mandatory: false };
+
+export { readAreas as roommateAreas, searchAreas as searchRoommateAreas } from "./areas.ts";
 
 function decoded(value: unknown): unknown {
     if (typeof value !== "string") return value;
@@ -103,6 +106,7 @@ export function roommateDraft(input: unknown, values: unknown): RoommateDraft {
     return {
         housingStatus: String(profile.housingStatus ?? "NO_ACCOMMODATION"),
         preferredLocation: String(profile.preferredLocation ?? ""),
+        preferredAreaCode: String(profile.preferredAreaCode ?? ""),
         availableFrom: String(profile.availableFrom ?? local.toISOString().slice(0, 10)),
         preferredGender: String(profile.preferredGender || "ANY"),
         budgetMin: String(profile.budgetMin ?? ""),
@@ -136,10 +140,9 @@ function lifestyleValue(criterion: LifestyleCriterion, input: string, self: bool
 }
 
 export function roommateProfileBody(draft: RoommateDraft, criteria: LifestyleCriterion[]) {
-    const location = draft.preferredLocation.trim();
     const date = draft.availableFrom.trim();
     const parsed = new Date(date);
-    if (!location || location.length > 500) throw new Error("Nhập khu vực mong muốn, tối đa 500 ký tự.");
+    if (!draft.preferredAreaCode) throw new Error("Vui lòng chọn khu vực từ danh sách.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date)
         throw new Error("Nhập ngày có thể ở ghép theo định dạng YYYY-MM-DD.");
     const budget = (input: string) => {
@@ -163,7 +166,7 @@ export function roommateProfileBody(draft: RoommateDraft, criteria: LifestyleCri
     return {
         housingStatus: draft.housingStatus,
         externalContext: draft.housingStatus === "EXTERNAL" ? draft.externalContext.trim() : null,
-        preferredLocation: location,
+        preferredAreaCode: draft.preferredAreaCode,
         preferredGender: draft.preferredGender,
         availableFrom: date,
         budgetMin: min,

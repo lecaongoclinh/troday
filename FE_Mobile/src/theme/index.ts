@@ -21,7 +21,7 @@ export const fonts = {
   bold: "BeVietnamPro_700Bold",
 };
 export const ui = StyleSheet.create({
-  body: { padding: 18, gap: 16, paddingBottom: 28 },
+  body: { width: "100%", minWidth: 0, padding: 18, gap: 16, paddingBottom: 28 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   between: {
     flexDirection: "row",

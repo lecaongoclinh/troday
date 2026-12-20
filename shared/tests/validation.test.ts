@@ -9,7 +9,7 @@ const c = JSON.parse(
     readFileSync(new URL("../api/contract.json", import.meta.url), "utf8"),
 );
 const check = (n: number, raw: Record<string, unknown>) => {
-    const e = c.endpoints[n - 1];
+    const e = c.endpoints.find((entry: { id: string }) => entry.id === `API-${String(n).padStart(3, "0")}`);
     return validate(
         e.input || "",
         e.inputFields,

@@ -37,7 +37,9 @@ export function AppShell() {
             ? ["dashboard", "properties", "chats", "invoices"]
             : app.role === "admin"
               ? ["dashboard", "verifications", "moderation", "profile"]
-              : ["discover", "favorites", "chats", "profile"];
+              : app.role === "tenant"
+                ? ["discover", "favorites", "chats", "roommates"]
+                : ["discover", "favorites", "chats", "profile"];
     const signedIn = Boolean(app.user);
     const counts = useApi(signedIn ? 87 : null);
     useForegroundRefresh(signedIn, counts.refresh);
@@ -57,14 +59,13 @@ export function AppShell() {
             <View style={s.header}>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Trọday, trang chủ"
+                    accessibilityLabel="trọDay, trang chủ"
                     style={ui.row}
                     onPress={() => setActive(primary[0])}
                 >
                     <View>
                         <Text style={s.wordmark}>
-                            trọ<Text style={{ color: colors.coral }}>day</Text>
-                            <Text style={{ color: colors.teal }}>.</Text>
+                            trọ<Text style={{ color: colors.coral }}>Day</Text>
                         </Text>
                     </View>
                 </Pressable>
@@ -101,7 +102,7 @@ export function AppShell() {
                     </Pressable>
                 </View>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0, width: "100%" }}>
                 <FeatureScreen key={`${app.role}:${active}`} feature={active} />
             </View>
             <View
@@ -149,6 +150,8 @@ export function AppShell() {
                                   ? "Trang chủ"
                                   : key === "favorites"
                                     ? "Đã lưu"
+                                    : key === "roommates"
+                                      ? "Ở ghép"
                                     : features[key].title}
                         </Text>
                     </Pressable>
@@ -211,7 +214,7 @@ export function AppShell() {
                                 { marginTop: 5, marginBottom: 20 },
                             ]}
                         >
-                            Mọi thứ bạn cần, ngay trong Trọday.
+                            Mọi thứ bạn cần, ngay trong trọDay
                         </Text>
                         <ScrollView
                             contentContainerStyle={{
@@ -261,7 +264,7 @@ function UnreadCountBadge({ count, testID }: { count: number; testID: string }) 
     </View>;
 }
 const s = StyleSheet.create({
-    app: { flex: 1, backgroundColor: colors.page },
+    app: { flex: 1, minWidth: 0, width: "100%", backgroundColor: colors.page },
     header: {
         paddingHorizontal: 18,
         paddingTop: 9,

@@ -79,7 +79,7 @@ async function main() {
     );
     assert.match(
         javaDto,
-        /record ApiResponseDto<T>\(boolean success, String api, String method, T data,\s*Instant timestamp\)/,
+        /record ApiResponseDto<T>\(\s*boolean success, String api, String method, T data,\s*Instant timestamp\)/,
     );
     const beEnvelope = (data) => ({
         success: true,

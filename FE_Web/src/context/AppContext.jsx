@@ -129,7 +129,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     document.body.dataset.role = route.role; document.body.dataset.view = route.view;
     document.body.classList.toggle('auth-open', AUTH_VIEWS.includes(route.view));
-    document.title = `${NAV[route.role].find(([key]) => key === route.view)?.[1] || ({ detail: 'Chi tiết tin', 'room-detail': 'Chi tiết phòng', login: 'Đăng nhập', register: 'Đăng ký', 'forgot-password': 'Quên mật khẩu' })[route.view] || 'Trọday'} · Trọday`;
+    document.title = `${NAV[route.role].find(([key]) => key === route.view)?.[1] || ({ detail: 'Chi tiết tin', 'room-detail': 'Chi tiết phòng', login: 'Đăng nhập', register: 'Đăng ký', 'forgot-password': 'Quên mật khẩu' })[route.view] || 'trọDay'} · trọDay`;
   }, [route]);
   const execute = async (action, { refreshInBackground = false } = {}) => {
     if (!sessionRef.current) { navigate('login'); throw new Error('Vui lòng đăng nhập để tiếp tục.'); }

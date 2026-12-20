@@ -22,6 +22,8 @@ import { InvoiceServiceFields } from "./InvoiceServiceFields";
 import { ViewingScheduleFields } from "./ViewingScheduleFields";
 import { NewContractFields } from "./NewContractFields";
 import { RoommateMoveInFields } from "./RoommateMoveInFields";
+import { AreaPicker } from "./AreaPicker";
+import { areaSelectionError } from "../../../../shared/api/areas.ts";
 import { canInviteRoommate, inviteRoommateTitle } from "../resource-actions";
 import { connectedRoommates } from "../roommate-connections";
 import {
@@ -63,6 +65,7 @@ export function OperationScreen({
     const newInvoice = e.id === "API-147";
     const newContract = e.id === "API-103";
     const invitingRoommate = e.id === "API-118";
+    const houseForm = e.id === "API-030" || e.id === "API-032";
     const retrySamePayload = ["API-080", "API-092", "API-118"].includes(e.id);
     const directViewing = e.id === "API-097";
     const schedulingViewing = directViewing || e.id === "API-092";
@@ -75,7 +78,7 @@ export function OperationScreen({
     const [values, setValues] = useState<RecordValue>(() => {
         const initial: RecordValue = {};
         for (const f of e.inputFields) {
-            if (route.params.initial && f.name in route.params.initial)
+            if (route.params.initial && f.name in route.params.initial && !(houseForm && route.params.initial[f.name] === null))
                 initial[f.name] = route.params.initial[f.name];
             else if (f.type.endsWith("[]") && f.required) initial[f.name] = [];
         }
@@ -114,6 +117,7 @@ export function OperationScreen({
         [busy, setBusy] = useState(false),
         [confirm, setConfirm] = useState<RecordValue>();
     const [readings, setReadings] = useState<Record<string, MeterInput>>({});
+    const [areaPending, setAreaPending] = useState(false);
     const [appliedTemplateId, setAppliedTemplateId] = useState<string>();
     const selectedConversation = useApi(directViewing && !viewingContext && typeof values.conversationId === "string" ? 78 : null,
         { params: { conversationId: String(values.conversationId ?? "") } });
@@ -327,6 +331,7 @@ export function OperationScreen({
         );
         const paths = validate("", pathFields, params, schemas);
         const next = { ...checked.errors, ...paths.errors };
+        if (houseForm && (areaPending || !values.provinceCode)) next.provinceCode = areaSelectionError;
         if (newContract) {
             if (form.startDate && form.startDate === form.endDate) next.endDate = "Ngày kết thúc phải sau ngày bắt đầu.";
             if (needsTemplate || (values.templateId && !template))
@@ -516,7 +521,7 @@ export function OperationScreen({
         );
     if (blocked || restrictedVersion)
         return (
-            <ScrollView contentContainerStyle={ui.body}>
+            <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
                 <Heading title={route.params.title ?? e.title} />
                 <EmptyState
                     icon="clock"
@@ -530,6 +535,7 @@ export function OperationScreen({
         );
     return (
         <ScrollView
+            style={{ width: "100%", minWidth: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={ui.body}
         >
@@ -613,6 +619,7 @@ export function OperationScreen({
                         fields={formFields.filter(
                             (f) =>
                                 !route.params.lockedFields?.includes(f.name) &&
+                                !(houseForm && ["provinceCode", "localityCode", "areaLabel"].includes(f.name)) &&
                                 !(schedulingViewing && ["startsAt", "durationMinutes", "notes"].includes(f.name)) &&
                                 !(directViewing && ["roomId", "tenantId"].includes(f.name)) &&
                                 !(
@@ -662,6 +669,11 @@ export function OperationScreen({
                             : "Nhấn nút bên dưới để thực hiện."}
                     </Text>
                 )}
+                {houseForm && <AreaPicker label="Khu vực nhà trọ" value={values} mode="hierarchical" required disabled={busy || attempt.current.uncertain}
+                    error={errors.provinceCode} onPendingChange={setAreaPending} onChange={area => {
+                        setValues(current => ({ ...current, ...area, localityCode: area.localityCode || null }));
+                        setErrors(current => ({ ...current, provinceCode: "" }));
+                    }} />}
                 {schedulingViewing && <ViewingScheduleFields values={values} errors={errors}
                     disabled={busy || attempt.current.uncertain} onChange={(field, value) => {
                         setValues(current => ({ ...current, [field]: value }));

@@ -13,6 +13,8 @@ import { ui } from "../theme";
 export function QuickActionButton({
     id,
     title,
+    shortTitle,
+    stacked,
     params,
     body,
     onSuccess,
@@ -22,6 +24,8 @@ export function QuickActionButton({
 }: {
     id: number;
     title: string;
+    shortTitle?: string;
+    stacked?: boolean;
     params?: Record<string, string>;
     body?: RecordValue;
     onSuccess?: (data: unknown) => void;
@@ -75,6 +79,8 @@ export function QuickActionButton({
         <View style={{ gap: 8 }}>
             <Button
                 title={title}
+                shortTitle={shortTitle}
+                stacked={stacked}
                 icon={icon}
                 secondary={secondary}
                 loading={busy}

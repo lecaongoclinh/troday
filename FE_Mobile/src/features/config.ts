@@ -119,7 +119,7 @@ export const features: Record<FeatureKey, FeatureConfig> = {
     services: {
         key: "services",
         title: "Dịch vụ",
-        subtitle: "Danh mục dịch vụ và đơn giá.",
+        subtitle: "Quản lý dịch vụ theo từng nhà và áp dụng cho phòng.",
         icon: "zap",
         read: 29,
         detail: 31,

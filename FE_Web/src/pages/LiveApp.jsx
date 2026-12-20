@@ -673,7 +673,7 @@ export function LiveProfile() {
         state = useApi(3);
     useEffect(() => {
         if (state.result?.data?.fullName)
-            document.title = `${state.result.data.fullName} · Trọday`;
+            document.title = `${state.result.data.fullName} · trọDay`;
     }, [state.result]);
     return (
         <>
@@ -690,7 +690,7 @@ export function LiveProfile() {
                     <RecordDetails data={state.result?.data} />
                 </div>
                 <div className="api-action-bar">
-                    {[4, 5, 18, 22, 6, 9, 28, 170]
+                    {[4, 5, 18, 22, 6, 9, 170]
                         .filter((id) =>
                             allowed(
                                 endpoint(id),
@@ -773,7 +773,7 @@ export function LiveDialogs() {
                     {app.dialog.type === "operation"
                         ? endpoint(app.dialog.endpointId).title
                         : app.dialog.type === "connection"
-                          ? "Kết nối Trọday"
+                          ? "Kết nối trọDay"
                           : "Tiện ích"}
                 </h2>
                 <button
@@ -980,29 +980,6 @@ function Operation({ operation }) {
             <div className="api-stack">
                 <p role="status">Thao tác đã được máy chủ xác nhận.</p>
                 <RecordDetails data={result} />
-                {spec.id === "API-027" && result?.selector && result?.token && (
-                    <Button
-                        onClick={() =>
-                            navigator.clipboard
-                                .writeText(
-                                    JSON.stringify({
-                                        selector: result.selector,
-                                        token: result.token,
-                                    }),
-                                )
-                                .then(() =>
-                                    app.notify("Đã sao chép lời mời liên kết."),
-                                )
-                                .catch(() =>
-                                    app.notify(
-                                        "Trình duyệt chưa cho phép sao chép.",
-                                    ),
-                                )
-                        }
-                    >
-                        Sao chép lời mời liên kết
-                    </Button>
-                )}
                 <Button onClick={app.closeDialog}>Đóng</Button>
             </div>
         );
@@ -1279,7 +1256,6 @@ function ReferenceField({ field, value, update, scope }) {
         conversationId: 77,
         postId: 57,
         templateId: 165,
-        serviceId: 137,
     };
     const member =
         [

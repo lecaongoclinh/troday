@@ -77,16 +77,21 @@ class Regressions(unittest.TestCase):
         self.assertEqual(200,status);self.assertIn('text/csv',headers['Content-Type']);self.assertTrue(content.startswith(b'\xef\xbb\xbf'))
 
     def test_03_roles_idempotency_and_house_version(self):
-        body={'name':'Regression House','address':'Address','provinceCode':'01'}
+        areas = data('/roommate-areas', self.owner['accessToken'])
+        area = next(area for area in areas if area['code'] == '00166')
+        body={'name':'Regression House','address':'Address','provinceCode':area['provinceCode'],
+              'localityCode':area['code'],'areaLabel':area['label']}
         self.assertEqual(403,call('/houses',self.a['accessToken'],body,'POST')[0])
         key={'Idempotency-Key':str(uuid.uuid4())}
         one=data('/houses',self.owner['accessToken'],body,'POST',key)
+        self.assertEqual(body['localityCode'], one['localityCode'])
         two=data('/houses',self.owner['accessToken'],body,'POST',key);self.assertEqual(one['id'],two['id'])
         self.assertEqual(409,call('/houses',self.owner['accessToken'],{**body,'name':'Other'},'POST',key)[0])
         hid=one['id'];self.assertEqual(428,call(f'/houses/{hid}',self.owner['accessToken'],{'name':'New'},'PATCH')[0])
         self.assertEqual(409,call(f'/houses/{hid}',self.owner['accessToken'],{'name':'New'},'PATCH',{'If-Match':'"0"'})[0])
-        changed=data(f'/houses/{hid}',self.owner['accessToken'],{'name':'New'},'PATCH',{'If-Match':'"'+str(one['rowVersion'])+'"'})
+        changed=data(f'/houses/{hid}',self.owner['accessToken'],{'name':'New','localityCode':None},'PATCH',{'If-Match':'"'+str(one['rowVersion'])+'"'})
         self.assertGreater(changed['rowVersion'],one['rowVersion'])
+        self.assertIsNone(changed['localityCode'])
         room=data(f'/houses/{hid}/rooms',self.owner['accessToken'],{'code':'EMPTY','area':20,'capacity':3,'rentAmount':1000000,'depositAmount':0},'POST')
         self.assertEqual(404,call('/rooms/'+str(room['id']))[0])
 
@@ -134,7 +139,7 @@ class Regressions(unittest.TestCase):
 
     def test_08_criteria_replace_and_accept_chat_end(self):
         for user in (self.a,self.b):
-            data('/me/roommate-profile',user['accessToken'],{'housingStatus':'NO_ACCOMMODATION','availableFrom':str(TODAY),'preferredLocation':'Ha Noi','budgetMin':0,'budgetMax':10000000,'active':True},'PUT')
+            data('/me/roommate-profile',user['accessToken'],{'housingStatus':'NO_ACCOMMODATION','availableFrom':str(TODAY),'preferredAreaCode':'01','budgetMin':0,'budgetMax':10000000,'active':True},'PUT')
         criterion=data('/admin/lifestyle-criteria',self.admin['accessToken'],{'code':'reg-'+uuid.uuid4().hex[:12],'name':'Regression Boolean','category':'TEST','valueType':'BOOLEAN','allowedValues':[True,False],'active':True},'POST')
         invalid={'criteria':[{'criterionId':criterion['id'],'selfValue':{'bad':True},'preferredValue':'bad','importance':1,'isMandatory':False}]}
         self.assertIn(call('/me/roommate-profile/lifestyles',self.a['accessToken'],invalid,'PUT')[0],(400,422))
@@ -153,6 +158,28 @@ class Regressions(unittest.TestCase):
         self.assertIsNotNone(setting['id']);self.assertEqual(0,float(setting['effectiveUnitPrice']))
         template=data('/admin/contract-templates',self.admin['accessToken'],{'name':'reg-'+uuid.uuid4().hex[:8],'content':'Terms'},'POST')
         self.assertIn(call(f"/admin/contract-templates/{template['id']}",self.admin['accessToken'],{'content':'Changed'},'PATCH')[0],(400,422))
+
+    def test_30_services_belong_to_the_house_and_rooms_choose_their_services(self):
+        token = self.owner['accessToken']
+        houses = [h for h in rows(data('/houses', token)) if h.get('rooms')]
+        self.assertGreaterEqual(len(houses), 2)
+        one, two = houses[:2]
+        body = {'name': 'House-only-' + uuid.uuid4().hex[:8], 'unit': 'month',
+                'unitPrice': 12345, 'calculationMethod': 'PER_ROOM', 'active': True}
+        service = data(f"/houses/{one['id']}/services", token, body, 'POST')
+        self.assertNotIn('serviceId', service)
+        other = data(f"/houses/{two['id']}/services", token, {**body, 'unitPrice': 23456}, 'POST')
+        self.assertNotEqual(service['id'], other['id'])
+        self.assertEqual(409, call(f"/houses/{one['id']}/services", token, body, 'POST')[0])
+        room = one['rooms'][0]['id']
+        url = f"/rooms/{room}/service-settings/{service['id']}"
+        setting = data(url, token, {'active': True}, 'PUT')
+        self.assertEqual(12345, float(setting['effectiveUnitPrice']))
+        self.assertEqual(0, float(data(url, token, {'unitPriceOverride': 0}, 'PUT')['effectiveUnitPrice']))
+        self.assertEqual(12345, float(data(url, token, {'unitPriceOverride': None}, 'PUT')['effectiveUnitPrice']))
+        self.assertEqual(422, call(f"/rooms/{room}/service-settings/{other['id']}", token, {'active': True}, 'PUT')[0])
+        for invalid in [{'name': ''}, {'unit': ''}, {'name': 'x' * 101}, {'calculationMethod': 'UNKNOWN'}]:
+            self.assertEqual(422, call(f"/houses/{one['id']}/services", token, {**body, **invalid}, 'POST')[0])
 
     def test_10_contract_revision_move_in_and_departure(self):
         user=self.new_user();uid=user['user']['id'];owner=self.owner['user']['id']
@@ -556,9 +583,18 @@ class Regressions(unittest.TestCase):
 
     def test_27_pair_feedback_is_explicit_private_and_bound_to_profile_versions(self):
         first, second = self.new_user(), self.new_user()
+        areas = data('/roommate-areas', first['accessToken'])
+        area = next(area for area in areas if area['code'] == '00166')
+        self.assertEqual('01', area['provinceCode'])
         body = {'housingStatus': 'NO_ACCOMMODATION', 'availableFrom': str(TODAY), 'active': True,
-                'preferredLocation': 'Cầu Giấy', 'budgetMin': 2000000, 'budgetMax': 3500000}
-        left = data('/me/roommate-profile', first['accessToken'], body, 'PUT')
+                'budgetMin': 2000000, 'budgetMax': 3500000}
+        profile_path = '/me/roommate-profile'
+        self.assertEqual(422, call(profile_path, first['accessToken'], {**body, 'preferredLocation': 'Cầu Giấy'}, 'PUT')[0])
+        self.assertEqual(422, call(profile_path, first['accessToken'], {**body, 'preferredAreaCode': '99999'}, 'PUT')[0])
+        body['preferredAreaCode'] = area['code']
+        left = data(profile_path, first['accessToken'], {**body, 'preferredLocation': 'Tên nhập tay'}, 'PUT')
+        self.assertEqual(area['label'], left['preferredLocation'])
+        self.assertEqual(area['code'], left['preferredAreaCode'])
         right = data('/me/roommate-profile', second['accessToken'], body, 'PUT')
         matches = [next(match for match in rows(data('/roommate-matches', user['accessToken']))
                         if match['profile']['id'] == target['id'])
@@ -620,6 +656,11 @@ class Regressions(unittest.TestCase):
             self.assertTrue(set(stored['amenities']).issubset(item['amenities']))
         sorted_result = data('/posts?useProfile=true&sort=rentAsc', tenant)
         self.assertEqual(result['totalItems'], sorted_result['totalItems'])
+        self.assertEqual(422, call(profile_path, tenant, {'provinceCode': '79', 'localityCode': '00166'}, 'PUT')[0])
+        ward_profile = data(profile_path, tenant, {'provinceCode': '01', 'localityCode': '00166'}, 'PUT')
+        self.assertEqual('00166', ward_profile['localityCode'])
+        self.assertEqual('Phường Cầu Giấy, Thành phố Hà Nội', ward_profile['areaLabel'])
+        self.assertEqual(ward_profile, data(profile_path, tenant))
 
     def test_29_saved_room_search_restores_filters_and_stays_separate_from_profile(self):
         tenant = self.a['accessToken']

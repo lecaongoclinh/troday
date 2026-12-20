@@ -85,8 +85,8 @@ function ProfileContent({ match, onOpen, disabled = false }: {
     const location = String(profile.preferredLocation || "");
     const budget = [profile.budgetMin, profile.budgetMax].filter(value => value != null).map(value => money(String(value)));
     const habits = Array.isArray(profile.lifestyles) ? profile.lifestyles.filter(isRecord) : [];
-    const badge = profile.housingStatus === "IN_SYSTEM" ? "Có phòng trên Trọday"
-        : profile.housingStatus === "EXTERNAL" ? "Có chỗ ở ngoài Trọday" : "Đang tìm chỗ ở";
+    const badge = profile.housingStatus === "IN_SYSTEM" ? "Có phòng trên trọDay"
+        : profile.housingStatus === "EXTERNAL" ? "Có chỗ ở ngoài trọDay" : "Đang tìm chỗ ở";
     return <>
         <View style={ui.between}><View style={styles.avatar}><Icon name="user" size={26} /></View><Tag text={badge} /></View>
         <Text accessibilityRole="header" style={styles.name}>{name}</Text>
