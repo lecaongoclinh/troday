@@ -5228,7 +5228,7 @@
       ],
       "query": "isRead,type",
       "pagination": "page",
-      "logic": "Chỉ user_id=actor; dữ liệu preview tối thiểu, quyền mở đối tượng kiểm tra lại.",
+      "logic": "Chỉ user_id=actor; dữ liệu preview tối thiểu, quyền mở đối tượng kiểm tra lại. CONTRACT_EXPIRING nhắc chủ trọ và người đang ở trước endDate một ngày; event_key chống gửi trùng.",
       "flowIds": [
         "notifications"
       ],

@@ -22,6 +22,16 @@ public class MessagingQueries {
         this.support = support;
     }
 
+    public List<Map<String, Object>> findOpenRoomViewingsForPriceChange(Long roomId) {
+        return jdbc.queryForList(
+                "SELECT conversation_id AS conversationId,tenant_id AS tenantId,MIN(id) AS"
+                        + " viewingId FROM room_viewing_requests WHERE room_id=? AND"
+                        + " (status='SCHEDULED' OR (status='COMPLETED' AND"
+                        + " rental_decision IN ('WAITING','AGREED')))"
+                        + " GROUP BY conversation_id,tenant_id",
+                roomId);
+    }
+
     private static final String MESSAGE_TIME = messageTime("m");
     private static final String READ_TIME =
             "COALESCE(" + messageTime("read_message") + ", p.last_read_at)";

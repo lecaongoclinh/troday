@@ -453,25 +453,27 @@ function ChatMessage({ message, mine, unread, navigation }: {
     unread: boolean;
     navigation: Navigation;
 }) {
+    const system = message.type === "SYSTEM";
     return (
         <View style={{
-            maxWidth: "87%",
-            alignSelf: mine ? "flex-end" : "flex-start",
-            backgroundColor: mine ? colors.teal : colors.white,
-            padding: 14,
-            borderRadius: 15,
-            ...(mine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 }),
+            maxWidth: system ? "94%" : "87%",
+            alignSelf: system ? "center" : mine ? "flex-end" : "flex-start",
+            backgroundColor: system ? colors.line : mine ? colors.teal : colors.white,
+            padding: system ? 10 : 14,
+            borderRadius: system ? 12 : 15,
+            ...(!system && mine ? { borderBottomRightRadius: 4 } : {}),
+            ...(!system && !mine ? { borderBottomLeftRadius: 4 } : {}),
             gap: 7,
         }}>
             {typeof message.sharedPostId === "string" ? (
                 <SharedRoom postId={message.sharedPostId} navigation={navigation} />
             ) : (
-                <Text style={[ui.text, { color: mine ? colors.white : colors.ink }, unread && { fontFamily: fonts.bold }]}>
+                <Text style={[ui.text, { color: system ? colors.ink : mine ? colors.white : colors.ink, textAlign: system ? "center" : "left" }, unread && { fontFamily: fonts.bold }]}>
                     {messagePreview(message)}
                 </Text>
             )}
             {typeof message.sentAt === "string" && (
-                <Text style={[ui.muted, { fontSize: 10, color: mine ? "#BDD1C2" : colors.muted }]}>
+                <Text style={[ui.muted, { fontSize: 10, color: mine && !system ? "#BDD1C2" : colors.muted, textAlign: system ? "center" : "left" }]}>
                     {dateTime(message.sentAt)}
                 </Text>
             )}

@@ -24,6 +24,9 @@ public class ExpiryService {
         queries.updateRoomViewingProposalsForExpire();
         queries.updateOccupantJoinRequestsForExpire();
         queries.updateContractChangeRequestsForExpire();
+        queries.createContractExpiryReminders();
+        for (Long contractId : queries.findContractsPastEndDate())
+            queries.expireRentalContract(contractId);
         queries.updateInvoicesForExpire();
         queries.updateAuthSessionsForExpire();
         // No hard deletion of evidence, stay histories, contracts or active sessions.

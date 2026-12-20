@@ -22,6 +22,7 @@ public class HouseService {
     private final ResultPage pages;
 
     private final HouseQueries queries;
+    private final MessagingService messaging;
 
     private final DomainPolicy domain;
     private final RentalHouseRepository houses;
@@ -37,6 +38,7 @@ public class HouseService {
             RentalHouseVerificationRepository verifications,
             PostRepository posts,
             HouseQueries queries,
+            MessagingService messaging,
             DomainPolicy domain,
             ResultPage pages) {
         this.houses = houses;
@@ -46,6 +48,7 @@ public class HouseService {
         this.posts = posts;
 
         this.queries = queries;
+        this.messaging = messaging;
         this.domain = domain;
         this.pages = pages;
     }
@@ -203,9 +206,31 @@ public class HouseService {
     @Transactional
     public Map<String, ?> roomUpdate(OperationContext r, Long id, JsonNode b) {
         Room x = ownedRoom(r, id);
-        if (b.has("capacity")) throw bad("Dùng PUT /rooms/{id}/capacity để thay sức chứa");
+
+        if (b.has("capacity")) {
+            throw bad("Dùng PUT /rooms/{id}/capacity để thay sức chứa");
+        }
+
+        BigDecimal previousRent = x.getRentPrice();
+        boolean rentChanged =
+                b.hasNonNull("rentAmount")
+                        && (previousRent == null
+                                || decimal(b, "rentAmount").compareTo(previousRent) != 0);
+        if (rentChanged && queries.existsContractsForApplyRoom(id)) {
+            throw conflict("Không thể đổi giá khi phòng đang có hợp đồng hoặc người thuê chưa trả phòng");
+        }
+
         applyRoom(x, b);
-        return roomData(rooms.save(x));
+        Room saved = rooms.save(x);
+        if (rentChanged) {
+            messaging.notifyRoomPriceChanged(
+                    id,
+                    r.actor().requireUserId(),
+                    x.getRoomNumber(),
+                    previousRent,
+                    x.getRentPrice());
+        }
+        return roomData(saved);
     }
 
     public Map<String, ?> capacity(OperationContext r, Long id, JsonNode b) {
@@ -304,7 +329,7 @@ public class HouseService {
         if (b.has("status") && !Objects.equals(x.getStatus(), text(b, "status"))) {
             if (!Set.of("AVAILABLE", "MAINTENANCE").contains(text(b, "status"))
                     || x.getId() != null && queries.existsContractsForApplyRoom(x.getId()))
-                throw conflict("Trạng thái phòng đang do hợp đồng quản lý");
+                throw conflict("Trạng thái phòng đang do hợp đồng hoặc người đang ở quản lý");
             x.setStatus(text(b, "status"));
         }
         if (x.getStatus() == null) x.setStatus("AVAILABLE");

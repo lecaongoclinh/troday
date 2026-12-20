@@ -41,7 +41,7 @@ Danh sách từng FK, CHECK, lý do và quy tắc BE nằm trong `BE/tests/fixtu
 
 ## Áp dụng
 
-Database mới: dùng `BE/schema_v2.sql`, đã gộp toàn bộ 49 bảng và các đối tượng database; seed local/test riêng theo README backend nếu cần. Không chạy V001–V006 hoặc nhập thêm `schema.sql`/`api-support.sql` sau file này. Các nguồn tách `BE/schema.sql` và `BE/src/main/resources/api-support.sql` vẫn có cùng cấu trúc; `database/source/schema.sql` giữ tên database V5 riêng.
+Database mới: dùng `BE/schema_v2.sql`, đã gộp toàn bộ 49 bảng và các đối tượng database; seed local/test riêng theo README backend nếu cần. File đã có logic V007. Không chạy V001–V007 hoặc nhập thêm `schema.sql`/`api-support.sql` sau file này. Các nguồn tách `BE/schema.sql` và `BE/src/main/resources/api-support.sql` vẫn có cùng cấu trúc; `database/source/schema.sql` giữ tên database V5 riêng.
 
 Database có sẵn: triển khai backend mới có validation trước, chọn đúng database rồi chạy **V004**. Không chạy lại bootstrap trên database có dữ liệu.
 
@@ -50,6 +50,7 @@ USE troday;
 SOURCE database/migrations/V004__retain_core_references.sql;
 SOURCE database/migrations/V005__remove_residency_account_link.sql;
 SOURCE database/migrations/V006__house_owned_services.sql;
+SOURCE database/migrations/V007__contract_expiry_with_active_stays.sql;
 ```
 
 Lệnh SOURCE dùng trong mysql client từ thư mục gốc repository. Backend không tự chạy migration khi khởi động. Với database đã chạy V004, chỉ chạy V005; không chạy lại V004 sau V005 vì V004 còn tham chiếu cột đã bị V005 loại bỏ.
@@ -71,6 +72,12 @@ Triển khai khi tạm dừng luồng ghi: dừng BE cũ, chạy các migration 
 V006 bỏ bảng `rental_services`, FK `fk_house_services_catalog`, cột `house_services.catalog_service_id` và các index chỉ phục vụ danh mục chung. Danh sách dịch vụ, đơn vị, giá, cách tính của từng nhà đã được lưu đầy đủ trong `house_services`; cấu hình `room_services` và snapshot hóa đơn được giữ nguyên. Tổng số bảng còn 49, FK còn 148, CHECK còn 81. Tổng kiểm tra chuyển về BE còn 76; CHECK trên bảng danh mục cũ không còn cần thiết khi bảng bị loại bỏ.
 
 Chạy sau V005. Không chạy lại V004 sau V005/V006. Database mới dùng bootstrap hiện tại; không cần chạy lại các migration cũ. Ba API danh mục chung API-137/138/139 đã gỡ; giao diện tạo dịch vụ trực tiếp trong nhà. Xem [mô hình và API dịch vụ](HOUSE_SERVICES.md).
+
+## Hợp đồng hết hạn khi người thuê còn ở (V007)
+
+V007 gửi thông báo cho chủ trọ và người đang ở một ngày trước `end_date`. Sau ngày kết thúc, job đổi hợp đồng `ACTIVE` sang `EXPIRED`, hủy các lượt ở `PLANNED` và yêu cầu điều chỉnh còn mở. Các lượt ở `ACTIVE` vẫn được giữ; trigger đồng bộ phòng giữ `OCCUPIED` và chặn cập nhật thủ công về `AVAILABLE` hoặc `MAINTENANCE` khi còn người ở. Khi lượt ở cuối cùng chuyển sang `LEFT`, logic hiện tại đồng bộ phòng thành `AVAILABLE` (hoặc giữ `MAINTENANCE` nếu phòng đã ở trạng thái bảo trì). V007 không thêm cột hay bảng.
+
+Chạy sau V006. Hợp đồng đã `EXPIRED` không thể mở lại; gia hạn phải được áp dụng khi hợp đồng còn `ACTIVE`.
 
 ## Kiểm thử
 

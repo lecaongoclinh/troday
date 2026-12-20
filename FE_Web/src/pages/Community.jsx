@@ -247,8 +247,8 @@ export function Chats() {
                 </button> : <p className="chat-connection-note">{emptyThread ? 'Hai bạn đã kết nối để trao đổi về việc ở ghép.' : 'Trao đổi ở ghép'}</p>}
                 {messages.map((m, index) => <div key={m.id} data-chat-message={m.id}>
                   {m.sentAt && m.sentAt.slice(0, 10) !== messages[index - 1]?.sentAt?.slice(0, 10) && <div className="chat-day-divider">{dateLabel(m.sentAt)}</div>}
-                  <div className={`message-row ${m.senderId === me ? 'mine' : ''}${chatMessageUnread(m, conversation, me) ? ' message-unread' : ''}`}>
-                    {m.senderId !== me && <Avatar id={m.senderId} />}
+                  <div className={`message-row${m.type === 'SYSTEM' ? ' system' : m.senderId === me ? ' mine' : ''}${chatMessageUnread(m, conversation, me) ? ' message-unread' : ''}`}>
+                    {m.type !== 'SYSTEM' && m.senderId !== me && <Avatar id={m.senderId} />}
                     <div className="message-bubble">
                       {m.sharedPostId && <SharedPost id={m.sharedPostId} olderPost={savedHistory?.posts[m.sharedPostId]} />}
                       {m.text && <div className="message-text">{m.text}</div>}

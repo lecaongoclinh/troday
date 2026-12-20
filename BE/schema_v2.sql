@@ -1283,6 +1283,42 @@ BEGIN
   WHERE contract_id = p_contract AND status IN ('PENDING','APPROVED_WAITING_CONFIRMATION','READY_TO_APPLY') AND (p_keep_change IS NULL OR id <> p_keep_change);
 END$$
 
+-- Contract term expiry closes the contract record, not the residents' actual stays.
+-- Call inside the application transaction; the contract is rechecked after locking the room.
+DROP PROCEDURE IF EXISTS sp_expire_rental_contract$$
+CREATE PROCEDURE sp_expire_rental_contract(IN p_contract BIGINT)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_room BIGINT;
+  DECLARE v_locked_room BIGINT;
+  DECLARE v_owner BIGINT;
+  DECLARE v_status VARCHAR(40);
+  DECLARE v_end_date DATE;
+
+  SELECT room_id INTO v_room FROM contracts WHERE id = p_contract;
+  IF v_room IS NOT NULL THEN
+    SELECT r.id INTO v_locked_room FROM rooms r WHERE r.id = v_room FOR UPDATE;
+    SELECT status, end_date, landlord_id INTO v_status, v_end_date, v_owner
+      FROM contracts WHERE id = p_contract FOR UPDATE;
+
+    IF v_status = 'ACTIVE' AND v_end_date < DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR) THEN
+      UPDATE room_tenants
+        SET status = 'CANCELLED', cancellation_reason = 'Contract expired before planned move-in',
+            updated_at = UTC_TIMESTAMP(6)
+        WHERE contract_id = p_contract AND status = 'PLANNED';
+
+      CALL _v5_cancel_requests(p_contract, v_owner, 'Contract term expired', NULL);
+
+      UPDATE contracts
+        SET status = 'EXPIRED', closed_at = UTC_TIMESTAMP(6),
+            closure_reason = 'Contract term expired', updated_at = UTC_TIMESTAMP(6)
+        WHERE id = p_contract AND status = 'ACTIVE';
+
+      CALL _v5_sync_room(v_room);
+    END IF;
+  END IF;
+END$$
+
 DROP TRIGGER IF EXISTS trg_contracts_before_insert$$
 CREATE TRIGGER trg_contracts_before_insert BEFORE INSERT ON contracts FOR EACH ROW
 BEGIN
@@ -1352,8 +1388,16 @@ BEGIN
     ) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Representative change requires a recorded handover'; END IF;
   END IF;
   IF NEW.status IN ('TERMINATED','EXPIRED','CANCELLED') AND OLD.status NOT IN ('TERMINATED','EXPIRED','CANCELLED') THEN
-    IF EXISTS (SELECT 1 FROM room_tenants WHERE contract_id = NEW.id AND status IN ('ACTIVE','PLANNED')) THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Close or cancel every open stay before closing the contract';
+    IF NEW.status = 'EXPIRED' AND OLD.status <> 'ACTIVE' THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only an active contract can expire';
+    END IF;
+    IF NEW.status IN ('TERMINATED','CANCELLED')
+      AND EXISTS (SELECT 1 FROM room_tenants WHERE contract_id = NEW.id AND status IN ('ACTIVE','PLANNED')) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Close or cancel every open stay before terminating or cancelling the contract';
+    END IF;
+    IF NEW.status = 'EXPIRED'
+      AND EXISTS (SELECT 1 FROM room_tenants WHERE contract_id = NEW.id AND status = 'PLANNED') THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cancel planned stays before expiring the contract';
     END IF;
     IF NEW.closed_at IS NULL OR NULLIF(TRIM(NEW.closure_reason), '') IS NULL THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Closing requires a timestamp and reason';
@@ -1475,8 +1519,12 @@ BEGIN
     CALL _v5_room_load(OLD.id, NULL, v_load);
     IF NEW.max_occupants < v_load THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Room capacity cannot be reduced below committed places'; END IF;
   END IF;
-  IF NEW.status = 'AVAILABLE' AND (EXISTS (SELECT 1 FROM room_tenants WHERE room_id=OLD.id AND status='ACTIVE')
-    OR EXISTS (SELECT 1 FROM contracts WHERE room_id=OLD.id AND status IN ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE'))) THEN
+  IF NEW.status IN ('AVAILABLE','MAINTENANCE')
+    AND EXISTS (SELECT 1 FROM room_tenants WHERE room_id=OLD.id AND status='ACTIVE') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Room with active residents must remain occupied';
+  END IF;
+  IF NEW.status = 'AVAILABLE'
+    AND EXISTS (SELECT 1 FROM contracts WHERE room_id=OLD.id AND status IN ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Occupied or reserved room cannot be marked available';
   END IF;
 END$$

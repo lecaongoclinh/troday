@@ -14,6 +14,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -175,6 +176,63 @@ public class MessagingService {
             for (JsonNode fid : fileIds) queries.updateFilesForSendMessage(m.getId(), fid.asLong());
         publishMessage(c, m, me);
         return messageResult(m);
+    }
+
+    @Transactional
+    public void notifyRoomPriceChanged(
+            Long roomId,
+            Long landlordId,
+            String roomNumber,
+            BigDecimal previousRent,
+            BigDecimal newRent) {
+        List<Map<String, Object>> recipients = queries.findOpenRoomViewingsForPriceChange(roomId);
+        if (recipients.isEmpty()) return;
+
+        String eventKey = "room-price:" + roomId + ":" + UUID.randomUUID();
+        String title = "Giá phòng đã thay đổi";
+        String content =
+                "Chủ trọ đã cập nhật giá thuê phòng "
+                        + roomNumber
+                        + " từ "
+                        + previousRent.stripTrailingZeros().toPlainString()
+                        + " đ/tháng thành "
+                        + newRent.stripTrailingZeros().toPlainString()
+                        + " đ/tháng. Vui lòng xem lại giá mới trước khi tiếp tục thuê.";
+        Set<Long> notifiedTenants = new HashSet<>();
+        for (Map<String, Object> recipient : recipients) {
+            Long conversationId = ((Number) recipient.get("conversationId")).longValue();
+            Long tenantId = ((Number) recipient.get("tenantId")).longValue();
+            Long viewingId = ((Number) recipient.get("viewingId")).longValue();
+            Conversation conversation = conversations.findById(conversationId).orElse(null);
+            if (conversation == null
+                    || !"ROOM_INQUIRY".equals(conversation.getType())
+                    || !roomId.equals(conversation.getRoomId())
+                    || !queries.existsConversationParticipantsForMember(
+                            conversationId, landlordId)) {
+                continue;
+            }
+
+            ChatMessage message = new ChatMessage();
+            message.setConversationId(conversationId);
+            message.setSenderId(landlordId);
+            message.setClientMessageKey(UUID.randomUUID().toString());
+            message.setMessageType("SYSTEM");
+            message.setContent(content);
+            message.setSentAt(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
+            message = messages.saveAndFlush(message);
+            publishSystemMessage(conversation, message);
+
+            if (notifiedTenants.add(tenantId) && queries.existsUsersForPublishMessage(tenantId)) {
+                createNotification(
+                        tenantId,
+                        "ROOM_PRICE_CHANGED",
+                        title,
+                        content,
+                        "ROOM_VIEWING",
+                        viewingId,
+                        eventKey);
+            }
+        }
     }
 
     @Transactional
@@ -398,6 +456,19 @@ public class MessagingService {
                         "CONVERSATION",
                         c.getId(),
                         "message:" + m.getId());
+        }
+    }
+
+    private void publishSystemMessage(Conversation conversation, ChatMessage message) {
+        conversation.setLastMessageId(message.getId());
+        conversation.setLastMessageAt(message.getSentAt());
+        conversations.save(conversation);
+        for (ConversationParticipant participant : participants.findByConversationId(conversation.getId())) {
+            hub.publish(
+                    participant.getUserId(),
+                    "message",
+                    "message:" + message.getId(),
+                    messageData(message));
         }
     }
 

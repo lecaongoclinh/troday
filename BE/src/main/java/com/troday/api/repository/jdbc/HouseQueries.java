@@ -135,8 +135,10 @@ public class HouseQueries {
 
     public boolean existsContractsForApplyRoom(Long roomId) {
         return support.exists(
-                "SELECT id FROM contracts WHERE room_id=? AND status IN"
-                        + " ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')",
+                "SELECT r.id FROM rooms r WHERE r.id=? AND (EXISTS (SELECT id FROM contracts c"
+                        + " WHERE c.room_id=r.id AND c.status IN"
+                        + " ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')) OR EXISTS"
+                        + " (SELECT id FROM room_tenants rt WHERE rt.room_id=r.id AND rt.status='ACTIVE'))",
                 roomId);
     }
 
