@@ -41,9 +41,9 @@ Danh sách từng FK, CHECK, lý do và quy tắc BE nằm trong `BE/tests/fixtu
 
 ## Áp dụng
 
-Database mới: dùng `BE/schema_v2.sql`, đã gộp toàn bộ 49 bảng và các đối tượng database; seed local/test riêng theo README backend nếu cần. File đã có logic V007. Không chạy V001–V007 hoặc nhập thêm `schema.sql`/`api-support.sql` sau file này. Các nguồn tách `BE/schema.sql` và `BE/src/main/resources/api-support.sql` vẫn có cùng cấu trúc; `database/source/schema.sql` giữ tên database V5 riêng.
+Khi tạo mới, dùng `BE/schema.sql` hoặc `BE/schema_v2.sql`. Hai tệp giống nhau, gồm 49 bảng và các thay đổi đến V009. Chỉ nạp một tệp schema. Xem [hướng dẫn nạp dữ liệu local](../BE/README.md#chạy-local). Bản `database/source/schema.sql` giữ tên database V5 riêng.
 
-Database có sẵn: triển khai backend mới có validation trước, chọn đúng database rồi chạy **V004**. Không chạy lại bootstrap trên database có dữ liệu.
+Khi nâng cấp, sao lưu và tạm dừng ghi. Dùng backend đã có validation, chọn đúng database rồi chạy các bước còn thiếu. Không chạy lại bootstrap trên database có dữ liệu.
 
 ```sql
 USE troday;
@@ -51,9 +51,11 @@ SOURCE database/migrations/V004__retain_core_references.sql;
 SOURCE database/migrations/V005__remove_residency_account_link.sql;
 SOURCE database/migrations/V006__house_owned_services.sql;
 SOURCE database/migrations/V007__contract_expiry_with_active_stays.sql;
+SOURCE database/migrations/V008__contract_service_terms.sql;
+SOURCE database/migrations/V009__align_upgraded_schema.sql;
 ```
 
-Lệnh SOURCE dùng trong mysql client từ thư mục gốc repository. Backend không tự chạy migration khi khởi động. Với database đã chạy V004, chỉ chạy V005; không chạy lại V004 sau V005 vì V004 còn tham chiếu cột đã bị V005 loại bỏ.
+Lệnh SOURCE dùng trong mysql client từ thư mục gốc repository. Backend không tự chạy migration khi khởi động. Với database đã chạy V004, tiếp tục từ V005. Không chạy lại V004 sau V005 vì V004 còn tham chiếu cột đã bị V005 loại bỏ.
 
 V004 nâng cấp trực tiếp từ schema gốc hoặc database đã chạy V003. Nó kiểm tra dữ liệu đối với toàn bộ 150 FK chính trước khi đổi ràng buộc, dừng và báo tên FK nếu có tham chiếu mồ côi; sau đó bỏ 8 FK dư thừa, bỏ 77 CHECK và thêm những FK chính còn thiếu. Không xóa hàng, cột hoặc index. Migration có thể chạy lại. Nên dừng luồng ghi trong lúc chạy vì DDL không gói toàn bộ migration trong một transaction.
 

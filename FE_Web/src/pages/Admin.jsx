@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { PostContent } from '../components/PostContent';
 import { asset, dateLabel, money } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, PageHeader, Section, Table, Tabs } from '../components/ui';
 
@@ -39,7 +40,7 @@ export function PostReviewDetail() {
         <Section title="Nội dung tin đăng">
           <div className="flat-surface padded">
             <h2>{post.title || 'Chưa có tiêu đề'}</h2>
-            <p className="detail-description">{post.description || 'Tin đăng chưa có phần mô tả.'}</p>
+            <PostContent content={post.description || 'Tin đăng chưa có phần mô tả.'} />
             {Array.isArray(post.amenities) && post.amenities.length > 0 && <div className="amenity-list">{post.amenities.map((amenity, index) => <span key={`${amenity}-${index}`}>{amenity}</span>)}</div>}
           </div>
         </Section>

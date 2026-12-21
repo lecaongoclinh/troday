@@ -1,4 +1,5 @@
 import type { RecordValue } from "../api/types.ts";
+import { postText } from "../../../shared/api/post-content.ts";
 import { displayFieldValue } from "./forms/labels.ts";
 import {
     dateLabel,
@@ -309,7 +310,7 @@ export function managementModel(
                       ? "Nhà trọ"
                       : "Phòng trọ"),
             subtitle: text(item.address, record(item.house).address),
-            caption: text(item.rejectionReason, item.content, item.notes),
+            caption: text(item.rejectionReason, kind === "post" && typeof item.content === "string" ? postText(item.content) : item.content, item.notes),
             primary:
                 item.rentAmount != null || room.rentAmount != null
                     ? `${money(item.rentAmount ?? room.rentAmount)} / tháng`

@@ -99,6 +99,25 @@ function InfoRow({ title, value }: { title: string; value: unknown }) {
     </View>
   );
 }
+export function ServiceTerms({ terms }: { terms: unknown }) {
+  if (!Array.isArray(terms)) {
+    return <Text style={ui.muted}>Cần đối chiếu bảng giá dịch vụ với hợp đồng đã ký.</Text>;
+  }
+  if (!terms.length) return <Text style={ui.muted}>Hợp đồng không thu phí dịch vụ.</Text>;
+  return (
+    <View>
+      <Text style={[ui.text, { fontFamily: fonts.semibold }]}>Giá dịch vụ theo hợp đồng</Text>
+      {terms.filter(isRecord).map(service => (
+        <InfoRow
+          key={String(service.roomServiceId)}
+          title={String(service.name)}
+          value={`${money(service.unitPrice)} / ${service.unit} · ${displayFieldValue("calculationMethod", service.calculationMethod)}`}
+        />
+      ))}
+    </View>
+  );
+}
+
 export function RentalDetails({
   data,
   kind,
@@ -123,6 +142,9 @@ export function RentalDetails({
     "endDate",
     "rentAmount",
     "depositAmount",
+    "serviceTerms",
+    "priceFrom",
+    "priceRevisionId",
     "startsAt",
     "endsAt",
     "rentalDecision",
@@ -213,6 +235,10 @@ export function RentalDetails({
                   : undefined
               }
             />
+            {data.priceFrom ? <InfoRow title="Giá áp dụng từ" value={dateLabel(data.priceFrom)} /> : null}
+            {data.status === "PENDING_CONFIRMATION" && !Array.isArray(data.serviceTerms)
+              ? <Text style={ui.muted}>Bản này còn thiếu giá dịch vụ. Đại diện người thuê cần yêu cầu chỉnh sửa để chủ trọ gửi lại bảng giá.</Text>
+              : <ServiceTerms terms={data.serviceTerms} />}
             <InfoRow
               title="Nguồn tạo"
               value={

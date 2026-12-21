@@ -1,8 +1,8 @@
 -- Trọday | Dữ liệu khởi tạo cho MySQL 8
--- Nạp trên cơ sở dữ liệu local/test mới, sau BE/schema.sql và BE/src/main/resources/api-support.sql.
+-- Nạp trên cơ sở dữ liệu local/test mới, sau BE/schema.sql hoặc BE/schema_v2.sql (chọn một).
 -- Xem BE/README.md để biết cách nạp, nguồn dữ liệu và phạm vi dữ liệu tự sinh.
 -- Tài khoản dùng miền .example, mật khẩu kiểm thử 123456. Chạy một lần, tránh mysql --force.
--- Dữ liệu phòng lấy từ bản crawl lưu trong repo. Chủ trọ, người thuê và giao dịch là hư cấu.
+-- 60 tin gốc từ bản crawl, khu An Nhiên là dữ liệu mô phỏng. Chủ trọ, người thuê và giao dịch là hư cấu.
 -- Hồ sơ ở ghép tham chiếu 36 dòng của cive202/Lifestyle_Preferences_Dataset (roommate_dataset.csv).
 -- Khi nạp, các mốc tương đối được tính theo ngày Việt Nam. Giữ nguyên khóa ngoại và trigger.
 
@@ -317,7 +317,7 @@ INSERT INTO `tenants` (`id`) VALUES
 INSERT INTO `personal_profiles` (`user_id`, `gender`, `occupation`, `bio`) VALUES
   (@seed_tenant36, 'MALE', 'Nhân viên đi làm', 'Mình đi làm gần Hàn Thuyên. Cần phòng có chỗ đậu xe và muốn chia phí vệ sinh theo đầu người.');
 
--- Hồ sơ tài liệu giả lập. SQL lưu metadata, còn nội dung hợp đồng nằm trong contract_revisions.
+-- Hồ sơ tài liệu giả lập. Chạy database/seed/install_demo_files.py để đặt PDF vào kho tệp.
 INSERT INTO `files` (`owner_user_id`, `storage_key`, `original_name`, `mime_type`, `size_bytes`, `sha256`, `purpose`, `visibility`, `status`) VALUES
   (@seed_owner1, 'du-lieu-khoi-tao/dinh-danh/Dinh-danh-nguyen-van-tan.pdf', 'Dinh-danh-nguyen-van-tan.pdf', 'application/pdf', 647, 'fbf2d2c659e2922c168a8019ba3def8a9d34f2f72917567dab6f166664b339fd', 'IDENTITY', 'PRIVATE', 'ACTIVE');
 SET @seed_identity = LAST_INSERT_ID();
@@ -385,7 +385,7 @@ INSERT INTO `auth_sessions` (`user_id`, `session_key`, `created_at`, `expires_at
 INSERT INTO `verification_tokens` (`user_id`, `selector`, `token_hash`, `purpose`, `attempt_count`, `created_at`, `expires_at`, `consumed_at`) VALUES
   (@seed_tenant1, UUID(), SHA2(UUID(), 256), 'PASSWORD_RESET_OTP', 1, @seed_now - INTERVAL 3 DAY, @seed_now - INTERVAL 3 DAY + INTERVAL 10 MINUTE, @seed_now - INTERVAL 3 DAY + INTERVAL 2 MINUTE);
 
--- Danh mục dịch vụ và mẫu hợp đồng.
+-- Mẫu hợp đồng thuê phòng.
 INSERT INTO `contract_templates` (`created_by_id`, `name`, `version`, `content`) VALUES
   (@seed_admin, 'Hợp đồng thuê phòng trọ theo tháng', 1, '1. Bàn giao phòng, chìa khóa và ghi nhận chỉ số điện, nước khi nhận phòng.
 2. Thanh toán tiền thuê trước ngày 10 mỗi tháng. Điện, nước tính theo số đo và đơn giá trong hợp đồng.
@@ -394,6 +394,7 @@ INSERT INTO `contract_templates` (`created_by_id`, `name`, `version`, `content`)
 SET @seed_template = LAST_INSERT_ID();
 
 -- Nhà, phòng, tin, ảnh và tiện ích từ bản crawl. Giá dịch vụ và hồ sơ xét duyệt được tự sinh.
+-- Mô tả được viết lại từ từng tin gốc, bỏ thông tin liên hệ. Ghi chú phí Internet ở tin 23 thuộc kịch bản xử lý báo cáo bên dưới.
 
 -- Tin 1: https://phongtro123.com/phong-tro-ngay-thanh-thai-trung-tam-quan-10-dep-trang-bi-day-du-noi-that-pr612116.html
 INSERT INTO `rental_houses` (`landlord_id`, `name`, `address`, `province_code`, `area_label`, `notes`) VALUES
@@ -413,7 +414,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r0verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r0verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r0house, @seed_r0room, 'Phòng trọ ngay Thành Thái, trung tâm Quận 10, đẹp, trang bị đầy đủ nội thất', 'Phòng cho thuê tại 43/3 Đường Thành Thái, Phường Diên Hồng, Hồ Chí Minh. Diện tích 25 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r0house, @seed_r0room, 'Phòng trọ ngay Thành Thái, trung tâm Quận 10, đẹp, trang bị đầy đủ nội thất', 'Phòng 25 m² trên đường Thành Thái, gần Vạn Hạnh Mall, Bệnh viện 115 và các trường Bách khoa, HUFLIT, Y khoa Phạm Ngọc Thạch. Phòng có sẵn nội thất, người thuê được tự do giờ giấc. Chủ nhà nhận sinh viên và khách đi công tác, có thể thuê ngắn hạn hoặc dài hạn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r0post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r0post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/01/27/z4064025740041-0c32a1d0197c20b63c64a57df8c64959_1674785592.jpg', 0);
@@ -472,7 +473,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r1verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r1verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r1house, @seed_r1room, 'Cho thuê phòng Master Full nội thất tolet riêng Chung cư Era Town Đức Khải 3tr5, 3tr3tr9, 4tr3, 4tr', 'Phòng cho thuê tại Đường Nguyễn Lương Bằng, Phường Tân Mỹ, Hồ Chí Minh. Diện tích 28 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Máy giặt, Tủ lạnh, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r1house, @seed_r1room, 'Cho thuê phòng Master Full nội thất tolet riêng Chung cư Era Town Đức Khải 3tr5, 3tr3tr9, 4tr3, 4tr', 'Phòng ngủ chính trong căn hộ Era Town Đức Khải trên đường Nguyễn Lương Bằng có nhà vệ sinh khép kín. Người thuê có thể dùng bếp, tủ lạnh và máy giặt của căn hộ, có khu phơi đồ rộng. Khuôn viên chung cư thoáng mát, có nhiều cây xanh, lối đi bộ và bảo vệ trực cả ngày lẫn đêm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r1post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r1post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/10/12/img-5718_1697075486.jpg', 0);
@@ -537,7 +538,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r2verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r2verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r2house, @seed_r2room, 'GẦN NGOẠI THƯƠNG, GTVT, HUTECH, HỒNG BÀNG, UEF, Ga Metro-UNG VĂN KHIÊM P.Thạnh Mỹ Tây, Tp. HCM', 'Phòng cho thuê tại 97/13 Đường Ung Văn Khiêm, Phường Thạnh Mỹ Tây, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Gác lửng, Tủ lạnh, Thang máy, Chỗ để xe, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r2house, @seed_r2room, 'GẦN NGOẠI THƯƠNG, GTVT, HUTECH, HỒNG BÀNG, UEF, Ga Metro-UNG VĂN KHIÊM P.Thạnh Mỹ Tây, Tp. HCM', 'Từ hẻm 97 Ung Văn Khiêm có thể đi bộ đến Đại học Giao thông Vận tải và Đại học Ngoại thương. Khu trọ yên tĩnh, gần chợ và cửa hàng tiện lợi, phù hợp sinh viên, nhân viên văn phòng. Phòng có gác, kệ bếp, bồn rửa và đồng hồ điện nước riêng. Nhà có thang máy, chỗ để xe, bảo vệ và thiết bị phòng cháy. Cổng dùng khóa vân tay, chỉ mở từ 6 giờ đến 24 giờ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r2post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r2post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2024/03/29/2_1711684797.jpg', 0);
@@ -608,7 +609,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r3verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r3verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r3house, @seed_r3room, 'Cho thuê phòng trọ mới sơn sửa 05/2025 - Lương Thế Vinh, P. Tân Thới Hòa, Quận Tân Phú (Gần Đầm Sen)', 'Phòng cho thuê tại 48/13 Đường Lương Thế Vinh, Phường Tân Phú, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 1,900,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Gác lửng, Cửa sổ, WC riêng, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r3house, @seed_r3room, 'Cho thuê phòng trọ mới sơn sửa 05/2025 - Lương Thế Vinh, P. Tân Thới Hòa, Quận Tân Phú (Gần Đầm Sen)', 'Phòng trên đường Lương Thế Vinh có 12 m² sàn và 8 m² gác lửng, cửa sổ thoáng và nhà vệ sinh riêng. Người thuê không chung chủ, được nấu ăn, đón bạn và tự do giờ giấc. Nhà có Wi-Fi, sân phơi, camera, người trông xe và thiết bị chữa cháy. Hẻm ô tô gần chợ, cửa hàng tiện lợi và Đầm Sen, thuận tiện cho sinh viên, công nhân và người đi làm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r3post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r3post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/05/08/11_1746698807.png', 0);
@@ -675,7 +676,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r4verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r4verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r4house, @seed_r4room, 'Phòng trọ Full nội thất - an ninh - giờ giấc tự do - lối đi riêng', 'Phòng cho thuê tại 212b/78 Đường Nguyễn Trãi, Phường Cầu Ông Lãnh, Hồ Chí Minh. Diện tích 25 m²; giá tham khảo 3,600,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, WC riêng, Tủ lạnh, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r4house, @seed_r4room, 'Phòng trọ Full nội thất - an ninh - giờ giấc tự do - lối đi riêng', 'Phòng 25 m² trong hẻm Nguyễn Trãi, Quận 1 có lối đi riêng và giờ giấc tự do. Không gian thoáng mát, có nhà vệ sinh riêng, giường nệm, tủ quần áo, máy lạnh và tủ lạnh. Từ đây dễ đi chợ Thái Bình, chợ Bến Thành hoặc siêu thị Co.opmart Cống Quỳnh. Gần trạm xe buýt, công viên 23/9 và các trường Đại học Sài Gòn, Khoa học Tự nhiên, Sư phạm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r4post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r4post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2022/02/06/z3161610435401-889bec8460d361ae21df3396f69936e9_1644137365.jpg', 0);
@@ -738,7 +739,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r5verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r5verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r5house, @seed_r5room, 'Cho thuê phòng trọ phố Lý Thường Kiệt, đối diện tt tdtt Phú Thọ, Q10, gần các trường đại học.', 'Phòng cho thuê tại 224/36 Phố Lý Thường Kiệt, Phường Diên Hồng, Hồ Chí Minh. Diện tích 16 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Thang máy, Chỗ để xe, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r5house, @seed_r5room, 'Cho thuê phòng trọ phố Lý Thường Kiệt, đối diện tt tdtt Phú Thọ, Q10, gần các trường đại học.', 'Phòng 16 m² ở lầu 4 trên đường Lý Thường Kiệt, đối diện khu thể thao Phú Thọ. Nhà có thang máy, hầm để xe và sân phơi ở mỗi tầng. Trong phòng có giường đơn, tủ quần áo, bàn máy tính, quạt và nhà vệ sinh. Phòng không có máy lạnh. Người thuê được dùng Wi-Fi và tự do giờ giấc.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r5post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r5post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/02/13/img-8083_1770969899.jpg', 0);
@@ -801,7 +802,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r6verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r6verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r6house, @seed_r6room, 'Cho thuê phòng trọ tại phường Bình Trưng Tây, Quận 2', 'Phòng cho thuê tại 56/1 Đường số 5, Phường Bình Trưng, Hồ Chí Minh. Diện tích 30 m²; giá tham khảo 3,100,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, WC riêng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r6house, @seed_r6room, 'Cho thuê phòng trọ tại phường Bình Trưng Tây, Quận 2', 'Phòng 30 m² ở đường số 5, Bình Trưng, gần trục Nguyễn Duy Trinh và Nguyễn Thị Định. Không gian ở riêng tư, yên tĩnh, có bếp và nhà vệ sinh trong phòng. Khu trọ có Wi-Fi, bãi giữ xe riêng, camera và người quản lý. Trong bán kính khoảng 2 km có trường học, siêu thị và bệnh viện.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r6post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r6post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/09/11/32ba5b3746c4cd9a94d51_1757553034.jpg', 0);
@@ -862,7 +863,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r7verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r7verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r7house, @seed_r7room, 'Chính chủ cho thuê phòng trọ lớn rộng 20m2, phường An Khánh, TP Thủ Đức, giá 3tr3 /tháng', 'Phòng cho thuê tại 21B Đường số 10, Phường An Khánh, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Cửa sổ, Máy giặt, Tủ lạnh.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r7house, @seed_r7room, 'Chính chủ cho thuê phòng trọ lớn rộng 20m2, phường An Khánh, TP Thủ Đức, giá 3tr3 /tháng', 'Phòng 20 m² tại chung cư Nguyễn Gia, cách đường Trần Não khoảng 200 m, gần bến tàu Bình An và ga metro Thảo Điền. Phòng có cửa sổ thoáng, giường nệm, máy lạnh, tủ lạnh, máy giặt, chỗ nấu ăn và nhà vệ sinh bên trong. Gần chợ, siêu thị và công viên. Chung cư có camera, bảo vệ và thiết bị phòng cháy. Cổng mở từ 5 giờ đến 23 giờ 30.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r7post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r7post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/11/1792390283475-5031620387965032671-5031620387965032671-747c8d6ee09bf8a2c8ee22a13d024804-1792390445_1794389374.jpg', 0);
@@ -927,7 +928,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r8verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r8verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r8house, @seed_r8room, 'Cho thuê phòng cao cấp, Đầy đủ tiện nghi, phòng trống giao ngay. Giá: 4 triệu/tháng', 'Phòng cho thuê tại 320 Đường Trường Chinh, Phường Tân Bình, Hồ Chí Minh. Diện tích 30 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Ban công, Cửa sổ, WC riêng, Máy giặt, Tủ lạnh, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r8house, @seed_r8room, 'Cho thuê phòng cao cấp, Đầy đủ tiện nghi, phòng trống giao ngay. Giá: 4 triệu/tháng', 'Phòng 30 m² trên đường Trường Chinh có giếng trời, cửa sổ lớn và ban công riêng để phơi đồ. Bếp từ, máy giặt, máy lạnh, tủ lạnh và nhà vệ sinh đều ở trong phòng. Nhà có thang máy, khóa vân tay và camera. Khu ở yên tĩnh, gần tòa nhà eTown, chợ Hoàng Hoa Thám và trạm xe buýt. Chủ nhà ưu tiên người thuê dài hạn, nhân viên văn phòng, giáo viên, kỹ sư và người nước ngoài.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r8post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r8post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/03/28/h1_1743143258.jpg', 0);
@@ -1002,7 +1003,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r9verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r9verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r9house, @seed_r9room, 'Phòng Đầy Đủ Tiện Nghi Q.Bình Thạnh, Có bếp, Có Bảo vệ, Thang Máy. Dt: 20m2. Giá: 4,2tr/tháng', 'Phòng cho thuê tại 44 Đường Nguyễn Cửu Vân, Phường Gia Định, Hồ Chí Minh. Diện tích 20 m²; giá tham khảo 4,200,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Máy giặt, Tủ lạnh, Thang máy, Giờ giấc tự do, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r9house, @seed_r9room, 'Phòng Đầy Đủ Tiện Nghi Q.Bình Thạnh, Có bếp, Có Bảo vệ, Thang Máy. Dt: 20m2. Giá: 4,2tr/tháng', 'Nhà mặt tiền Nguyễn Cửu Vân gần cầu và chợ Thị Nghè, thuận đường ra Điện Biên Phủ hoặc Xô Viết Nghệ Tĩnh. Phòng 20 m² có tủ lạnh và máy nước nóng. Người thuê dùng chung bếp, máy giặt, khu phơi đồ, sân thượng và sân vườn. Nhà có thang máy, bảo vệ, Wi-Fi và giờ giấc tự do. Phù hợp với sinh viên, người đi làm hoặc vợ chồng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r9post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r9post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/03/11/img-5368_1773220845.jpg', 0);
@@ -1073,7 +1074,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r10verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r10verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r10house, @seed_r10room, 'Phòng 35M2 từ 1tr6 đến 2tr2/1tháng LH 0962 036 228', 'Phòng cho thuê tại Số 15, Ngõ 90 Đường La Tinh 2, Xã An Khánh, Hà Nội. Diện tích 35 m²; giá tham khảo 2,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Ban công, Cửa sổ, Máy giặt, Tủ lạnh.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r10house, @seed_r10room, 'Phòng 35 m² có ban công, cửa sổ và vệ sinh riêng ở An Khánh', 'Phòng 35 m² ở An Khánh có ban công, cửa sổ và nhà vệ sinh khép kín. Trong phòng có giường đệm, bàn ghế, điều hòa, bình nóng lạnh, tủ bếp và tủ lạnh. Các phòng dùng chung máy giặt, mỗi phòng có công tơ điện riêng. Người thuê không chung chủ, giờ giấc tự do. Nhà dùng khóa vân tay, có camera và nhận xe điện, tính phí sạc riêng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r10post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r10post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/07/13/7_1783913395.jpg', 0);
@@ -1140,7 +1141,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r11verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r11verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r11house, @seed_r11room, 'CHO THUÊ PHÒNG KHÉP KÍN 36M² – XUÂN PHƯƠNG, NAM TỪ LIÊM – CHỈ 3 TRIỆU/THÁNG', 'Phòng cho thuê tại Số 28C, ngõ 80/101/32 Đường Xuân Phương, Phường Xuân Phương, Hà Nội. Diện tích 36 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, WC riêng, Máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r11house, @seed_r11room, 'CHO THUÊ PHÒNG KHÉP KÍN 36M² – XUÂN PHƯƠNG, NAM TỪ LIÊM – CHỈ 3 TRIỆU/THÁNG', 'Phòng khép kín rộng 36 m² trên tầng 3 trong ngõ Xuân Phương, gần ga Nhổn, Đại học Công nghiệp và Đại học Đông Á. Phòng có sẵn nội thất. Tiền sử dụng máy giặt, nước, vệ sinh và Internet tính riêng. Chủ nhà ưu tiên người ở lâu dài và yêu cầu ký hợp đồng ít nhất một năm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r11post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r11post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/871102574-122264786564273109-2221305156246182204-n_1794531576.jpg', 0);
@@ -1197,7 +1198,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r12verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r12verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r12house, @seed_r12room, 'Trống phòng 2tr5 Tư Đình cần cho thuê . Gần AEON MALL Long Biên', 'Phòng cho thuê tại Số 6 ngõ 188/35/14 Đường Tư Đình, Phường Long Biên, Hà Nội. Diện tích 25 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Cửa sổ, WC riêng, Máy giặt, Chỗ để xe, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r12house, @seed_r12room, 'Trống phòng 2tr5 Tư Đình cần cho thuê . Gần AEON MALL Long Biên', 'Phòng tầng 1 trong ngõ 188 Tư Đình, cách AEON Mall Long Biên khoảng 300 m, gần cầu Vĩnh Tuy. Khu ở yên tĩnh, phòng thoáng mát nhờ cửa sổ. Nhà vệ sinh nằm ngoài phòng nhưng chỉ dành cho người thuê phòng này. Có giường, tủ, bếp, nước nóng, máy giặt, chỗ phơi và chỗ để xe máy có camera. Phòng dành cho một đến hai người, phù hợp với khách nam. Chủ nhà nhận người đi làm, sinh viên năm cuối hoặc vợ chồng chưa có con, không nhận trẻ em.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r12post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r12post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/02/1791968344081-2279144030379059256-7519835379620783554-6d46e2b03f9ab091f79678aaeaba6ff7_1793606226.jpg', 0);
@@ -1266,7 +1267,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r13verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r13verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r13house, @seed_r13room, 'Nhà khép kín khu Nhật Tân, Tây Hồ, HN', 'Phòng cho thuê tại Đường Âu Cơ, Phường Hồng Hà, Hà Nội. Diện tích 35 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Gác lửng, WC riêng, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r13house, @seed_r13room, 'Nhà khép kín khu Nhật Tân, Tây Hồ, HN', 'Căn hộ khép kín trên đường Âu Cơ, gần chợ Nhật Tân, vườn hoa Lạc Long Quân và Lotte Mart Tây Hồ. Điểm nổi bật là gác xép bê tông rộng 15 m², đủ cao để đi lại. Có bình nóng lạnh. Hai căn liền kề cùng thanh toán điện nước theo giá hộ gia đình. Chủ nhà muốn cho gia đình thuê từ một năm trở lên, thanh toán tiền thuê ba tháng một lần.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r13post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r13post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2021/03/02/1b264294-67a4-46b8-af37-da389cb5d953_1614667496.jpg', 0);
@@ -1329,7 +1330,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r14verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r14verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r14house, @seed_r14room, 'Cho thuê phòng tại hẻm 56, giá 2.4tr, có ban công rộng, nấu ăn tại Ngõ 89', 'Phòng cho thuê tại Ngõ 89 ngách 38 hẻm 56 số 12 Đường Lạc Long Quân, Phường Ba Đình, Hà Nội. Diện tích 19 m²; giá tham khảo 2,400,000 đồng/tháng. Tiện ích ghi trong tin: Ban công, Máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r14house, @seed_r14room, 'Cho thuê phòng tại hẻm 56, giá 2.4tr, có ban công rộng, nấu ăn tại Ngõ 89', 'Người thuê được sử dụng cả tầng 5 của nhà trong ngõ 89 Lạc Long Quân. Phòng 19 m² có giường và ban công rộng, được phép nấu ăn, phù hợp cho một người. Nhà vệ sinh nằm ở tầng 1, cùng tầng với máy giặt dùng chung.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r14post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r14post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2024/03/02/417498499-949390436747715-8933503454347832153-n_1709364872.jpg', 0);
@@ -1386,7 +1387,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r15verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r15verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r15house, @seed_r15room, 'Cho thuê 1 phòng trong chung cư Hòa Bình Green, khu vực hai bà trưng', 'Phòng cho thuê tại 15 Phố Mạc Thị Bưởi, Phường Vĩnh Tuy, Hà Nội. Diện tích 30 m²; giá tham khảo 4,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r15house, @seed_r15room, 'Cho thuê 1 phòng trong chung cư Hòa Bình Green, khu vực hai bà trưng', 'Cho nữ thuê một phòng trong căn hộ hai phòng ngủ rộng 70 m² ở tòa B, chung cư Hòa Bình Green, khu vực Hai Bà Trưng. Phòng có sẵn nội thất, phòng khách rộng dùng chung với người ở cùng căn hộ. Điện nước tính theo giá dân dụng. Ưu tiên người đi làm, gọn gàng và giữ vệ sinh chung.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r15post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r15post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2025/08/18/image_1755479569.jpg', 0);
@@ -1441,7 +1442,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r16verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r16verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r16house, @seed_r16room, 'Cho thuê phòng ở nhà riêng 3,5 tầng, giá 1,7 tr/th, ngõ 254D Minh Khai, Hà Nội', 'Phòng cho thuê tại Ngõ 254D Đường Minh Khai, Phường Tương Mai, Hà Nội. Diện tích 15 m²; giá tham khảo 1,700,000 đồng/tháng. Tiện ích ghi trong tin: Cửa sổ, Máy giặt, Tủ lạnh, Chỗ để xe, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r16house, @seed_r16room, 'Cho thuê phòng ở nhà riêng 3,5 tầng, giá 1,7 tr/th, ngõ 254D Minh Khai, Hà Nội', 'Phòng 15 m² dành cho nữ trong ngõ 254D Minh Khai, gần Đại học Kinh tế Quốc dân, Bách khoa, Xây dựng và hồ Đền Lừ. Cửa sổ mở ra giếng trời, đón ánh sáng tự nhiên và gió. Phòng có giường, tủ và quạt. Tầng 1 có chỗ để xe, camera, bếp và tủ lạnh dùng chung. Trên tầng 4 có máy giặt, bồn tắm và sân phơi có mái che. Người thuê không chung chủ, giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r16post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r16post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/03/18/20191110-151751_1773804562.jpg', 0);
@@ -1504,7 +1505,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r17verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r17verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r17house, @seed_r17room, 'Cho thuê phòng tại Nguyễn An Ninh, Trương Định gần ĐHKT, XD, BK', 'Phòng cho thuê tại 57/35 Đường Nguyễn An Ninh, Phường Tương Mai, Hà Nội. Diện tích 25 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, WC riêng, Máy giặt, Tủ lạnh, Chỗ để xe, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r17house, @seed_r17room, 'Cho thuê phòng tại Nguyễn An Ninh, Trương Định gần ĐHKT, XD, BK', 'Phòng khép kín 25 m² ở ngõ 35 Nguyễn An Ninh, gần các trường Kinh tế Quốc dân, Xây dựng và Bách khoa. Khu nấu ăn có kệ bếp và máy hút mùi. Phòng có điều hòa, bình nóng lạnh, tủ lạnh, máy giặt, giường và tủ áo. Điện nước có công tơ riêng. Nhà có camera, chỗ để xe miễn phí ở tầng 1 và ô tô có thể đón khách tận cửa.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r17post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r17post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2020/12/01/mt001_1606798356.jpg', 0);
@@ -1573,7 +1574,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r18verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r18verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r18house, @seed_r18room, 'Cho Thuê CCMN 3,3TR Khép Kín Full Đồ và Máy Giặt Máy Sấy Tại 192 Kim Giang', 'Phòng cho thuê tại Ngõ 192 Đường Kim Giang, Phường Khương Đình, Hà Nội. Diện tích 30 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, WC riêng, Máy giặt, Tủ lạnh, Thang máy, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r18house, @seed_r18room, 'Cho Thuê CCMN 3,3TR Khép Kín Full Đồ và Máy Giặt Máy Sấy Tại 192 Kim Giang', 'Căn hộ mini trong ngõ 192 Kim Giang có khu vệ sinh và chỗ phơi đồ khép kín. Phòng có giường lớn, tủ áo, tủ lạnh riêng, điều hòa và bình nóng lạnh. Tòa nhà có máy giặt, máy sấy, thang máy, camera và thiết bị phòng cháy. Xung quanh có trường học, chợ và siêu thị. Giờ giấc tự do, ưu tiên nhóm từ hai người.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r18post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r18post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2023/03/13/z3890356541633-84d2be345b9c751261718a7a1497e7dd_1678688835.jpg', 0);
@@ -1646,7 +1647,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r19verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r19verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r19house, @seed_r19room, 'CHO THUÊ PHÒNG TẠI NHÀ MẶT PHỐ 395 THỤY KHUÊ ĐỦ NỘI THẤT, ĐIỀU HÒA, MÁY GIẶT, WIFI', 'Phòng cho thuê tại 395 đường Thụy Khuê, Phường Tây Hồ, Hà Nội. Diện tích 15 m²; giá tham khảo 2,600,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Ban công, Cửa sổ, Máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r19house, @seed_r19room, 'CHO THUÊ PHÒNG TẠI NHÀ MẶT PHỐ 395 THỤY KHUÊ ĐỦ NỘI THẤT, ĐIỀU HÒA, MÁY GIẶT, WIFI', 'Nhà có hai mặt phố Thụy Khuê và Đồng Cổ, gần chợ Bưởi, Bệnh viện Thu Cúc và trong tầm đi bộ ra Hồ Tây. Phòng 15 m² sáng, có cửa sổ thoáng khí và ban công. Nội thất gồm giường, tủ quần áo và điều hòa. Nhà có máy giặt và cung cấp Wi-Fi miễn phí.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r19post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r19post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/08/18/z7555259973327-d4a3586d3ec6cb077343a1eeb6711546_1787020132.jpg', 0);
@@ -1709,7 +1710,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r20verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r20verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r20house, @seed_r20room, 'PHÒNG CHO THUÊ – 410 VÕ NGUYÊN GIÁP, ĐÀ NẴNG', 'Phòng cho thuê tại 410 Đường Võ Nguyên Giáp, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 20 m²; giá tham khảo 3,900,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, WC riêng, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r20house, @seed_r20room, 'PHÒNG CHO THUÊ – 410 VÕ NGUYÊN GIÁP, ĐÀ NẴNG', 'Từ phòng trên đường Võ Nguyên Giáp có thể đi bộ ra biển Mỹ Khê trong vài phút. Vị trí gần Đại học Kinh tế Đà Nẵng, thuận tiện cho sinh viên và người đi làm muốn ở lâu dài. Phòng 20 m² thoáng mát, có nội thất, máy lạnh, Wi-Fi, nước nóng và nhà vệ sinh riêng. Người thuê không chung chủ, giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r20post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r20post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/06/1793173396314-196440184262168613-5216912787822216698-daac96f9ef8f17c25b88c46b52e5c6bc_1793952093.jpg', 0);
@@ -1772,7 +1773,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r21verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r21verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r21house, @seed_r21room, 'CHO THUÊ PHÒNG TRỌ SINH VIÊN GIÁ RẺ 2.5TR/THÁNG', 'Phòng cho thuê tại 168 Đường Kiều Phụng, Phường Hòa Xuân, Đà Nẵng. Diện tích 40 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Gác lửng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r21house, @seed_r21room, 'CHO THUÊ PHÒNG TRỌ SINH VIÊN GIÁ RẺ 2.5TR/THÁNG', 'Phòng trọ 40 m² ở số 168 đường Kiều Phụng, Hòa Xuân có một phòng ngủ, gác lửng và nhà vệ sinh. Phù hợp với sinh viên hoặc vợ chồng trẻ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r21post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r21post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/2-1761296754_1794542259.jpg', 0);
@@ -1825,7 +1826,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r22verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r22verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r22house, @seed_r22room, 'phòng trọ Đa Mặn 15, Ngũ Hành Sơn, giá rẻ, đầy đủ nội thất', 'Phòng cho thuê tại Đường Đa Mặn 15, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 24 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Gác lửng, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r22house, @seed_r22room, 'phòng trọ Đa Mặn 15, Ngũ Hành Sơn, giá rẻ, đầy đủ nội thất', 'Chỉ cho một hoặc hai nữ đã đi làm thuê, không cho phép nuôi thú cưng. Phòng trên đường Đa Mặn 15 không chung chủ, giờ giấc tự do. Tầng trệt rộng 18 m², có bếp, phía trên là gác lửng 6 m². Phòng có sẵn nội thất và Wi-Fi. Không gian yên tĩnh, thoáng mát, gần chợ, siêu thị, trường học và bệnh viện.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r22post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r22post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/13/phongtrotruoc1_1794540449.jpg', 0);
@@ -1882,7 +1883,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r23verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r23verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r23house, @seed_r23room, 'Phòng trọ 20m2, có gác lửng, điều hòa, 2,5 triêu/tháng, wifi miễn phí, an ninh tốt', 'Phòng cho thuê tại 207/31 Đường Phạm Như Xương, Phường Hòa Khánh, Đà Nẵng. Diện tích 20 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Gác lửng, WC riêng, Chỗ để xe, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r23house, @seed_r23room, 'Phòng trọ 20m2, có gác lửng, điều hòa, 2,5 triêu/tháng, wifi miễn phí, an ninh tốt', 'Phòng ở đường Phạm Như Xương gần Đại học Bách khoa, Đại học Sư phạm, chợ và khu công nghiệp Hòa Khánh. Có gác lửng, giường, điều hòa, khu nấu ăn và nhà vệ sinh khép kín. Điện nước có đồng hồ riêng. Khu trọ có Wi-Fi, camera hoạt động cả ngày, chỗ để xe và sân phơi rộng, thoáng mát.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r23post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r23post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/06/1793544165455-63170911842998449-63170911842998449-6bf121d90948cfed3eb008592bfdddf8_1793942394.jpg', 0);
@@ -1945,7 +1946,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r24verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r24verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r24house, @seed_r24room, 'PHÒNG TRỌ ĐẦY ĐỦ NỘI THẤT GẦN FPT PLAZA', 'Phòng cho thuê tại Lô 48- Vùng Trung 18 Đường Huỳnh Bá Chánh, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 30 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Thang máy, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r24house, @seed_r24room, 'PHÒNG TRỌ ĐẦY ĐỦ NỘI THẤT GẦN FPT PLAZA', 'Phòng 30 m² thuộc khu đô thị Phú Mỹ An, đường Vùng Trung 18, gần FPT Plaza và làng đại học. Người thuê không chung chủ. Nhà có thang máy và khu để xe. Bếp đã có sẵn bếp từ, nồi và chảo để tự nấu ăn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r24post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r24post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/11/01/img-5881_1793509102.jpg', 0);
@@ -2006,7 +2007,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r25verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r25verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r25house, @seed_r25room, 'Phòng đầy đủ trọ đầy đủ tiện nghi..nằm trông tòa nhà căn hô. Có thang máy...', 'Phòng cho thuê tại 12 Đường Phước Tường 10, Phường An Khê, Đà Nẵng. Diện tích 24 m²; giá tham khảo 4,200,000 đồng/tháng. Tiện ích ghi trong tin: Thang máy, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r25house, @seed_r25room, 'Phòng đầy đủ trọ đầy đủ tiện nghi..nằm trông tòa nhà căn hô. Có thang máy...', 'Phòng 24 m² nằm trong tòa nhà căn hộ ở số 12 đường Phước Tường 10, phường An Khê. Tòa nhà có thang máy và chỗ để xe cho người thuê.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r25post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r25post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/31/1793432482839-481093235249964449-5612045318695150317-2a29a28226781167b5c20b7b16c27a9d_1793432525.jpg', 0);
@@ -2059,7 +2060,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r26verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r26verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r26house, @seed_r26room, 'Cho thuê phòng trọ gần cầu vượt ngã ba huế', 'Phòng cho thuê tại 192, Phường An Khê, Đà Nẵng. Diện tích 25 m²; giá tham khảo 2,500,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r26house, @seed_r26room, 'Cho thuê phòng trọ gần cầu vượt ngã ba huế', 'Phòng 25 m² ở khu vực cầu vượt Ngã Ba Huế, phường An Khê, gần Đại học Duy Tân và Đại học Sư phạm Đà Nẵng. Giá thuê 2,5 triệu đồng mỗi tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r26post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r26post, 'https://phongtro123.com/images/thumb_default.svg', 0);
@@ -2106,7 +2107,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r27verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r27verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r27house, @seed_r27room, 'Phòng trọ kết hợp kinh doanh khu vực trung tâm Hải Châu', 'Phòng cho thuê tại Đường Hàn Thuyên, Phường Hòa Cường, Đà Nẵng. Diện tích 45 m²; giá tham khảo 7,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r27house, @seed_r27room, 'Phòng trọ kết hợp kinh doanh khu vực trung tâm Hải Châu', 'Mặt bằng 45 m² trên đường Hàn Thuyên, phường Hòa Cường cho phép kết hợp ở và kinh doanh. Vị trí trong khu trung tâm Hải Châu, gần trường học, trạm y tế, bệnh viện, chợ và siêu thị.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r27post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r27post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/24/screenshot-20261021-142232-maps2_1792805497.jpg', 0);
@@ -2159,7 +2160,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r28verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r28verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r28house, @seed_r28room, 'CHO THUÊ PHÒNG MẶT TIỀN TẦNG 2 — SỐ 51 AN TRUNG ĐÔNG 7 Địa chỉ: Số 51 đường An Trung Đông 7,', 'Phòng cho thuê tại 51 Đường An Trung Đông 7, Phường An Hải, Đà Nẵng. Diện tích 10 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Ban công, Cửa sổ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r28house, @seed_r28room, 'CHO THUÊ PHÒNG MẶT TIỀN TẦNG 2 — SỐ 51 AN TRUNG ĐÔNG 7 Địa chỉ: Số 51 đường An Trung Đông 7,', 'Phòng mặt tiền tầng 2 trên đường An Trung Đông 7, cách Võ Văn Kiệt khoảng 60 m. Phòng yên tĩnh, cửa sổ lớn đón sáng, có điều hòa, Wi-Fi, giường và tủ áo. Người thuê ở cùng chủ nhà, dùng chung bếp, nhà tắm và ban công có cây xanh. Nhà chỉ nhận nữ độc thân. Người thuê không được hút thuốc, nấu ăn trong phòng hay nuôi thú cưng. Chủ nhà yêu cầu trả trước sáu tháng tiền thuê.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r28post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r28post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/10/10/1791596879890-6576793955391885385-6576793955391885385-de2fa5bb66be4cea22b453b5cf5adf4c_1791596949.jpg', 0);
@@ -2222,7 +2223,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r29verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r29verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r29house, @seed_r29room, 'Cho thuê phòng trọ ban công thoáng mát', 'Phòng cho thuê tại 61 Đường Võ Chí Công, Phường Ngũ Hành Sơn, Đà Nẵng. Diện tích 17 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, Ban công, Máy giặt, Tủ lạnh, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r29house, @seed_r29room, 'Cho thuê phòng trọ ban công thoáng mát', 'Phòng 17 m² trên đường Võ Chí Công có gác lửng và ban công thoáng mát. Trong phòng có bếp, điều hòa, quạt, tủ lạnh, bình nóng lạnh và nệm. Người thuê dùng chung máy giặt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r29post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r29post, 'https://pt123.cdn.static123.com/images/thumbs/900x600/fit/2026/09/28/hinh-phong-ban-cong_1790563169.jpg', 0);
@@ -2287,7 +2288,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r30verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r30verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r30house, @seed_r30room, 'CHO THUÊ PHÒNG RỘNG RÃI ĐẸP GIÁ RẺ NGAY KHU TRUNG TÂM Q.Tân Bình', 'Phòng cho thuê tại Đường Nguyễn Thái Bình, Phường 4, Tân Bình, Hồ Chí Minh. Diện tích 16 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Gác lửng, WC riêng, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r30house, @seed_r30room, 'CHO THUÊ PHÒNG RỘNG RÃI ĐẸP GIÁ RẺ NGAY KHU TRUNG TÂM Q.Tân Bình', 'Phòng có gác trên đường Nguyễn Thái Bình, gần Lotte và VinMart Cộng Hòa. Mức thuê 2,5 triệu đồng áp dụng cho một người. Phòng thoáng mát, có nhà vệ sinh khép kín, lối đi riêng, Internet và truyền hình cáp. Người thuê không chung chủ. Nhà có sân phơi có mái che, camera và khóa vân tay. Cổng đóng lúc 23 giờ, sau giờ này không ra vào được.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r30post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r30post, 'https://img.thuephongtro.com/images/large/2020/12/02/20201202154613-jv4av.jpg', 0);
@@ -2352,7 +2353,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r31verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r31verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r31house, @seed_r31room, 'PHÒNG TRỌ QUẬN 10 CHO 01 BẠN NỮ KHÔNG NẤU ĂN. Gần ĐH Bách Khoa, Kinh Tế, Y Dược, Huflit', 'Phòng cho thuê tại Phố Lý Thường Kiệt, Phường 14, Quận 10, Hồ Chí Minh. Diện tích 28 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r31house, @seed_r31room, 'PHÒNG TRỌ QUẬN 10 CHO 01 BẠN NỮ KHÔNG NẤU ĂN. Gần ĐH Bách Khoa, Kinh Tế, Y Dược, Huflit', 'Phòng trong hẻm Lý Thường Kiệt, đoạn giữa đường 3 Tháng 2 và Tô Hiến Thành, gần Đại học Bách khoa và HUFLIT. Mức giá niêm yết dành cho một nữ ở riêng. Không gian yên tĩnh, có Wi-Fi riêng, nước nóng năng lượng mặt trời, sân phơi, chỗ để xe và công tơ điện riêng. Chủ nhà không cho phép nấu ăn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r31post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r31post, 'https://img.thuephongtro.com/images/large/2025/04/02/20250402101218-xbnsw.jpg', 0);
@@ -2411,7 +2412,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r32verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r32verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r32house, @seed_r32room, 'Cho nữ thuê phòng (1 bạn nữ / 1 phòng / không ở ghép)', 'Phòng cho thuê tại Đường Lê Văn Sỹ, Phường 12, Quận 3, Hồ Chí Minh. Diện tích 18 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r32house, @seed_r32room, 'Cho nữ thuê phòng (1 bạn nữ / 1 phòng / không ở ghép)', 'Phòng 18 m² trên đường Lê Văn Sỹ chỉ dành cho một nữ, không ở ghép. Phòng có lối đi riêng, giờ giấc tự do, dùng chung nhà vệ sinh. Nhà sử dụng nước máy, điện nước tính riêng. Vị trí gần chợ và siêu thị ở Quận 3.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r32post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r32post, 'https://img.thuephongtro.com/images/large/2023/09/17/20230917190603-l4agi.jpg', 0);
@@ -2462,7 +2463,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r33verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r33verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r33house, @seed_r33room, 'Cho Thuê phòng trọ sạch đẹp Khu vực q7', 'Phòng cho thuê tại Phường Phú Mỹ, Quận 7, Hồ Chí Minh. Diện tích 22 m²; giá tham khảo 3,700,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, Cửa sổ, Máy giặt, Chỗ để xe, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r33house, @seed_r33room, 'Cho Thuê phòng trọ sạch đẹp Khu vực q7', 'Phòng tầng 2 trên đường Huỳnh Tấn Phát, Phú Mỹ, Quận 7 có gác lửng, cửa sổ và nhà vệ sinh riêng. Phòng ở tối đa hai người, có điều hòa, nước nóng, kệ bếp và bồn rửa chén. Khu nhà có máy giặt, nhà xe và sân phơi chung. Cần xác nhận với chủ nhà về việc nuôi thú cưng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r33post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r33post, 'https://img.thuephongtro.com/images/large/2026/11/08/20261108122131-raf2i.jpg', 0);
@@ -2533,7 +2534,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r34verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r34verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r34house, @seed_r34room, 'Phòng cho thuê dạng chung cư tại Bình Thạnh', 'Phòng cho thuê tại Đường Bùi Đình Túy, Phường 12, Bình Thạnh, Hồ Chí Minh. Diện tích 19 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Cửa sổ, Máy giặt, Thang máy, Chỗ để xe, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r34house, @seed_r34room, 'Phòng cho thuê dạng chung cư tại Bình Thạnh', 'Phòng trong hẻm ô tô yên tĩnh trên đường Bùi Đình Túy, gần chợ Long Vân Tự, ngã tư Hàng Xanh và các trường HUTECH, Ngoại thương, Giao thông Vận tải. Cửa sổ đón nắng và gió, sân thượng phơi đồ thoáng mát. Người thuê không chung chủ, tự do giờ giấc. Tòa nhà có thang máy, máy giặt chung, Wi-Fi, bãi xe dùng thẻ và bảo vệ trực 24 giờ. Có người dọn khu vực chung hằng tuần và hỗ trợ bảo trì tại chỗ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r34post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r34post, 'https://img.thuephongtro.com/images/large/2019/01/06/20190106111138-20180730_114651.jpg', 0);
@@ -2602,7 +2603,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r35verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r35verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r35house, @seed_r35room, 'Cho thuê phòng trọ đẹp xung quanh quận 12', 'Phòng cho thuê tại Phường An Phú Đông, Quận 12, Hồ Chí Minh. Diện tích 22 m²; giá tham khảo 4,000,000 đồng/tháng. Tiện ích ghi trong tin: Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r35house, @seed_r35room, 'Cho thuê phòng trọ đẹp xung quanh quận 12', 'Phòng 22 m² ở phường An Phú Đông, Quận 12 có sẵn nội thất. Không gian thoáng mát, người thuê không chung chủ và được tự do giờ giấc.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r35post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r35post, 'https://img.thuephongtro.com/images/large/2026/11/04/20261104215819-vjdf0.jpg', 0);
@@ -2659,7 +2660,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r36verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r36verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r36house, @seed_r36room, 'CHÍNH CHỦ CHO THUÊ PHÒNG 40m2 - FULL NT', 'Phòng cho thuê tại Phố Trần Quốc Hoàn, Phường 4, Tân Bình, Hồ Chí Minh. Diện tích 40 m²; giá tham khảo 7,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy giặt, Tủ lạnh, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r36house, @seed_r36room, 'CHÍNH CHỦ CHO THUÊ PHÒNG 40m2 - FULL NT', 'Phòng rộng 40 m² trên đường Trần Quốc Hoàn, gần sân bay và công viên Hoàng Văn Thụ. Có bếp, bàn ghế, tủ lạnh, máy giặt và nước nóng. Người thuê không chung chủ, giờ giấc tự do. Chủ nhà cho phép thương lượng giá thuê.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r36post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r36post, 'https://img.thuephongtro.com/images/large/2026/10/28/20261028102720-mwsfo.jpg', 0);
@@ -2722,7 +2723,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r37verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r37verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r37house, @seed_r37room, 'Phòng sạch đẹp, wc và lối đi riêng, giá 2.000.000 - 3.600.000/ tháng', 'Phòng cho thuê tại Đường Điện Biên Phủ, Phường 10, Quận 10, Hồ Chí Minh. Diện tích 18 m²; giá tham khảo 3,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r37house, @seed_r37room, 'Phòng sạch đẹp, wc và lối đi riêng, giá 2.000.000 - 3.600.000/ tháng', 'Phòng 18 m² ở hẻm 750 Điện Biên Phủ, gần vòng xoay Ngã Bảy, Quận 10. Nhà nằm trong khu yên tĩnh. Phòng có nhà vệ sinh và lối đi riêng, phù hợp với người muốn có không gian riêng tư.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r37post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r37post, 'https://img.thuephongtro.com/images/large/2022/05/28/20220528133822-cr5u3.jpg', 0);
@@ -2769,7 +2770,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r38verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r38verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner1, @seed_r38house, @seed_r38room, 'PHÒNG TRỌ THÀNH PHỐ THỦ ĐỨC CẠNH KHU ĐÔ THỊ VẠN PHÚC, GIGAMALL', 'Phòng cho thuê tại Phường Hiệp Bình Phước, Thủ Đức, Hồ Chí Minh. Diện tích 25 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner1, @seed_r38house, @seed_r38room, 'PHÒNG TRỌ THÀNH PHỐ THỦ ĐỨC CẠNH KHU ĐÔ THỊ VẠN PHÚC, GIGAMALL', 'Từ đường 19, Hiệp Bình Phước có thể đi ra Quốc lộ 13, ngã tư Bình Phước và chợ đầu mối Thủ Đức. Phòng gần chợ, siêu thị và khu đô thị Vạn Phúc. Tường ốp gạch, bếp có kệ và giá treo chén. Phòng tắm có vòi sen, bồn rửa và kệ để đồ. Cổng dùng khóa vân tay. Người thuê có thể dùng Internet và truyền hình cáp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r38post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r38post, 'https://img.thuephongtro.com/images/large/2020/11/21/20201121215514-dfwyh.jpg', 0);
@@ -2830,7 +2831,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r39verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r39verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner2, @seed_r39house, @seed_r39room, 'CHO THUÊ PHÒNG TRỌ CAO CẤP, GẦN AEON Mall Tân Phú, XEM HÌNH', 'Phòng cho thuê tại Tân Phú, Hồ Chí Minh. Diện tích 28 m²; giá tham khảo 2,700,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Thang máy, Chỗ để xe, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner2, @seed_r39house, @seed_r39room, 'CHO THUÊ PHÒNG TRỌ CAO CẤP, GẦN AEON Mall Tân Phú, XEM HÌNH', 'Phòng 28 m² trong biệt thự phố đối diện chung cư Celadon, cách AEON Mall Tân Phú khoảng 500 m. Phòng bố trí như một căn hộ nhỏ, có lối đi riêng, thoáng mát và yên tĩnh, phù hợp với vợ chồng trẻ. Nhà có thang máy, chỗ để xe, nước nóng năng lượng mặt trời, Internet và truyền hình cáp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r39post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r39post, 'https://img.thuephongtro.com/images/large/2025/12/26/20251226201047-rfmjo.jpg', 0);
@@ -2895,7 +2896,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r40verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r40verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r40house, @seed_r40room, 'Cho thuê phòng Full đồ tại Trần Khát Chân, gần Đại học Bách Khoa', 'Phòng cho thuê tại Số 49, ngõ 272, Đường Trần Khát Chân, Phường Thanh Nhàn, Hai Bà Trưng, Hà Nội. Diện tích 30 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, WC riêng, Máy giặt, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r40house, @seed_r40room, 'Cho thuê phòng Full đồ tại Trần Khát Chân, gần Đại học Bách Khoa', 'Phòng 30 m² trong ngõ 272 Trần Khát Chân, gần Đại học Bách khoa Hà Nội. Có gác xép, giường, tủ, điều hòa, bình nóng lạnh, máy giặt và nhà vệ sinh khép kín. Người thuê không chung chủ. Chủ nhà nhận cả vợ chồng có con nhỏ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r40post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r40post, 'https://img.thuephongtro.com/images/large/2026/10/29/20261029091435-1faon.jpg', 0);
@@ -2958,7 +2959,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r41verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r41verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r41house, @seed_r41room, 'Chính chủ cho thuê phòng trọ mới xây khép kín, thiết bị mới 100%', 'Phòng cho thuê tại Phố Láng Hạ, Phường Láng Hạ, Đống Đa, Hà Nội. Diện tích 22 m²; giá tham khảo 5,000,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, WC riêng, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r41house, @seed_r41room, 'Chính chủ cho thuê phòng trọ mới xây khép kín, thiết bị mới 100%', 'Nhà trong ngõ 90 Láng Hạ có 22 m² sàn và gác xép 10 m². Không gian yên tĩnh, có điều hòa, bình nóng lạnh, giường tủ và bàn ghế. Điện nước tính riêng theo hóa đơn. Vị trí gần chợ Láng Hạ, Đại học Luật, Đại học Ngoại thương và các văn phòng trên phố Nguyễn Chí Thanh. Phù hợp với gia đình, nhân viên văn phòng hoặc sinh viên muốn thuê lâu dài.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r41post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r41post, 'https://img.thuephongtro.com/images/large/2022/10/07/20221007153048-zvst3.jpg', 0);
@@ -3023,7 +3024,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r42verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r42verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r42house, @seed_r42room, 'PHÒNG MỚI – CHỈ 2,5 TRIỆU/THÁNG – CẦU DIỄN (gần Tàu điện, Buýt, Chợ)', 'Phòng cho thuê tại Đường Cầu Diễn, Phường Phú Diễn, Bắc Từ Liêm, Hà Nội. Diện tích 18.5 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Gác lửng, WC riêng, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r42house, @seed_r42room, 'PHÒNG MỚI – CHỈ 2,5 TRIỆU/THÁNG – CẦU DIỄN (gần Tàu điện, Buýt, Chợ)', 'Từ ngõ 99 Cầu Diễn đi khoảng 30 m tới bến xe buýt, 40 m tới chợ và 300 m tới ga tàu điện trên cao. Phòng khép kín có 12,5 m² sàn và 6 m² gác xép, trang bị điều hòa và bình nóng lạnh. Khu ở yên tĩnh, xung quanh có nhiều hàng quán, thuận tiện cho sinh viên và nhân viên văn phòng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r42post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r42post, 'https://img.thuephongtro.com/images/large/2026/08/18/20260818200526-tpcah.jpg', 0);
@@ -3088,7 +3089,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r43verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r43verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r43house, @seed_r43room, 'CHO THUÊ PHÒNG TRỌ KHÉP KÍN MỚI XÂY – NGÕ QUỲNH, THANH NHÀN 2026', 'Phòng cho thuê tại Đường Thanh Nhàn, Phường Quỳnh Lôi, Hai Bà Trưng, Hà Nội. Diện tích 16 m²; giá tham khảo 3,300,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Gác lửng, WC riêng, Máy giặt, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r43house, @seed_r43room, 'CHO THUÊ PHÒNG TRỌ KHÉP KÍN MỚI XÂY – NGÕ QUỲNH, THANH NHÀN 2026', 'Phòng trong ngõ Quỳnh gần chợ và Bệnh viện Thanh Nhàn, thuận đường tới các trường Bách khoa, Kinh tế Quốc dân và Xây dựng. Phần sàn rộng 12 m², gác xép 4 m², phù hợp một đến hai người. Có điều hòa, bình nóng lạnh, máy giặt, Internet, công tơ điện nước riêng và sân chung thoáng mát để phơi đồ. Nhà nhận xe điện và cho sạc tại phòng. Ưu tiên sinh viên, người đi làm ở ổn định, trả tiền thuê trước theo quý.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r43post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r43post, 'https://img.thuephongtro.com/images/large/2026/07/21/20260721120013-lvryi.jpg', 0);
@@ -3157,7 +3158,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r44verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r44verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r44house, @seed_r44room, 'Phòng có WC khép kín rộng thoáng Lĩnh Nam, thang máy, nóng lạnh, điều hòa', 'Phòng cho thuê tại Đường Lĩnh Nam, Phường Lĩnh Nam, Hoàng Mai, Hà Nội. Diện tích 21 m²; giá tham khảo 2,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Cửa sổ, WC riêng, Máy giặt, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r44house, @seed_r44room, 'Phòng có WC khép kín rộng thoáng Lĩnh Nam, thang máy, nóng lạnh, điều hòa', 'Phòng khép kín trên đường Lĩnh Nam, không chung chủ. Cửa sổ mở trực tiếp ra ngoài, khu vực yên tĩnh, nhiều cây xanh. Phòng có điều hòa, bình nóng lạnh, bệ bếp và chỗ đặt máy giặt. Tòa nhà có thang máy, cửa thoát hiểm và cửa chống khói. Đường vào rộng, gần chợ, trạm y tế và bến xe buýt.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r44post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r44post, 'https://img.thuephongtro.com/images/large/2024/05/23/20240523062030-2sr5q.jpg', 0);
@@ -3218,7 +3219,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r45verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r45verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r45house, @seed_r45room, 'Phố Trần Nhân Tông - HBT. Giá phòng 3.5Tr - VSKK - Ô TÔ ĐỖ CỬA - VIEW THÀNH PHỐ', 'Phòng cho thuê tại Đường Trần Nhân Tông, Phường Nguyễn Du, Hai Bà Trưng, Hà Nội. Diện tích 20 m²; giá tham khảo 3,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, WC riêng, Tủ lạnh, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r45house, @seed_r45room, 'Phố Trần Nhân Tông - HBT. Giá phòng 3.5Tr - VSKK - Ô TÔ ĐỖ CỬA - VIEW THÀNH PHỐ', 'Phòng 20 m² trên phố Trần Nhân Tông nhìn ra thành phố, cách khu Đại học Bách khoa, Kinh tế Quốc dân và Xây dựng khoảng 1,7 km. Ô tô có thể đỗ trước cửa. Phòng có nhà vệ sinh riêng, giường tủ, điều hòa, quạt, tủ lạnh và bình nóng lạnh. Không chung chủ, có khóa vân tay ở lối vào và khóa riêng từng phòng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r45post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r45post, 'https://img.thuephongtro.com/images/large/2026/07/13/20260713231928-wi3ut.jpg', 0);
@@ -3279,7 +3280,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r46verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r46verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r46house, @seed_r46room, '🏡Cho thuê phòng studio ngõ 281 Trần Khát Chân, Hai BÀ Trưng, Hà Nội', 'Phòng cho thuê tại Đường Trần Khát Chân, Phường Bạch Mai, Hai Bà Trưng, Hà Nội. Diện tích 25 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Wifi, Máy giặt, Thang máy.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r46house, @seed_r46room, '🏡Cho thuê phòng studio ngõ 281 Trần Khát Chân, Hai BÀ Trưng, Hà Nội', 'Studio 25 m² trong ngõ 281 Trần Khát Chân có sẵn nội thất và máy giặt riêng. Người thuê không chung chủ. Tòa nhà có thang máy, Internet và dịch vụ vệ sinh. Người thuê trả tiền từng tháng và đặt cọc một tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r46post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r46post, 'https://img.thuephongtro.com/images/large/2026/07/12/20260712100725-r12by.jpg', 0);
@@ -3340,7 +3341,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r47verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r47verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r47house, @seed_r47room, 'Cho thuê phòng studio ngõ 195 Trần Cung, Cầu Giấy, Hà Nội', 'Phòng cho thuê tại Phố Trần Cung, Phường Cổ Nhuế 1, Bắc Từ Liêm, Hà Nội. Diện tích 25 m²; giá tham khảo 4,100,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Cửa sổ, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r47house, @seed_r47room, 'Cho thuê phòng studio ngõ 195 Trần Cung, Cầu Giấy, Hà Nội', 'Studio 25 m² ở ngõ 195 Trần Cung có cửa sổ lớn đón nhiều ánh sáng tự nhiên. Trong phòng có tủ bếp, bàn, giường, tủ quần áo, điều hòa và bình nóng lạnh. Không chung chủ. Nhà không nhận xe điện và không cho nuôi thú cưng. Người muốn xem phòng cần hẹn trước một giờ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r47post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r47post, 'https://img.thuephongtro.com/images/large/2026/07/11/20260711174436-4mb32.jpg', 0);
@@ -3401,7 +3402,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r48verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r48verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner3, @seed_r48house, @seed_r48room, '🏡Cho thuê phòng studio Ngõ 30 Lê Trọng Tấn, Hà Đông, Hà Nội', 'Phòng cho thuê tại Phố Lê Trọng Tấn, Phường La Khê, Hà Đông, Hà Nội. Diện tích 25 m²; giá tham khảo 4,100,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Máy giặt, Tủ lạnh, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner3, @seed_r48house, @seed_r48room, '🏡Cho thuê phòng studio Ngõ 30 Lê Trọng Tấn, Hà Đông, Hà Nội', 'Studio 25 m² ở ngõ 30 Lê Trọng Tấn, Hà Đông cho phép nuôi thú cưng và nhận xe điện. Khu bếp có máy hút mùi, tủ lạnh và bàn ăn hai ghế. Phòng có máy giặt sấy, điều hòa, bình nóng lạnh, giường và tủ áo. Tòa nhà có thang máy. Hợp đồng 12 tháng, thanh toán từng tháng và đặt cọc một tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r48post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r48post, 'https://img.thuephongtro.com/images/large/2026/07/11/20260711181543-m4zy1.jpg', 0);
@@ -3468,7 +3469,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r49verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r49verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner4, @seed_r49house, @seed_r49room, '🏡Cho thuê phòng studio Ngõ 87 Yên Xá, Hà Đông, Hà Nội', 'Phòng cho thuê tại Đường Yên Xá, Xã Tân Triều, Thanh Trì, Hà Nội. Diện tích 25 m²; giá tham khảo 3,800,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Máy giặt, Tủ lạnh, Thang máy, Bếp, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner4, @seed_r49house, @seed_r49room, '🏡Cho thuê phòng studio Ngõ 87 Yên Xá, Hà Đông, Hà Nội', 'Studio tầng 2 trong ngõ 87 Yên Xá cho phép nuôi thú cưng và nhận xe điện. Khách nước ngoài có thể thuê nếu có người Việt Nam đứng tên hợp đồng. Phòng 25 m² có tủ và kệ bếp, tủ lạnh, máy giặt, giường, tủ áo, điều hòa và bình nóng lạnh. Nhà có thang máy. Thời hạn thuê 12 tháng, trả tiền từng tháng và đặt cọc một tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r49post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r49post, 'https://img.thuephongtro.com/images/large/2026/07/11/20260711182614-3ebj1.jpg', 0);
@@ -3537,7 +3538,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r50verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r50verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r50house, @seed_r50room, 'Phòng Trọ giá rẻ, an toàn gần KCN Hòa Khánh', 'Phòng cho thuê tại 393 Đường Nguyễn Lương Bằng, Phường Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng. Diện tích 12 m²; giá tham khảo 600,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r50house, @seed_r50room, 'Phòng Trọ giá rẻ, an toàn gần KCN Hòa Khánh', 'Dãy trọ trên đường Nguyễn Lương Bằng nằm gần khu công nghiệp Hòa Khánh, tiện cho người làm việc quanh đây. Phòng rộng 12 m², giá thuê 600.000 đồng mỗi tháng. Chủ nhà có thể giảm 50.000 đồng cho sinh viên hoặc người có hoàn cảnh khó khăn.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r50post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r50post, 'https://img.thuephongtro.com/images/large/2025/02/06/20250206113828-z4fkh.jpg', 0);
@@ -3590,7 +3591,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r51verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r51verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r51house, @seed_r51room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng cho thuê tại Đường Ngũ Hành Sơn, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 32 m²; giá tham khảo 2,700,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r51house, @seed_r51room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng 32 m² ở số 346 Ngũ Hành Sơn, cách chợ Mỹ An khoảng 100 m và Đại học Kinh tế Đà Nẵng khoảng 700 m. Mỗi phòng có nhà vệ sinh riêng và hệ thống nước nóng. Nhà có thang máy, không gian mở, phù hợp cho sinh viên, người đi làm và gia đình trẻ.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r51post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r51post, 'https://img.thuephongtro.com/images/large/2023/11/09/20231109190052-p1fkz.jpg', 0);
@@ -3653,7 +3654,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r52verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r52verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r52house, @seed_r52room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng cho thuê tại 346 Đường Ngũ Hành Sơn, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 25 m²; giá tham khảo 3,000,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Thang máy, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r52house, @seed_r52room, 'Phòng trọ 346 Ngũ Hành Sơn, Mỹ An, quận Ngũ Hành Sơn, Đà Nẵng', 'Phòng 25 m² trong nhà có thang máy tại 346 Ngũ Hành Sơn. Phòng có khu vệ sinh riêng và hệ thống nước nóng. Từ nhà đi khoảng 100 m tới chợ Mỹ An và 700 m tới Đại học Kinh tế Đà Nẵng. Khu ở thoáng, phù hợp với gia đình trẻ, sinh viên và người đi làm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r52post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r52post, 'https://img.thuephongtro.com/images/large/2023/10/24/20231024215629-b2bv3.jpg', 0);
@@ -3716,7 +3717,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r53verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r53verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r53house, @seed_r53room, 'Cho thuê phòng khách sạn sát biển Mỹ Khuê TP Đà Nẵng', 'Phòng cho thuê tại 42B Đường Lâm Hoành, Phường Phước Mỹ, Sơn Trà, Đà Nẵng. Diện tích 25 m²; giá tham khảo 2,700,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Tủ lạnh, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r53house, @seed_r53room, 'Cho thuê phòng khách sạn sát biển Mỹ Khuê TP Đà Nẵng', 'Phòng lưu trú 25 m² trên đường Lâm Hoành, cách biển Mỹ Khê khoảng 100 m và cầu Rồng khoảng 1 km. Phòng thoáng, có điều hòa, tủ lạnh, tivi, truyền hình cáp, Internet và máy nước nóng. Khách du lịch hoặc người cần ở dài ngày có thể thuê theo giờ, ngày hoặc tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r53post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r53post, 'https://img.thuephongtro.com/images/large/2022/04/25/20220425142301-hl2p1.jpg', 0);
@@ -3777,7 +3778,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r54verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r54verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r54house, @seed_r54room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng cho thuê tại 38 Đường Hải Sơn, Phường Thanh Bình, Hải Châu, Đà Nẵng. Diện tích 20 m²; giá tham khảo 1,000,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r54house, @seed_r54room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng 20 m² trên đường Hải Sơn, phường Thanh Bình có lối đi riêng và hai lớp cổng. Không gian yên tĩnh, thoáng mát, gần chợ Đống Đa và trung tâm Đà Nẵng, thuận tiện đi học, đi làm hoặc đi siêu thị.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r54post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r54post, 'https://img.thuephongtro.com/images/large/2021/11/07/20211107155259-a440o.jpg', 0);
@@ -3826,7 +3827,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r55verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r55verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r55house, @seed_r55room, 'Cho thuê phòng trọ giá rẻ,trung tâm thành phố đà nẵng', 'Phòng cho thuê tại Đường Nguyễn Hoàng, Phường Vĩnh Trung, Thanh Khê, Đà Nẵng. Diện tích 25 m²; giá tham khảo 1,200,000 đồng/tháng. Tiện ích ghi trong tin: WC riêng, Giờ giấc tự do.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r55house, @seed_r55room, 'Cho thuê phòng trọ giá rẻ,trung tâm thành phố đà nẵng', 'Phòng 25 m² trên đường Nguyễn Hoàng, khu trung tâm Đà Nẵng, gần chợ và trường đại học. Phòng rộng thoáng, có nhà vệ sinh riêng. Người thuê không chung chủ và được tự do giờ giấc.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r55post = LAST_INSERT_ID();
 INSERT INTO `post_amenities` (`post_id`, `amenity`) VALUES
   (@seed_r55post, 'WC riêng');
@@ -3875,7 +3876,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r56verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r56verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r56house, @seed_r56room, 'Căn hộ Có Hồ Bơi Bao Điện Nước - Ngay Trường ĐH Kinh Tế Đà Nẵng - Chỉ 4.5tr/Tháng', 'Phòng cho thuê tại Đường Hồ Xuân Hương, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 45 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Máy giặt, Tủ lạnh, Chỗ để xe, Giờ giấc tự do, Nước nóng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r56house, @seed_r56room, 'Căn hộ Có Hồ Bơi Bao Điện Nước - Ngay Trường ĐH Kinh Tế Đà Nẵng - Chỉ 4.5tr/Tháng', 'Căn hộ 45 m² trên đường Hồ Xuân Hương có một phòng ngủ với hai giường lớn, phù hợp cho sinh viên, người đi làm và gia đình nhỏ. Có điều hòa, tủ lạnh, bếp từ rời, nồi cơm điện và nước nóng. Tòa nhà có hồ bơi, hầm xe, máy giặt và sân phơi trên tầng 11. Giờ giấc tự do, có hỗ trợ dọn phòng hằng tuần. Cách chợ Bắc Mỹ An khoảng 300 m, bãi biển 500 m và Đại học Kinh tế Đà Nẵng 1,5 km.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r56post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r56post, 'https://img.thuephongtro.com/images/large/2021/09/28/20210928102641-ay3g4.jpg', 0);
@@ -3946,7 +3947,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r57verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r57verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r57house, @seed_r57room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng cho thuê tại 38 Đường Hải Sơn, Phường Thanh Bình, Hải Châu, Đà Nẵng. Diện tích 20 m²; giá tham khảo 1,500,000 đồng/tháng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r57house, @seed_r57room, 'Phòng trọ cho thuê quận hải Châu Đà nẵng', 'Phòng trên đường Hải Sơn gần chợ Đống Đa, thuận đường đến Đại học Duy Tân, Đại học Sư phạm Kỹ thuật và Đại học Ngoại ngữ. Có Wi-Fi, hai lớp cổng và lối đi riêng. Người thuê được nấu ăn và chủ động giờ giấc, nhưng cần giữ yên tĩnh từ 22 giờ để tránh ảnh hưởng đến hàng xóm.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r57post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r57post, 'https://img.thuephongtro.com/images/large/2021/09/28/20210928080112-qo5a2.jpg', 0);
@@ -3995,7 +3996,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r58verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r58verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner5, @seed_r58house, @seed_r58room, 'Phòng Căn Hộ Cao Cấp Giá Sinh Viên - Q.Ngũ Hành Sơn- Chỉ 4.5 triệu/tháng- Miễn Phí Điện,Nước,Wifi', 'Phòng cho thuê tại Đường Hồ Xuân Hương, Phường Mỹ An, Ngũ Hành Sơn, Đà Nẵng. Diện tích 45 m²; giá tham khảo 4,500,000 đồng/tháng. Tiện ích ghi trong tin: Máy lạnh, Wifi, Máy giặt, Thang máy, Chỗ để xe.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner5, @seed_r58house, @seed_r58room, 'Phòng Căn Hộ Cao Cấp Giá Sinh Viên - Q.Ngũ Hành Sơn- Chỉ 4.5 triệu/tháng- Miễn Phí Điện,Nước,Wifi', 'Căn hộ một phòng ngủ trên đường Hồ Xuân Hương cho thuê dài hạn, dành cho một đến ba người lớn. Tòa nhà có các phòng nhìn ra biển hoặc thành phố, có điều hòa, Wi-Fi, thang máy, hồ bơi và hầm xe. Người thuê có thể dùng máy giặt, sân phơi ngoài trời và dịch vụ dọn phòng hằng tuần. Riêng loại studio có bếp từ và tủ bếp.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r58post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r58post, 'https://img.thuephongtro.com/images/large/2021/09/22/20210922211502-3shb0.jpg', 0);
@@ -4062,7 +4063,7 @@ INSERT INTO `house_verification_documents` (`verification_id`, `file_id`, `docum
 CALL _v5_validate_house_documents(@seed_r59verification);
 UPDATE `rental_house_verifications` SET `status`='APPROVED', `reviewed_by_id`=@seed_admin, `reviewed_at`=@seed_now, `evidence_checked_at`=@seed_now WHERE id=@seed_r59verification;
 INSERT INTO `posts` (`landlord_id`, `house_id`, `room_id`, `title`, `content`, `status`, `availability_status`, `availability_confirmed_at`, `availability_expires_at`, `published_at`, `reviewed_at`, `reviewed_by_id`) VALUES
-  (@seed_owner6, @seed_r59house, @seed_r59room, 'Phòng trọ có gác 1.3tr sạch sẽ Bình Kỳ ĐN', 'Phòng cho thuê tại Đường Bình Kỳ, Phường Hòa Quý, Ngũ Hành Sơn, Đà Nẵng. Diện tích 24 m²; giá tham khảo 1,300,000 đồng/tháng. Tiện ích ghi trong tin: Gác lửng.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
+  (@seed_owner6, @seed_r59house, @seed_r59room, 'Phòng trọ có gác 1.3tr sạch sẽ Bình Kỳ ĐN', 'Phòng 24 m² có gác rộng trong dãy trọ gồm năm phòng trên đường Bình Kỳ, Hòa Quý. Khu ở yên tĩnh, người thuê không tổ chức nhậu gây ồn ào. Điện nước tính theo công tơ riêng. Tiền thuê trả trước vào ngày đầu tháng, có lựa chọn thanh toán ba tháng một lần.', 'APPROVED', 'OPEN', @seed_now, @seed_now + INTERVAL 30 DAY, @seed_now, @seed_now, @seed_admin);
 SET @seed_r59post = LAST_INSERT_ID();
 INSERT INTO `post_images` (`post_id`, `external_url`, `position`) VALUES
   (@seed_r59post, 'https://img.thuephongtro.com/images/large/2021/07/07/20210707164615-e2mak.jpg', 0);
@@ -4227,6 +4228,17 @@ INSERT INTO `invoice_items` (`invoice_id`, `room_id`, `position`, `item_type`, `
   (@seed_invoice230, @seed_r23room, 2, 'SERVICE', @seed_r23rs1, 'Tiền nước', 'm³', 'METERED', 105, 111, 6, 20000, 120000),
   (@seed_invoice230, @seed_r23room, 3, 'SERVICE', @seed_r23rs2, 'Internet', 'phòng/tháng', 'PER_ROOM', NULL, NULL, 1, 100000, 100000),
   (@seed_invoice230, @seed_r23room, 4, 'SERVICE', @seed_r23rs3, 'Vệ sinh khu chung', 'người/tháng', 'PER_PERSON', NULL, NULL, 1, 30000, 30000);
+-- Đơn giá ghi trên ba hợp đồng giấy mẫu trùng với bảng giá vừa khởi tạo.
+UPDATE contract_revisions r JOIN contracts c ON r.contract_id=c.id
+SET r.service_terms_snapshot=(
+  SELECT JSON_ARRAYAGG(JSON_OBJECT(
+    'roomServiceId', room_service_id, 'houseServiceId', house_service_id,
+    'name', name, 'unit', unit, 'calculationMethod', calculation_method,
+    'unitPrice', CAST(unit_price AS CHAR)
+  )) FROM active_room_services WHERE room_id=c.room_id
+)
+WHERE r.id IN (@seed_revision0, @seed_revision17, @seed_revision23) AND r.service_terms_snapshot IS NULL;
+
 INSERT INTO `contract_change_requests` (`contract_id`, `requested_by_id`, `representative_room_tenant_id`, `base_revision_id`, `type`, `requested_effective_date`, `proposal_snapshot`, `message`) VALUES
   (@seed_contract17, @seed_tenant13, @seed_member17, @seed_revision17, 'RENEWAL', @seed_today + INTERVAL 46 DAY, JSON_OBJECT('reason', 'Mình muốn gia hạn thêm sáu tháng để tiếp tục đi làm ở khu Tương Mai. Đề nghị giữ nguyên ngày đóng tiền phòng.', 'newEndDate', DATE_FORMAT(@seed_today + INTERVAL 45 DAY + INTERVAL 6 MONTH, '%Y-%m-%d')), 'Mình muốn gia hạn thêm sáu tháng để tiếp tục đi làm ở khu Tương Mai. Đề nghị giữ nguyên ngày đóng tiền phòng.');
 SET @seed_renewal = LAST_INSERT_ID();
@@ -4250,8 +4262,8 @@ SET @seed_guests = LAST_INSERT_ID();
 INSERT INTO `lifestyle_criteria` (`code`, `name`, `category`, `value_type`, `allowed_values`) VALUES
   ('PETS', 'Nuôi thú cưng', 'Quy tắc ở chung', 'BOOLEAN', NULL);
 SET @seed_pets = LAST_INSERT_ID();
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant1, 'IN_SYSTEM', @seed_member0, NULL, @seed_today + INTERVAL 3 DAY, 1900000, 2400000, 'Diên Hồng, TP. Hồ Chí Minh', 'ANY', '{"sourceUserId":109331,"sourceAge":22}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant1, 'IN_SYSTEM', @seed_member0, NULL, @seed_today + INTERVAL 3 DAY, 1900000, 2400000, 'Diên Hồng, TP. Hồ Chí Minh', '27169', 'ANY', '{"sourceUserId":109331,"sourceAge":22}', TRUE);
 SET @seed_profile1 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile1, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4263,8 +4275,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant1, @seed_r0post),
   (@seed_tenant1, @seed_r31post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant2, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 5 DAY, 1500000, 2000000, 'Diên Hồng, TP. Hồ Chí Minh', 'ANY', '{"sourceUserId":106738,"sourceAge":24}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant2, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 5 DAY, 1500000, 2000000, 'Diên Hồng, TP. Hồ Chí Minh', '27169', 'ANY', '{"sourceUserId":106738,"sourceAge":24}', TRUE);
 SET @seed_profile2 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile2, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4277,8 +4289,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant2, @seed_r5post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant2, '{"title":"Phòng ở ghép quanh Diên Hồng","address":"Diên Hồng, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":3000000,"maxRent":4000000,"minCapacity":2,"amenities":[],"description":"Mình đi xe buýt qua Lý Thường Kiệt, ưu tiên phòng có cửa sổ và chỗ để phơi đồ."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant3, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 7 DAY, 1200000, 2100000, 'Diên Hồng, TP. Hồ Chí Minh', 'ANY', '{"sourceUserId":101862,"sourceAge":21}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant3, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 7 DAY, 1200000, 2100000, 'Diên Hồng, TP. Hồ Chí Minh', '27169', 'ANY', '{"sourceUserId":101862,"sourceAge":21}', TRUE);
 SET @seed_profile3 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile3, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4291,8 +4303,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant3, @seed_r31post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant3, '{"title":"Phòng ở ghép quanh Diên Hồng","address":"Diên Hồng, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":2400000,"maxRent":4200000,"minCapacity":2,"amenities":[],"description":"Cần chỗ đặt bàn làm việc nhỏ. Mình có thể mang theo nồi cơm điện và chia lịch dọn nhà."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant4, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 6 DAY, 600000, 1800000, 'Tân Phú, TP. Hồ Chí Minh', 'ANY', '{"sourceUserId":100952,"sourceAge":24}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant4, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 6 DAY, 600000, 1800000, 'Tân Phú, TP. Hồ Chí Minh', '27031', 'ANY', '{"sourceUserId":100952,"sourceAge":24}', TRUE);
 SET @seed_profile4 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile4, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4308,8 +4320,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant4, '{"title":"Phòng ở ghép quanh Tân Phú","address":"Tân Phú, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":1200000,"maxRent":3600000,"minCapacity":2,"amenities":[],"description":"Mình đang tìm bạn ghép phòng gần Lương Thế Vinh. Ưu tiên lối về sáng đèn và có chỗ gửi xe máy."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant4, '{"q":"Tân Phú","provinceCode":"79","maxRent":3600000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant5, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 8 DAY, 800000, 1700000, 'Tân Phú, TP. Hồ Chí Minh', 'FEMALE', '{"sourceUserId":103535,"sourceAge":25}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant5, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 8 DAY, 800000, 1700000, 'Tân Phú, TP. Hồ Chí Minh', '27031', 'FEMALE', '{"sourceUserId":103535,"sourceAge":25}', TRUE);
 SET @seed_profile5 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile5, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4322,8 +4334,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant5, @seed_r39post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant5, '{"title":"Phòng ở ghép quanh Tân Phú","address":"Tân Phú, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":1600000,"maxRent":3400000,"minCapacity":2,"amenities":[],"description":"Mình di chuyển bằng xe máy, cần chỗ gần tuyến Tân Kỳ Tân Quý. Tiền điện nước có đồng hồ riêng thì dễ chia."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant6, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 10 DAY, 600000, 1400000, 'Tân Phú, TP. Hồ Chí Minh', 'ANY', '{"sourceUserId":100878,"sourceAge":21}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant6, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 10 DAY, 600000, 1400000, 'Tân Phú, TP. Hồ Chí Minh', '27031', 'ANY', '{"sourceUserId":100878,"sourceAge":21}', TRUE);
 SET @seed_profile6 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile6, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4339,8 +4351,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant6, '{"title":"Phòng ở ghép quanh Tân Phú","address":"Tân Phú, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":1200000,"maxRent":2800000,"minCapacity":2,"amenities":[],"description":"Mình cần góc bếp để chuẩn bị cơm mang đi. Nếu hợp có thể xem phòng vào sáng cuối tuần."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant6, '{"q":"Tân Phú","provinceCode":"79","maxRent":2800000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant7, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Bình Thạnh, TP. Hồ Chí Minh. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 9 DAY, 1500000, 2000000, 'Bình Thạnh, TP. Hồ Chí Minh', 'MALE', '{"sourceUserId":105030,"sourceAge":18}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant7, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Bình Thạnh, TP. Hồ Chí Minh. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 9 DAY, 1500000, 2000000, 'Bình Thạnh, TP. Hồ Chí Minh', '26929', 'MALE', '{"sourceUserId":105030,"sourceAge":18}', TRUE);
 SET @seed_profile7 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile7, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4351,8 +4363,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
   (@seed_profile7, @seed_pets, 'false', NULL, FALSE, 3);
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant7, @seed_r34post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant8, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 11 DAY, 1100000, 2300000, 'Bình Thạnh, TP. Hồ Chí Minh', 'MALE', '{"sourceUserId":100646,"sourceAge":28}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant8, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 11 DAY, 1100000, 2300000, 'Bình Thạnh, TP. Hồ Chí Minh', '26929', 'MALE', '{"sourceUserId":100646,"sourceAge":28}', TRUE);
 SET @seed_profile8 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile8, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4365,8 +4377,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant8, @seed_r9post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant8, '{"title":"Phòng ở ghép quanh Bình Thạnh","address":"Bình Thạnh, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":2200000,"maxRent":4600000,"minCapacity":2,"amenities":[],"description":"Mình cần mạng ổn để học trực tuyến. Sẵn sàng góp mua bàn ăn nhỏ dùng chung."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant9, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 13 DAY, 1600000, 2300000, 'Bình Thạnh, TP. Hồ Chí Minh', 'FEMALE', '{"sourceUserId":107265,"sourceAge":24}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant9, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 13 DAY, 1600000, 2300000, 'Bình Thạnh, TP. Hồ Chí Minh', '26929', 'FEMALE', '{"sourceUserId":107265,"sourceAge":24}', TRUE);
 SET @seed_profile9 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile9, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4382,8 +4394,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant9, '{"title":"Phòng ở ghép quanh Bình Thạnh","address":"Bình Thạnh, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":3200000,"maxRent":4600000,"minCapacity":2,"amenities":[],"description":"Mình thường về muộn vì học ngoại ngữ. Muốn tìm nhà có khóa cổng riêng để tự ra vào."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant9, '{"q":"Bình Thạnh","provinceCode":"79","maxRent":4600000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant10, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 12 DAY, 1400000, 2400000, 'Tân Mỹ, TP. Hồ Chí Minh', 'MALE', '{"sourceUserId":107454,"sourceAge":27}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant10, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 12 DAY, 1400000, 2400000, 'Tân Mỹ, TP. Hồ Chí Minh', '27487', 'MALE', '{"sourceUserId":107454,"sourceAge":27}', TRUE);
 SET @seed_profile10 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile10, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4397,8 +4409,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant10, @seed_r33post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant10, '{"title":"Phòng ở ghép quanh Tân Mỹ","address":"Tân Mỹ, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":2800000,"maxRent":4800000,"minCapacity":2,"amenities":[],"description":"Mình hay đi qua Nguyễn Lương Bằng và cần phòng ít bậc thang vì thường mang đồ làm việc."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant11, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 14 DAY, 1300000, 2200000, 'Tân Mỹ, TP. Hồ Chí Minh', 'ANY', '{"sourceUserId":108200,"sourceAge":18}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant11, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 14 DAY, 1300000, 2200000, 'Tân Mỹ, TP. Hồ Chí Minh', '27487', 'ANY', '{"sourceUserId":108200,"sourceAge":18}', TRUE);
 SET @seed_profile11 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile11, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4411,8 +4423,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant11, @seed_r33post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant11, '{"title":"Phòng ở ghép quanh Tân Mỹ","address":"Tân Mỹ, TP. Hồ Chí Minh","areaLabel":"Hồ Chí Minh","provinceCode":"79","minArea":15,"maxArea":35,"minRent":2600000,"maxRent":4400000,"minCapacity":2,"amenities":[],"description":"Mình muốn ở gần trạm xe buýt đường Huỳnh Tấn Phát, có thể hẹn đi xem phòng sau giờ làm."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant12, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Tân Mỹ, TP. Hồ Chí Minh. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 16 DAY, 1300000, 2100000, 'Tân Mỹ, TP. Hồ Chí Minh', 'MALE', '{"sourceUserId":100398,"sourceAge":19}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant12, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Tân Mỹ, TP. Hồ Chí Minh. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 16 DAY, 1300000, 2100000, 'Tân Mỹ, TP. Hồ Chí Minh', '27487', 'MALE', '{"sourceUserId":100398,"sourceAge":19}', TRUE);
 SET @seed_profile12 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile12, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4424,8 +4436,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant12, @seed_r1post),
   (@seed_tenant12, @seed_r33post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant13, 'IN_SYSTEM', @seed_member17, NULL, @seed_today + INTERVAL 15 DAY, 1400000, 2400000, 'Tương Mai, Hà Nội', 'ANY', '{"sourceUserId":104319,"sourceAge":25}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant13, 'IN_SYSTEM', @seed_member17, NULL, @seed_today + INTERVAL 15 DAY, 1400000, 2400000, 'Tương Mai, Hà Nội', '00322', 'ANY', '{"sourceUserId":104319,"sourceAge":25}', TRUE);
 SET @seed_profile13 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile13, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4437,8 +4449,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant13, @seed_r16post),
   (@seed_tenant13, @seed_r44post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant14, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 17 DAY, 600000, 1400000, 'Tương Mai, Hà Nội', 'MALE', '{"sourceUserId":104688,"sourceAge":23}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant14, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 17 DAY, 600000, 1400000, 'Tương Mai, Hà Nội', '00322', 'MALE', '{"sourceUserId":104688,"sourceAge":23}', TRUE);
 SET @seed_profile14 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile14, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4452,8 +4464,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant14, @seed_r44post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant14, '{"title":"Phòng ở ghép quanh Tương Mai","address":"Tương Mai, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":1200000,"maxRent":2800000,"minCapacity":2,"amenities":[],"description":"Mình tìm chỗ gần đường Minh Khai để tiện chuyển xe buýt. Mình sẽ mang theo kệ sách thấp."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant15, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 19 DAY, 1500000, 2200000, 'Tương Mai, Hà Nội', 'MALE', '{"sourceUserId":102747,"sourceAge":29}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant15, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 19 DAY, 1500000, 2200000, 'Tương Mai, Hà Nội', '00322', 'MALE', '{"sourceUserId":102747,"sourceAge":29}', TRUE);
 SET @seed_profile15 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile15, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4467,8 +4479,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant15, @seed_r16post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant15, '{"title":"Phòng ở ghép quanh Tương Mai","address":"Tương Mai, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":3000000,"maxRent":4400000,"minCapacity":2,"amenities":[],"description":"Mình cần phòng có không gian học buổi tối, có thể mang bàn gấp và máy lọc nước dùng chung."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant16, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 4 DAY, 1900000, 2500000, 'Hai Bà Trưng, Hà Nội', 'ANY', '{"sourceUserId":109177,"sourceAge":20}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant16, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 4 DAY, 1900000, 2500000, 'Hai Bà Trưng, Hà Nội', '00256', 'ANY', '{"sourceUserId":109177,"sourceAge":20}', TRUE);
 SET @seed_profile16 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile16, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4483,8 +4495,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant16, '{"title":"Phòng ở ghép quanh Hai Bà Trưng","address":"Hai Bà Trưng, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":3800000,"maxRent":5000000,"minCapacity":2,"amenities":[],"description":"Mình thường đi qua Trần Khát Chân và muốn ở gần chợ. Có thể đi xem cùng vào chiều thứ Bảy."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant16, '{"q":"Hai Bà Trưng","provinceCode":"01","maxRent":5000000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant17, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 6 DAY, 1900000, 2600000, 'Hai Bà Trưng, Hà Nội', 'ANY', '{"sourceUserId":106616,"sourceAge":18}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant17, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 6 DAY, 1900000, 2600000, 'Hai Bà Trưng, Hà Nội', '00256', 'ANY', '{"sourceUserId":106616,"sourceAge":18}', TRUE);
 SET @seed_profile17 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile17, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4497,8 +4509,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant17, @seed_r46post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant17, '{"title":"Phòng ở ghép quanh Hai Bà Trưng","address":"Hai Bà Trưng, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":3800000,"maxRent":5200000,"minCapacity":2,"amenities":[],"description":"Mình tập ở nhà nên cần chỗ trải một tấm thảm nhỏ. Ưu tiên phòng có cửa sổ và ánh sáng ban ngày."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant18, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 8 DAY, 600000, 2300000, 'Hai Bà Trưng, Hà Nội', 'FEMALE', '{"sourceUserId":100647,"sourceAge":32}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant18, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 8 DAY, 600000, 2300000, 'Hai Bà Trưng, Hà Nội', '00256', 'FEMALE', '{"sourceUserId":100647,"sourceAge":32}', TRUE);
 SET @seed_profile18 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile18, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4555,8 +4567,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant21, @seed_r47post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant21, '{"title":"Phòng ở ghép quanh Cầu Diễn","address":"Cầu Diễn, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":3000000,"maxRent":4600000,"minCapacity":2,"amenities":[],"description":"Mình muốn tìm phòng ở lâu dài quanh Phú Diễn hoặc Trần Cung, ưu tiên có bếp riêng."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant22, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Tây Hồ, Hà Nội. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 10 DAY, 900000, 2400000, 'Tây Hồ, Hà Nội', 'NON_BINARY', '{"sourceUserId":105642,"sourceAge":31}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant22, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Tây Hồ, Hà Nội. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 10 DAY, 900000, 2400000, 'Tây Hồ, Hà Nội', '00103', 'NON_BINARY', '{"sourceUserId":105642,"sourceAge":31}', TRUE);
 SET @seed_profile22 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile22, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4567,8 +4579,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
   (@seed_profile22, @seed_pets, 'false', NULL, FALSE, 3);
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant22, @seed_r13post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant23, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 12 DAY, 900000, 1700000, 'Tây Hồ, Hà Nội', 'FEMALE', '{"sourceUserId":109914,"sourceAge":28}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant23, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 12 DAY, 900000, 1700000, 'Tây Hồ, Hà Nội', '00103', 'FEMALE', '{"sourceUserId":109914,"sourceAge":28}', TRUE);
 SET @seed_profile23 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile23, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4581,8 +4593,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant23, @seed_r19post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant23, '{"title":"Phòng ở ghép quanh Tây Hồ","address":"Tây Hồ, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":1800000,"maxRent":3400000,"minCapacity":2,"amenities":[],"description":"Thường đi bộ sáng ở khu ven hồ. Mình cần phòng gần Thụy Khuê để đi làm bằng xe buýt."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant24, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 14 DAY, 900000, 1400000, 'Tây Hồ, Hà Nội', 'MALE', '{"sourceUserId":101956,"sourceAge":23}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant24, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 14 DAY, 900000, 1400000, 'Tây Hồ, Hà Nội', '00103', 'MALE', '{"sourceUserId":101956,"sourceAge":23}', TRUE);
 SET @seed_profile24 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile24, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4595,8 +4607,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant24, @seed_r14post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant24, '{"title":"Phòng ở ghép quanh Tây Hồ","address":"Tây Hồ, Hà Nội","areaLabel":"Hà Nội","provinceCode":"01","minArea":15,"maxArea":35,"minRent":1800000,"maxRent":2800000,"minCapacity":2,"amenities":[],"description":"Mình có máy giặt nhỏ và có thể dùng chung nếu chỗ đặt máy có đường thoát nước."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant25, 'IN_SYSTEM', @seed_member23, NULL, @seed_today + INTERVAL 13 DAY, 700000, 1900000, 'Hòa Khánh, Đà Nẵng', 'ANY', '{"sourceUserId":106017,"sourceAge":22}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant25, 'IN_SYSTEM', @seed_member23, NULL, @seed_today + INTERVAL 13 DAY, 700000, 1900000, 'Hòa Khánh, Đà Nẵng', '20200', 'ANY', '{"sourceUserId":106017,"sourceAge":22}', TRUE);
 SET @seed_profile25 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile25, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4608,8 +4620,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant25, @seed_r50post),
   (@seed_tenant25, @seed_r26post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant26, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 15 DAY, 600000, 1000000, 'Hòa Khánh, Đà Nẵng', 'FEMALE', '{"sourceUserId":109063,"sourceAge":24}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant26, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 15 DAY, 600000, 1000000, 'Hòa Khánh, Đà Nẵng', '20200', 'FEMALE', '{"sourceUserId":109063,"sourceAge":24}', TRUE);
 SET @seed_profile26 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile26, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4623,8 +4635,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant26, @seed_r26post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant26, '{"title":"Phòng ở ghép quanh Hòa Khánh","address":"Hòa Khánh, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":12,"maxArea":35,"minRent":600000,"maxRent":2000000,"minCapacity":2,"amenities":[],"description":"Mình cần ở gần đường Nguyễn Lương Bằng để đi làm ca sáng, có thể trao đổi giờ mở cổng trước khi thuê."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant27, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 17 DAY, 700000, 1800000, 'Hòa Khánh, Đà Nẵng', 'ANY', '{"sourceUserId":107413,"sourceAge":23}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant27, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 17 DAY, 700000, 1800000, 'Hòa Khánh, Đà Nẵng', '20200', 'ANY', '{"sourceUserId":107413,"sourceAge":23}', TRUE);
 SET @seed_profile27 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile27, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4637,8 +4649,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant27, @seed_r23post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant27, '{"title":"Phòng ở ghép quanh Hòa Khánh","address":"Hòa Khánh, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":1400000,"maxRent":3600000,"minCapacity":2,"amenities":[],"description":"Mình đi xe buýt qua Hòa Khánh, chỉ mang một vali và kệ đồ. Muốn xem phòng vào cuối tuần."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant28, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 16 DAY, 1100000, 2100000, 'Ngũ Hành Sơn, Đà Nẵng', 'ANY', '{"sourceUserId":106885,"sourceAge":23}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant28, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 16 DAY, 1100000, 2100000, 'Ngũ Hành Sơn, Đà Nẵng', '20285', 'ANY', '{"sourceUserId":106885,"sourceAge":23}', TRUE);
 SET @seed_profile28 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile28, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4653,8 +4665,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant28, '{"title":"Phòng ở ghép quanh Ngũ Hành Sơn","address":"Ngũ Hành Sơn, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":2200000,"maxRent":4200000,"minCapacity":2,"amenities":[],"description":"Tìm phòng quanh Đa Mặn để tiện đi làm, cần chỗ đậu xe máy trong sân do thường về muộn."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant28, '{"q":"Ngũ Hành Sơn","provinceCode":"48","maxRent":4200000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant29, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 18 DAY, 1200000, 1800000, 'Ngũ Hành Sơn, Đà Nẵng', 'MALE', '{"sourceUserId":100744,"sourceAge":23}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant29, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 18 DAY, 1200000, 1800000, 'Ngũ Hành Sơn, Đà Nẵng', '20285', 'MALE', '{"sourceUserId":100744,"sourceAge":23}', TRUE);
 SET @seed_profile29 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile29, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4667,8 +4679,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant29, @seed_r52post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant29, '{"title":"Phòng ở ghép quanh Ngũ Hành Sơn","address":"Ngũ Hành Sơn, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":2400000,"maxRent":3600000,"minCapacity":2,"amenities":[],"description":"Mình muốn ở quanh Mỹ An để tiện đi bộ mua đồ và tìm bạn có thể chia chi phí internet."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant30, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 20 DAY, 1700000, 2900000, 'Ngũ Hành Sơn, Đà Nẵng', 'ANY', '{"sourceUserId":102284,"sourceAge":18}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant30, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 20 DAY, 1700000, 2900000, 'Ngũ Hành Sơn, Đà Nẵng', '20285', 'ANY', '{"sourceUserId":102284,"sourceAge":18}', TRUE);
 SET @seed_profile30 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile30, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4681,8 +4693,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant30, @seed_r24post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant30, '{"title":"Phòng ở ghép quanh Ngũ Hành Sơn","address":"Ngũ Hành Sơn, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":3400000,"maxRent":5800000,"minCapacity":2,"amenities":[],"description":"Mình thường qua Huỳnh Bá Chánh, cần có góc học đủ sáng và bàn cho máy tính."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant31, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 5 DAY, 1000000, 1800000, 'Sơn Trà, Đà Nẵng', 'ANY', '{"sourceUserId":104238,"sourceAge":30}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant31, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 5 DAY, 1000000, 1800000, 'Sơn Trà, Đà Nẵng', '20263', 'ANY', '{"sourceUserId":104238,"sourceAge":30}', TRUE);
 SET @seed_profile31 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile31, @seed_sleep_schedule, '"Ngủ muộn"', '"Ngủ muộn"', FALSE, 3),
@@ -4698,8 +4710,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant31, '{"title":"Phòng ở ghép quanh Sơn Trà","address":"Sơn Trà, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":2000000,"maxRent":3600000,"minCapacity":2,"amenities":[],"description":"Mình làm việc gần Phước Mỹ, ưu tiên chỗ có rèm chắn nắng và phòng tắm có cửa thông gió."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant31, '{"q":"Sơn Trà","provinceCode":"48","maxRent":3600000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant32, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Sơn Trà, Đà Nẵng. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 7 DAY, 1700000, 2400000, 'Sơn Trà, Đà Nẵng', 'ANY', '{"sourceUserId":102502,"sourceAge":24}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant32, 'EXTERNAL', NULL, 'Đang thuê ngoài Trọday tại Sơn Trà, Đà Nẵng. Có thể bàn giao thêm một chìa khóa nếu hai bên thống nhất chi phí và nội quy.', @seed_today + INTERVAL 7 DAY, 1700000, 2400000, 'Sơn Trà, Đà Nẵng', '20263', 'ANY', '{"sourceUserId":102502,"sourceAge":24}', TRUE);
 SET @seed_profile32 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile32, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4710,8 +4722,8 @@ INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `p
   (@seed_profile32, @seed_pets, 'false', NULL, FALSE, 3);
 INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant32, @seed_r28post);
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant33, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 9 DAY, 1100000, 1900000, 'Sơn Trà, Đà Nẵng', 'FEMALE', '{"sourceUserId":102720,"sourceAge":30}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant33, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 9 DAY, 1100000, 1900000, 'Sơn Trà, Đà Nẵng', '20263', 'FEMALE', '{"sourceUserId":102720,"sourceAge":30}', TRUE);
 SET @seed_profile33 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile33, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -4725,8 +4737,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant33, @seed_r28post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant33, '{"title":"Phòng ở ghép quanh Sơn Trà","address":"Sơn Trà, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":2200000,"maxRent":3800000,"minCapacity":2,"amenities":[],"description":"Cần chỗ ở gần tuyến đường ra biển Mỹ Khê. Mình làm việc theo ca nên muốn thống nhất lịch sử dụng bếp."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant34, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 8 DAY, 600000, 1000000, 'Hải Châu, Đà Nẵng', 'ANY', '{"sourceUserId":107031,"sourceAge":24}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant34, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 8 DAY, 600000, 1000000, 'Hải Châu, Đà Nẵng', '20242', 'ANY', '{"sourceUserId":107031,"sourceAge":24}', TRUE);
 SET @seed_profile34 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile34, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4741,8 +4753,8 @@ INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant34, '{"title":"Phòng ở ghép quanh Hải Châu","address":"Hải Châu, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":1000000,"maxRent":2000000,"minCapacity":2,"amenities":[],"description":"Mình tìm phòng quanh Thanh Bình để đi xe đạp. Ưu tiên nơi có chỗ phơi kín khi mưa."}');
 INSERT INTO `room_saved_searches` (`tenant_id`, `details`) VALUES
   (@seed_tenant34, '{"q":"Hải Châu","provinceCode":"48","maxRent":2000000,"minArea":15,"amenities":""}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant35, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 10 DAY, 600000, 1000000, 'Hải Châu, Đà Nẵng', 'ANY', '{"sourceUserId":107433,"sourceAge":18}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant35, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 10 DAY, 600000, 1000000, 'Hải Châu, Đà Nẵng', '20242', 'ANY', '{"sourceUserId":107433,"sourceAge":18}', TRUE);
 SET @seed_profile35 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile35, @seed_sleep_schedule, '"Linh hoạt"', NULL, FALSE, 3),
@@ -4755,8 +4767,8 @@ INSERT INTO `favorite_posts` (`user_id`, `post_id`) VALUES
   (@seed_tenant35, @seed_r57post);
 INSERT INTO `room_search_profiles` (`tenant_id`, `details`) VALUES
   (@seed_tenant35, '{"title":"Phòng ở ghép quanh Hải Châu","address":"Hải Châu, Đà Nẵng","areaLabel":"Đà Nẵng","provinceCode":"48","minArea":15,"maxArea":35,"minRent":1200000,"maxRent":2000000,"minCapacity":2,"amenities":[],"description":"Mình làm gần khu Hải Sơn, muốn ở lâu dài và có thể chuyển vào sau khi chốt lịch bàn giao."}');
-INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
-  (@seed_tenant36, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 12 DAY, 2000000, 4400000, 'Hải Châu, Đà Nẵng', 'MALE', '{"sourceUserId":105407,"sourceAge":25}', TRUE);
+INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
+  (@seed_tenant36, 'NO_ACCOMMODATION', NULL, NULL, @seed_today + INTERVAL 12 DAY, 2000000, 4400000, 'Hải Châu, Đà Nẵng', '20242', 'MALE', '{"sourceUserId":105407,"sourceAge":25}', TRUE);
 SET @seed_profile36 = LAST_INSERT_ID();
 INSERT INTO `profile_lifestyles` (`profile_id`, `criterion_id`, `self_value`, `preferred_value`, `is_mandatory`, `importance`) VALUES
   (@seed_profile36, @seed_sleep_schedule, '"Ngủ sớm"', '"Ngủ sớm"', FALSE, 3),
@@ -5199,6 +5211,509 @@ DROP TEMPORARY TABLE seed_tenant01_contexts;
 SET SESSION sql_safe_updates = @t1_old_safe_updates;
 -- END TENANT01 WORKFLOW DATA
 
+-- BEGIN AN NHIEN DEMO
+-- Kịch bản nhà nhiều phòng. Chỉ nạp một lần sau bộ mẫu gốc, cùng giao dịch.
+-- Tra khóa theo email, mã hợp đồng và số phòng để dùng được cả khi ID đã thay đổi.
+SET @an_safe = @@SESSION.sql_safe_updates, @an_now = UTC_TIMESTAMP(6);
+SET SESSION sql_safe_updates = 0;
+SET @an_today = DATE(@an_now + INTERVAL 7 HOUR);
+SET @an_month = CAST(DATE_FORMAT(@an_today,'%Y-%m-01') AS DATE);
+SET @an_admin = (SELECT a.id FROM admins a JOIN users u ON u.id=a.id WHERE u.email='admin@troday.example');
+SET @an_owner = (SELECT l.id FROM landlords l JOIN users u ON u.id=l.id WHERE u.email='landlord01@troday.example');
+
+CREATE TEMPORARY TABLE seed_an_people (
+    n INT PRIMARY KEY, full_name VARCHAR(100), gender VARCHAR(10), occupation VARCHAR(100),
+    bio VARCHAR(500), user_id BIGINT
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO seed_an_people(n,full_name,gender,occupation,bio) VALUES
+ (37,'Ngô Quỳnh Chi','FEMALE','Kỹ thuật viên xét nghiệm','Mình chuyển đi để tiện làm ca đêm, đã bàn giao việc nhận hóa đơn A101 cho Hân.'),
+ (38,'Trần Gia Hân','FEMALE','Nhân viên kế toán','Mình theo dõi chỉ số công tơ và chia tiền phòng A101 với Liên mỗi tháng.'),
+ (39,'Bùi Thanh Tùng','MALE','Kỹ sư thiết kế','Mình làm việc tại nhà ba ngày mỗi tuần, đang cần chỗ đặt bàn vẽ.'),
+ (40,'Phan Khánh Ly','FEMALE','Giáo viên tiếng Anh','Sắp chuyển công tác nên mình cần hẹn ngày trả phòng và bàn giao chìa khóa.'),
+ (41,'Lý Hữu Phát','MALE','Nhân viên kho','Mình đã thuê hết kỳ, đang thu xếp xe chuyển đồ và hẹn chủ nhà kiểm kê.'),
+ (42,'Võ Bảo Ngân','FEMALE','Dược sĩ','Mình đã ký hợp đồng và sẽ nhận phòng gần nơi làm việc.'),
+ (43,'Đinh Hoàng Duy','MALE','Sinh viên kiến trúc','Mình cần bạn ở ghép biết giữ yên tĩnh khi làm đồ án và chia lịch dọn bếp.'),
+ (44,'Mai Minh Khoa','MALE','Sinh viên xây dựng','Mình đi học bằng xe đạp, muốn chia đôi tiền thuê và tự nấu bữa tối.'),
+ (45,'Hồ Thanh Trúc','FEMALE','Biên tập viên','Mình cần phòng gần đường Thành Thái, ưu tiên cửa sổ thoáng và có chỗ phơi đồ.'),
+ (46,'Phạm Ngọc Yên','FEMALE','Chuyên viên thiết kế','Đã bàn giao phòng cũ, đang tìm chỗ ở gần văn phòng mới.'),
+ (47,'Lê Đình Khôi','MALE','Quản lý nhà cho thuê','Mình vừa tiếp quản nhà của gia đình và đang chờ xét hồ sơ chủ trọ.'),
+ (48,'Châu Minh Vũ','MALE','Cộng tác viên quảng cáo','Tài khoản mẫu dùng để kiểm tra quy trình mở khóa sau khi xử lý báo cáo.'),
+ (49,'Nguyễn Ngọc Liên','FEMALE','Nhân viên hành chính','Mình đang hoàn thiện giấy tờ để cho thuê phòng trống ở quê trong thời gian ở cùng Hân.');
+INSERT INTO users(email,password_hash,full_name,role,created_at)
+SELECT CONCAT('tenant',n,'@troday.example'),SHA2('123456',256),full_name,'TENANT',@an_month - INTERVAL 7 MONTH
+FROM seed_an_people ORDER BY n;
+UPDATE seed_an_people p JOIN users u ON u.email=CONCAT('tenant',p.n,'@troday.example') SET p.user_id=u.id;
+INSERT INTO tenants(id) SELECT user_id FROM seed_an_people;
+INSERT INTO personal_profiles(user_id,gender,occupation,bio)
+SELECT user_id,gender,occupation,bio FROM seed_an_people;
+UPDATE users u JOIN seed_an_people p ON p.user_id=u.id AND p.n=48
+SET u.status='LOCKED',u.locked_at=@an_now - INTERVAL 1 DAY,u.locked_by_id=@an_admin,
+    u.lock_reason='Gửi nhiều lời mời quảng cáo trùng lặp sau khi đã được nhắc nhở.';
+
+-- Giấy tờ chỉ dùng PDF giả lập, không chứa số định danh hay chứng từ thật.
+SET @an_pdf_hash='fbf2d2c659e2922c168a8019ba3def8a9d34f2f72917567dab6f166664b339fd';
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status)
+SELECT user_id,CONCAT('du-lieu-khoi-tao/an-nhien/HS-',n,'.pdf'),CONCAT('Ho-so-',n,'.pdf'),
+       'application/pdf',647,@an_pdf_hash,'IDENTITY','ACTIVE'
+FROM seed_an_people WHERE n IN (38,43,44,45,47,49);
+INSERT INTO landlord_verifications(applicant_user_id,identity_number,identity_file_id,status,reviewed_by_id,reviewed_at,rejection_reason)
+SELECT p.user_id,CONCAT('HS-CT-0',p.n),f.id,IF(n=47,'PENDING','REJECTED'),
+       IF(n=49,@an_admin,NULL),IF(n=49,@an_now,NULL),IF(n=49,'Bản chụp bị lóa, vui lòng gửi lại trang có họ tên và ngày cấp.',NULL)
+FROM seed_an_people p JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/an-nhien/HS-',n,'.pdf') WHERE n IN (47,49);
+INSERT INTO tenant_identity_verifications(tenant_id,identity_number,identity_file_id,status,reviewed_by_id,reviewed_at)
+SELECT p.user_id,CONCAT('HS-NT-0',p.n),f.id,IF(n=45,'PENDING','APPROVED'),
+       IF(n=45,NULL,@an_admin),IF(n=45,NULL,@an_now)
+FROM seed_an_people p JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/an-nhien/HS-',n,'.pdf') WHERE n IN (38,43,44,45);
+
+INSERT INTO rental_houses(landlord_id,name,address,province_code,locality_code,area_label,creation_key,created_at) VALUES
+ (@an_owner,'Nhà trọ An Nhiên','18/6 Thành Thái, phường Diên Hồng, TP. Hồ Chí Minh','79','27169','Diên Hồng','demo-an-nhien',@an_month - INTERVAL 7 MONTH),
+ (@an_owner,'Nhà trọ Vườn Nắng','24/8 Lũy Bán Bích, phường Tân Phú, TP. Hồ Chí Minh','79','27031','Tân Phú','demo-vuon-nang',@an_now - INTERVAL 3 DAY),
+ (@an_owner,'Nhà trọ Bờ Tre','15/2 đường số 8, phường Bình Thạnh, TP. Hồ Chí Minh','79','26929','Bình Thạnh','demo-bo-tre',@an_now - INTERVAL 4 DAY);
+SET @an_house=(SELECT id FROM rental_houses WHERE landlord_id=@an_owner AND creation_key='demo-an-nhien');
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status)
+SELECT @an_owner,CONCAT('du-lieu-khoi-tao/an-nhien/',creation_key,'.pdf'),CONCAT(creation_key,'.pdf'),
+       'application/pdf',647,@an_pdf_hash,'LANDLORD_PROOF','ACTIVE'
+FROM rental_houses WHERE landlord_id=@an_owner AND creation_key IN ('demo-an-nhien','demo-vuon-nang','demo-bo-tre');
+INSERT INTO rental_house_verifications(house_id,applicant_landlord_id,house_version,house_snapshot,right_type,scope_description,valid_from,submitted_at)
+SELECT id,@an_owner,verification_version,JSON_OBJECT('name',name,'address',address,'provinceCode',province_code,
+       'localityCode',locality_code,'latitude',latitude,'longitude',longitude),'OWNER',
+       CONCAT('Cho thuê và quản lý toàn bộ các phòng tại ',name,'.'),DATE(created_at),created_at
+FROM rental_houses WHERE landlord_id=@an_owner AND creation_key IN ('demo-an-nhien','demo-vuon-nang','demo-bo-tre');
+INSERT INTO house_verification_documents(verification_id,file_id,document_type)
+SELECT v.id,f.id,'OWNER_PROOF' FROM rental_house_verifications v JOIN rental_houses h ON h.id=v.house_id
+JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/an-nhien/',h.creation_key,'.pdf')
+WHERE h.landlord_id=@an_owner AND h.creation_key IN ('demo-an-nhien','demo-vuon-nang','demo-bo-tre');
+SET @an_proof=(SELECT id FROM rental_house_verifications WHERE house_id=@an_house);
+CALL _v5_validate_house_documents(@an_proof);
+UPDATE rental_house_verifications SET status='APPROVED',reviewed_by_id=@an_admin,reviewed_at=@an_month - INTERVAL 6 MONTH,
+       evidence_checked_at=@an_month - INTERVAL 6 MONTH WHERE id=@an_proof;
+UPDATE rental_house_verifications v JOIN rental_houses h ON h.id=v.house_id
+SET v.status='REJECTED',v.reviewed_by_id=@an_admin,v.reviewed_at=@an_now,v.rejection_reason='Địa chỉ trên hồ sơ thiếu số hẻm, vui lòng bổ sung trang địa chỉ đầy đủ.'
+WHERE h.landlord_id=@an_owner AND h.creation_key='demo-bo-tre';
+
+INSERT INTO rooms(house_id,room_number,area,rent_price,deposit_amount,max_occupants,allow_additional_occupants,status,notes) VALUES
+ (@an_house,'A101',30,4200000,4200000,3,1,'AVAILABLE','Hai người đang ở, cửa sổ nhìn ra sân trong.'),
+ (@an_house,'A102',22,3200000,3200000,2,1,'AVAILABLE','Tầng trệt, có lối đi riêng.'),
+ (@an_house,'A103',20,3100000,3100000,2,0,'AVAILABLE','Phòng đơn cạnh khu giặt.'),
+ (@an_house,'A201',24,3600000,3600000,2,0,'AVAILABLE','Chờ bàn giao chìa khóa sau kỳ thuê.'),
+ (@an_house,'A202',26,3800000,3800000,2,1,'AVAILABLE','Đã vệ sinh và kiểm tra công tơ.'),
+ (@an_house,'A203',28,4000000,3800000,2,1,'AVAILABLE','Đủ chỗ cho hai bàn học, có kệ bếp.'),
+ (@an_house,'A301',32,4500000,4500000,3,1,'AVAILABLE','Có ban công và góc làm việc rộng.'),
+ (@an_house,'A302',25,3600000,3600000,2,0,'MAINTENANCE','Đang thay đường ống cấp nước, tạm ngừng nhận khách.'),
+ (@an_house,'A303',24,3500000,3500000,2,1,'AVAILABLE','Cửa sổ hướng Đông, bếp riêng và sân phơi chung.'),
+ (@an_house,'A304',27,3900000,3900000,2,1,'AVAILABLE','Đã kiểm kê sau khi khách trả phòng, chờ xác nhận lại tin.');
+INSERT INTO house_services(house_id,name,unit,default_unit_price,default_calculation_method,is_active) VALUES
+ (@an_house,'Tiền điện','kWh',3500,'METERED',1),(@an_house,'Tiền nước','m³',18000,'METERED',1),
+ (@an_house,'Internet','phòng/tháng',90000,'PER_ROOM',1),(@an_house,'Vệ sinh khu chung','người/tháng',25000,'PER_PERSON',1),
+ (@an_house,'Giặt sấy','phòng/tháng',120000,'PER_ROOM',0);
+INSERT INTO room_services(room_id,house_id,house_service_id,unit_price_override,is_active)
+SELECT r.id,r.house_id,h.id,CASE WHEN h.name='Internet' AND r.room_number='A301' THEN 0
+    WHEN h.name='Internet' AND r.room_number='A203' THEN 70000 END,
+    NOT (r.room_number='A302' AND h.name='Internet')
+FROM rooms r JOIN house_services h ON h.house_id=r.house_id WHERE r.house_id=@an_house ORDER BY r.id,h.id;
+
+-- Bảy hợp đồng giấy có ngày tương đối. A203 gia hạn từ đầu tháng, A202 chờ nhận phòng.
+CREATE TEMPORARY TABLE seed_an_leases (
+    code VARCHAR(10) PRIMARY KEY, person INT, starts DATE, ends DATE, room_id BIGINT,
+    rent DECIMAL(15,2), deposit DECIMAL(15,2), contract_id BIGINT, member_id BIGINT,
+    rev_id BIGINT, terms JSON
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO seed_an_leases(code,person,starts,ends) VALUES
+ ('A101',37,@an_month - INTERVAL 5 MONTH,@an_month + INTERVAL 7 MONTH - INTERVAL 1 DAY),
+ ('A102',39,@an_month - INTERVAL 4 MONTH,@an_month + INTERVAL 8 MONTH - INTERVAL 1 DAY),
+ ('A103',40,@an_month - INTERVAL 3 MONTH,@an_month + INTERVAL 3 MONTH - INTERVAL 1 DAY),
+ ('A201',41,@an_month - INTERVAL 5 MONTH,@an_today - INTERVAL 1 DAY),
+ ('A202',42,@an_today,@an_today + INTERVAL 6 MONTH - INTERVAL 1 DAY),
+ ('A203',43,@an_month - INTERVAL 5 MONTH,@an_month - INTERVAL 1 DAY),
+ ('A304',46,@an_month - INTERVAL 3 MONTH,@an_month + INTERVAL 3 MONTH - INTERVAL 1 DAY);
+UPDATE seed_an_leases l JOIN rooms r ON r.house_id=@an_house AND r.room_number=l.code
+SET l.room_id=r.id,l.rent=IF(l.code='A203',3800000,r.rent_price),l.deposit=r.deposit_amount;
+-- Lưu bảng giá trước khi áp dụng ưu đãi Internet ở kỳ gia hạn.
+UPDATE seed_an_leases l SET terms=(
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('roomServiceId',s.room_service_id,'houseServiceId',s.house_service_id,
+           'name',s.name,'unit',s.unit,'calculationMethod',s.calculation_method,
+           'unitPrice',CAST(IF(l.code='A203' AND s.name='Internet',90000,s.unit_price) AS CHAR)))
+    FROM active_room_services s WHERE s.room_id=l.room_id);
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status)
+SELECT @an_owner,CONCAT('du-lieu-khoi-tao/an-nhien/HD-AN-',code,'.pdf'),CONCAT('HD-AN-',code,'.pdf'),
+       'application/pdf',647,@an_pdf_hash,'CONTRACT','ACTIVE' FROM seed_an_leases;
+INSERT INTO contracts(contract_number,room_id,house_id,landlord_id,paper_document_file_id,source,start_date,end_date,rent_amount,deposit_amount,created_at)
+SELECT CONCAT('HD-AN-',code),room_id,@an_house,@an_owner,f.id,'PAPER_IMPORT',starts,ends,rent,deposit,starts - INTERVAL 2 DAY
+FROM seed_an_leases l JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/an-nhien/HD-AN-',code,'.pdf') ORDER BY code;
+UPDATE seed_an_leases l JOIN contracts c ON c.contract_number=CONCAT('HD-AN-',l.code) SET l.contract_id=c.id;
+INSERT INTO room_tenants(contract_id,room_id,tenant_id,full_name,gender,intake_source,status,planned_move_in_date,created_at)
+SELECT l.contract_id,l.room_id,p.user_id,p.full_name,p.gender,'PAPER_IMPORT','PLANNED',l.starts,l.starts - INTERVAL 2 DAY
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person OR (l.code='A101' AND p.n IN (38,49));
+UPDATE seed_an_leases l JOIN seed_an_people p ON p.n=l.person
+JOIN room_tenants t ON t.contract_id=l.contract_id AND t.tenant_id=p.user_id SET l.member_id=t.id;
+INSERT INTO contract_revisions(contract_id,revision_number,created_by_id,kind,status,start_date,end_date,effective_from,
+    rent_amount,deposit_amount,content,members_snapshot,service_terms_snapshot,representative_room_tenant_id,document_file_id,created_at)
+SELECT l.contract_id,1,@an_owner,'PAPER_IMPORT','IMPORTED',l.starts,l.ends,l.starts,l.rent,l.deposit,
+       CONCAT('Thuê phòng ',l.code,' tại nhà trọ An Nhiên. Đại diện bên thuê là ',p.full_name,
+              '. Tiền thuê ',CAST(l.rent AS UNSIGNED),' đồng/tháng, cọc ',CAST(l.deposit AS UNSIGNED),
+              ' đồng. Điện 3.500 đồng/kWh, nước 18.000 đồng/m³, Internet 90.000 đồng/phòng và vệ sinh 25.000 đồng/người mỗi tháng. ',
+              'Hai bên chốt chỉ số công tơ cuối kỳ và đối chiếu tiền cọc khi trả chìa khóa.'),
+       (SELECT JSON_ARRAYAGG(JSON_OBJECT('id',t.id,'tenantId',t.tenant_id,'fullName',t.full_name,'representative',t.id=l.member_id))
+        FROM room_tenants t WHERE t.contract_id=l.contract_id),
+       l.terms,l.member_id,c.paper_document_file_id,c.created_at
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person JOIN contracts c ON c.id=l.contract_id;
+UPDATE seed_an_leases l JOIN contract_revisions v ON v.contract_id=l.contract_id SET l.rev_id=v.id;
+UPDATE contracts c JOIN seed_an_leases l ON c.id=l.contract_id
+SET c.representative_room_tenant_id=l.member_id,c.current_revision_id=l.rev_id,c.status='CONFIRMED';
+UPDATE room_tenants t JOIN seed_an_leases l ON l.contract_id=t.contract_id
+SET t.status='ACTIVE',t.move_in_date=l.starts,t.move_in_confirmed_by_id=@an_owner,t.move_in_confirmed_at=l.starts
+WHERE l.code<>'A202';
+UPDATE contracts c JOIN seed_an_leases l ON c.id=l.contract_id
+SET c.status='ACTIVE',c.activated_at=l.starts WHERE l.code<>'A202';
+UPDATE rooms r JOIN seed_an_leases l ON r.id=l.room_id SET r.status=IF(l.code='A202','RESERVED','OCCUPIED');
+
+-- A101 chuyển đại diện cho Hân khi Chi rời phòng. Lịch sử cũ và mới tiếp nối nhau.
+SET @an_c101=(SELECT contract_id FROM seed_an_leases WHERE code='A101');
+SET @an_handover=UTC_TIMESTAMP(6);
+SET @an_old_history=(SELECT id FROM contract_representative_history WHERE contract_id=@an_c101 AND is_current);
+SET @an_han=(SELECT user_id FROM seed_an_people WHERE n=38);
+SET @an_new_rep=(SELECT id FROM room_tenants WHERE contract_id=@an_c101 AND tenant_id=@an_han);
+UPDATE contract_representative_history SET is_current=FALSE,ended_at=@an_handover,ended_by_id=@an_owner,
+    end_reason='Chi chuyển chỗ ở để thuận tiện làm ca đêm.' WHERE id=@an_old_history;
+INSERT INTO contract_representative_history(contract_id,room_tenant_id,tenant_id,name_snapshot,event_type,previous_history_id,
+    previous_room_tenant_id,basis_revision_id,started_at,recorded_by_id,reason,consent_method,consent_recorded_by_id,consent_recorded_at)
+SELECT contract_id,@an_new_rep,@an_han,'Trần Gia Hân','HANDOVER',@an_old_history,member_id,rev_id,@an_handover,@an_owner,
+       'Hân nhận bàn giao công tơ và theo dõi hóa đơn từ kỳ này.','LANDLORD_RECORDED',@an_owner,@an_handover
+FROM seed_an_leases WHERE code='A101';
+UPDATE contracts SET representative_room_tenant_id=@an_new_rep WHERE id=@an_c101;
+UPDATE room_tenants t JOIN seed_an_leases l ON t.id=l.member_id AND l.code IN ('A101','A304')
+SET t.status='LEFT',t.move_out_date=@an_today,t.move_out_confirmed_by_id=@an_owner,t.move_out_confirmed_at=@an_handover;
+-- A304 đã tất toán và trả phòng. A201 hết hạn nhưng chưa trả, phải giữ OCCUPIED.
+UPDATE contracts c JOIN seed_an_leases l ON l.contract_id=c.id AND l.code IN ('A201','A304')
+SET c.status=IF(l.code='A201','EXPIRED','TERMINATED'),c.closed_at=UTC_TIMESTAMP(6),
+    c.closure_reason=IF(l.code='A201','Hết kỳ thuê, chờ kiểm kê tài sản.','Hai bên đã đối chiếu công tơ, hoàn cọc và nhận lại chìa khóa.');
+UPDATE rooms SET status='AVAILABLE' WHERE house_id=@an_house AND room_number='A304';
+
+-- A203 có hai phiên bản. Giá mới bắt đầu trọn tháng, giữ nguyên cọc và giá đã phát hành.
+SET @an_c203=(SELECT contract_id FROM seed_an_leases WHERE code='A203');
+SET @an_duy=(SELECT user_id FROM seed_an_people WHERE n=43);
+SET @an_renew_end=@an_month + INTERVAL 6 MONTH - INTERVAL 1 DAY;
+INSERT INTO contract_revisions(contract_id,revision_number,created_by_id,kind,status,start_date,end_date,effective_from,
+    rent_amount,deposit_amount,content,members_snapshot,service_terms_snapshot,representative_room_tenant_id,
+    landlord_confirmed_by_id,tenant_confirmed_by_id,landlord_confirmed_at,tenant_confirmed_at,sent_at,applied_at,created_at)
+SELECT l.contract_id,2,@an_owner,'RENEWAL','CONFIRMED',l.starts,@an_renew_end,@an_month - INTERVAL 1 DAY,
+       4000000,l.deposit,CONCAT('Gia hạn sáu tháng từ ',DATE_FORMAT(@an_month,'%d/%m/%Y'),
+       '. Giá thuê 4.000.000 đồng/tháng, Internet 70.000 đồng/phòng/tháng. Giữ nguyên cọc và các khoản khác.'),
+       v.members_snapshot,
+       (SELECT JSON_ARRAYAGG(JSON_OBJECT('roomServiceId',s.room_service_id,'houseServiceId',s.house_service_id,
+        'name',s.name,'unit',s.unit,'calculationMethod',s.calculation_method,'unitPrice',CAST(s.unit_price AS CHAR)))
+        FROM active_room_services s WHERE s.room_id=l.room_id),
+       l.member_id,@an_owner,@an_duy,@an_month - INTERVAL 3 DAY,@an_month - INTERVAL 2 DAY,
+       @an_month - INTERVAL 3 DAY,@an_month - INTERVAL 1 DAY,@an_month - INTERVAL 3 DAY
+FROM seed_an_leases l JOIN contract_revisions v ON v.id=l.rev_id WHERE l.code='A203';
+SET @an_renew=LAST_INSERT_ID();
+INSERT INTO contract_change_requests(contract_id,requested_by_id,representative_room_tenant_id,base_revision_id,proposed_revision_id,
+    type,status,requested_effective_date,proposal_snapshot,message,reviewed_by_id,tenant_confirmed_by_id,applied_by_id,
+    reviewed_at,tenant_confirmed_at,applied_at,created_at)
+SELECT l.contract_id,@an_duy,l.member_id,l.rev_id,@an_renew,'RENEWAL','COMPLETED',v.effective_from,
+       JSON_OBJECT('reason','Ở thêm một học kỳ.','newEndDate',DATE_FORMAT(v.end_date,'%Y-%m-%d'),
+         'priceFrom',DATE_FORMAT(@an_month,'%Y-%m-%d'),'rent_amount','4000000.00','deposit_amount','3800000.00','serviceTerms',v.service_terms_snapshot),
+       'Ở thêm một học kỳ.',@an_owner,@an_duy,@an_owner,v.landlord_confirmed_at,v.tenant_confirmed_at,v.applied_at,@an_month - INTERVAL 5 DAY
+FROM seed_an_leases l JOIN contract_revisions v ON v.id=@an_renew WHERE l.code='A203';
+UPDATE contract_revisions SET status='SUPERSEDED' WHERE contract_id=@an_c203 AND revision_number=1;
+UPDATE contracts SET end_date=@an_renew_end,rent_amount=4000000,current_revision_id=@an_renew WHERE id=@an_c203;
+
+-- Chủ trọ có thể áp dụng chuyển phòng ngay. Internet A301 đã gồm trong giá thuê.
+SET @an_target=(SELECT id FROM rooms WHERE house_id=@an_house AND room_number='A301');
+INSERT INTO contract_change_requests(contract_id,requested_by_id,representative_room_tenant_id,base_revision_id,target_room_id,
+    type,status,requested_effective_date,proposal_snapshot,message,reviewed_by_id,reviewed_at,tenant_confirmed_by_id,tenant_confirmed_at,created_at)
+SELECT l.contract_id,p.user_id,l.member_id,l.rev_id,@an_target,'TRANSFER','READY_TO_APPLY',@an_today,
+       JSON_OBJECT('reason','Cần thêm diện tích đặt bàn vẽ.','content','Chuyển sang A301, bù chênh lệch tiền cọc khi nhận chìa khóa. Internet đã gồm trong giá thuê.',
+         'end_date',DATE_FORMAT(l.ends,'%Y-%m-%d'),'rent_amount','4500000.00','deposit_amount','4500000.00',
+         'serviceTerms',(SELECT JSON_ARRAYAGG(JSON_OBJECT('roomServiceId',s.room_service_id,'houseServiceId',s.house_service_id,
+           'name',s.name,'unit',s.unit,'calculationMethod',s.calculation_method,'unitPrice',CAST(s.unit_price AS CHAR)))
+           FROM active_room_services s WHERE s.room_id=@an_target)),
+       'Cần thêm diện tích đặt bàn vẽ.',@an_owner,@an_now - INTERVAL 1 DAY,p.user_id,@an_now,@an_now - INTERVAL 2 DAY
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code='A102';
+SET @an_transfer=LAST_INSERT_ID();
+INSERT INTO contract_change_requests(contract_id,requested_by_id,representative_room_tenant_id,base_revision_id,type,status,
+    requested_effective_date,proposal_snapshot,message,reviewed_by_id,reviewed_at,expires_at,created_at)
+SELECT l.contract_id,p.user_id,l.member_id,l.rev_id,'TERMINATION','APPROVED_WAITING_CONFIRMATION',
+       @an_today + INTERVAL 10 DAY,JSON_OBJECT('reason','Chuyển công tác, xin trả phòng sớm.'),
+       'Chuyển công tác, xin trả phòng sớm.',@an_owner,@an_now - INTERVAL 12 HOUR,@an_now + INTERVAL 36 HOUR,@an_now - INTERVAL 1 DAY
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code='A103';
+SET @an_termination=LAST_INSERT_ID();
+
+-- Hóa đơn nối tiếp chỉ số. Mỗi dòng lấy giá từ đúng phiên bản, không lấy lại giá niêm yết.
+CREATE TEMPORARY TABLE seed_an_bills (
+    code VARCHAR(10), months_ago INT, people INT, state VARCHAR(12), kwh_start INT, kwh_end INT,
+    water_start INT, water_end INT, invoice_id BIGINT, PRIMARY KEY(code,months_ago)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO seed_an_bills(code,months_ago,people,state,kwh_start,kwh_end,water_start,water_end) VALUES
+ ('A101',2,3,'PAID',730,818,120,129), ('A101',1,3,'PAID',818,901,129,137),
+ ('A101',0,2,'CANCELLED',901,998,137,143),
+ ('A102',1,1,'PAID',124,168,63,66), ('A103',1,1,'OVERDUE',252,308,41,45),
+ ('A103',0,1,'DRAFT',308,353,45,49),
+ ('A203',1,1,'PAID',566,625,78,82), ('A203',0,1,'UNPAID',625,676,82,87);
+INSERT INTO invoices(contract_id,room_id,contract_revision_id,payer_room_tenant_id,payer_snapshot,
+    billing_period,due_date,occupant_count_at_billing,created_by_id,created_at)
+SELECT l.contract_id,l.room_id,IF(b.months_ago=0,c.current_revision_id,l.rev_id),t.id,
+       JSON_OBJECT('fullName',t.full_name,'tenantId',t.tenant_id,'roomTenantId',t.id),
+       DATE_SUB(@an_month,INTERVAL b.months_ago MONTH),
+       IF(b.months_ago=0,@an_today + INTERVAL 7 DAY,DATE_SUB(@an_month,INTERVAL b.months_ago MONTH) + INTERVAL 9 DAY),
+       b.people,@an_owner,IF(b.months_ago=0,UTC_TIMESTAMP(6),DATE_SUB(@an_month,INTERVAL b.months_ago MONTH) + INTERVAL 1 DAY)
+FROM seed_an_bills b JOIN seed_an_leases l ON l.code=b.code JOIN contracts c ON c.id=l.contract_id
+JOIN room_tenants t ON t.id=IF(b.months_ago=0,c.representative_room_tenant_id,l.member_id)
+ORDER BY b.months_ago DESC,b.code;
+UPDATE seed_an_bills b JOIN seed_an_leases l ON l.code=b.code JOIN invoices i ON i.contract_id=l.contract_id
+    AND i.billing_period=DATE_SUB(@an_month,INTERVAL b.months_ago MONTH) SET b.invoice_id=i.id;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,name_snapshot,unit_snapshot,quantity,unit_price_snapshot,amount)
+SELECT i.id,i.room_id,0,'RENT','Tiền thuê tháng','tháng',1,v.rent_amount,v.rent_amount FROM seed_an_bills b
+JOIN invoices i ON i.id=b.invoice_id JOIN contract_revisions v ON v.id=i.contract_revision_id;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,room_service_id,name_snapshot,unit_snapshot,
+    calculation_method_snapshot,previous_reading,current_reading,quantity,unit_price_snapshot,amount)
+SELECT invoice_id,room_id,pos,'SERVICE',service_id,service_name,unit,method,prev,cur,qty,price,qty*price
+FROM (
+    SELECT i.id AS invoice_id,i.room_id,s.*,
+        CASE s.service_name WHEN 'Tiền điện' THEN b.kwh_start WHEN 'Tiền nước' THEN b.water_start END AS prev,
+        CASE s.service_name WHEN 'Tiền điện' THEN b.kwh_end WHEN 'Tiền nước' THEN b.water_end END AS cur,
+        CASE s.method WHEN 'PER_PERSON' THEN b.people WHEN 'PER_ROOM' THEN 1
+             WHEN 'METERED' THEN IF(s.unit='kWh',b.kwh_end-b.kwh_start,b.water_end-b.water_start) END AS qty
+    FROM seed_an_bills b JOIN invoices i ON i.id=b.invoice_id JOIN contract_revisions v ON v.id=i.contract_revision_id
+    JOIN JSON_TABLE(v.service_terms_snapshot,'$[*]' COLUMNS(
+        pos FOR ORDINALITY,service_id BIGINT PATH '$.roomServiceId',service_name VARCHAR(100) PATH '$.name',
+        unit VARCHAR(30) PATH '$.unit',method VARCHAR(40) PATH '$.calculationMethod',price DECIMAL(15,2) PATH '$.unitPrice'
+    )) s ON TRUE
+) lines_by_contract;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,name_snapshot,unit_snapshot,quantity,unit_price_snapshot,amount)
+SELECT i.id,i.room_id,5,'DISCOUNT','Hỗ trợ khi sửa đường nước','lần',1,100000,100000
+FROM seed_an_bills b JOIN invoices i ON i.id=b.invoice_id WHERE b.code='A203' AND b.months_ago=0;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,name_snapshot,unit_snapshot,quantity,unit_price_snapshot,amount)
+SELECT i.id,i.room_id,5,'OTHER','Làm thêm chìa khóa theo yêu cầu','chiếc',1,30000,30000
+FROM seed_an_bills b JOIN invoices i ON i.id=b.invoice_id WHERE b.code='A103' AND b.months_ago=0;
+UPDATE invoices i JOIN seed_an_bills b ON b.invoice_id=i.id SET i.status='UNPAID' WHERE b.state<>'DRAFT';
+UPDATE invoices i JOIN seed_an_bills b ON b.invoice_id=i.id
+SET i.status='PAID',i.paid_by_id=@an_owner,i.paid_at=i.billing_period + INTERVAL 6 DAY WHERE b.state='PAID';
+UPDATE invoices i JOIN seed_an_bills b ON b.invoice_id=i.id SET i.status='OVERDUE' WHERE b.state='OVERDUE';
+
+-- A101 chủ nhà đọc nhầm 968 thành 998. Giữ bản bị hủy, lập lại đúng chỉ số.
+SET @an_wrong=(SELECT invoice_id FROM seed_an_bills WHERE state='CANCELLED');
+UPDATE invoices SET status='CANCELLED',cancelled_by_id=@an_owner,cancelled_at=UTC_TIMESTAMP(6),
+       cancellation_reason='Đối chiếu công tơ thấy chỉ số điện cuối kỳ là 968 kWh, không phải 998 kWh.' WHERE id=@an_wrong;
+INSERT INTO invoices(contract_id,room_id,contract_revision_id,payer_room_tenant_id,payer_snapshot,billing_period,
+    due_date,occupant_count_at_billing,created_by_id,replacement_of_id)
+SELECT contract_id,room_id,contract_revision_id,payer_room_tenant_id,payer_snapshot,billing_period,
+       due_date,occupant_count_at_billing,created_by_id,id FROM invoices WHERE id=@an_wrong;
+SET @an_correct=LAST_INSERT_ID();
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,room_service_id,name_snapshot,unit_snapshot,
+    calculation_method_snapshot,previous_reading,current_reading,quantity,unit_price_snapshot,amount)
+SELECT @an_correct,room_id,position,item_type,room_service_id,name_snapshot,unit_snapshot,calculation_method_snapshot,
+       previous_reading,IF(unit_snapshot='kWh',968,current_reading),IF(unit_snapshot='kWh',968-previous_reading,quantity),
+       unit_price_snapshot,IF(unit_snapshot='kWh',968-previous_reading,quantity)*unit_price_snapshot
+FROM invoice_items WHERE invoice_id=@an_wrong;
+UPDATE invoices SET status='UNPAID' WHERE id=@an_correct;
+
+-- Phòng trống, tin chờ duyệt lại, tin bị từ chối, tin tạm ẩn và tin cần xác nhận tình trạng.
+SET @an_room=(SELECT id FROM rooms WHERE house_id=@an_house AND room_number='A303');
+INSERT INTO posts(landlord_id,house_id,room_id,title,content,status,availability_status,availability_confirmed_at,
+    availability_expires_at,published_at,reviewed_at,reviewed_by_id,created_at)
+VALUES (@an_owner,@an_house,@an_room,'Phòng 24 m² có bếp riêng gần Thành Thái, phường Diên Hồng',
+    'Phòng A303 có cửa sổ hướng Đông, bếp, WC riêng và sân phơi chung. Tối đa hai người, 3,5 triệu đồng/tháng, cọc một tháng. Điện 3.500 đ/kWh, nước 18.000 đ/m³, Internet 90.000 đ/phòng và vệ sinh 25.000 đ/người mỗi tháng. Có chỗ để xe trong sân. Ảnh minh họa bố trí phòng.',
+    'APPROVED','OPEN',@an_now,@an_now + INTERVAL 30 DAY,@an_now - INTERVAL 7 DAY,@an_now - INTERVAL 7 DAY,@an_admin,@an_now - INTERVAL 8 DAY);
+SET @an_post=LAST_INSERT_ID();
+INSERT INTO post_amenities(post_id,amenity) VALUES
+ (@an_post,'Bếp'),(@an_post,'WC riêng'),(@an_post,'Chỗ để xe'),(@an_post,'Wifi');
+-- Dùng ảnh minh họa từ tin Thành Thái của bộ mẫu gốc.
+INSERT INTO post_images(post_id,external_url,position)
+SELECT @an_post,i.external_url,i.position FROM post_images i JOIN posts p ON p.id=i.post_id JOIN contracts c ON c.room_id=p.room_id
+WHERE c.contract_number='HD-79-001' AND i.position<2 AND i.external_url IS NOT NULL
+    AND p.id=(SELECT MIN(id) FROM posts WHERE room_id=c.room_id);
+INSERT INTO posts(landlord_id,house_id,room_id,title,content,status,reviewed_at,reviewed_by_id,rejection_reason)
+VALUES (@an_owner,@an_house,@an_room,'Phòng cho hai người, gần Thành Thái','Giá ghi theo đầu người, chưa cộng phí sinh hoạt.',
+    'REJECTED',@an_now,@an_admin,'Vui lòng ghi giá cả phòng và liệt kê các khoản phí bắt buộc.');
+SET @an_rejected=LAST_INSERT_ID();
+INSERT INTO posts(landlord_id,house_id,room_id,title,content,status,reviewed_at,reviewed_by_id,published_at,hidden_by_id,hidden_at,hidden_reason)
+SELECT @an_owner,@an_house,id,'Phòng A302 gần sân phơi, diện tích 25 m²','Có bếp riêng và chỗ để xe, nhận tối đa hai người.',
+       'HIDDEN',@an_now - INTERVAL 5 DAY,@an_admin,@an_now - INTERVAL 5 DAY,@an_owner,@an_now,'Tạm ngừng cho thuê để thay đường ống cấp nước.'
+FROM rooms WHERE house_id=@an_house AND room_number='A302';
+SET @an_hidden=LAST_INSERT_ID();
+INSERT INTO posts(landlord_id,house_id,room_id,title,content,status,availability_status,availability_confirmed_at,
+    availability_expires_at,published_at,reviewed_at,reviewed_by_id,created_at)
+SELECT @an_owner,@an_house,room_id,'Phòng A304 có khu giặt riêng, 27 m²','Giá 3,9 triệu/tháng. Chủ nhà đang kiểm kê nội thất sau kỳ thuê.',
+       'APPROVED','STALE',@an_now - INTERVAL 31 DAY,@an_now - INTERVAL 1 DAY,@an_now - INTERVAL 31 DAY,
+       @an_now - INTERVAL 31 DAY,@an_admin,@an_now - INTERVAL 32 DAY FROM seed_an_leases WHERE code='A304';
+INSERT INTO posts(landlord_id,house_id,room_id,title,content,status)
+SELECT @an_owner,@an_house,room_id,'Phòng 27 m² tại An Nhiên, nhận tối đa hai người','Phòng A304 đã dọn sạch, có bàn làm việc và kệ bếp. Giá thuê 3,9 triệu đồng/tháng, đặt cọc một tháng.','PENDING_REVIEW'
+FROM seed_an_leases WHERE code='A304';
+
+-- Trúc lưu bộ lọc, nhắn hỏi chủ nhà, đổi giờ và được xác nhận lịch lúc 17:30 giờ Việt Nam.
+SET @an_truc=(SELECT user_id FROM seed_an_people WHERE n=45);
+SET @an_yen=(SELECT user_id FROM seed_an_people WHERE n=46);
+INSERT INTO favorite_posts(user_id,post_id) VALUES (@an_truc,@an_post),(@an_yen,@an_post);
+INSERT INTO room_search_profiles(tenant_id,details) VALUES
+ (@an_truc,JSON_OBJECT('title','Phòng có bếp gần Thành Thái','areaLabel','Diên Hồng','provinceCode','79','minArea',20,
+    'maxRent',3800000,'minCapacity',2,'amenities',JSON_ARRAY('Bếp','WC riêng'),'description','Mình nấu ăn tại nhà, cần bếp và cửa sổ thoáng.')),
+ (@an_yen,JSON_OBJECT('title','Tìm phòng ở ghép tại Diên Hồng','provinceCode','79','minArea',22,'maxRent',4000000,
+    'minCapacity',2,'amenities',JSON_ARRAY('Wifi'),'description','Mình cần mạng ổn định để làm việc từ xa.'));
+INSERT INTO room_saved_searches(tenant_id,details) VALUES
+ (@an_truc,JSON_OBJECT('q','Thành Thái','minArea',20,'maxRent',3800000,'provinceCode','79','amenities','Bếp'));
+INSERT INTO conversations(type,room_id,post_id,created_at) VALUES ('ROOM_INQUIRY',@an_room,@an_post,@an_now - INTERVAL 2 DAY);
+SET @an_chat=LAST_INSERT_ID();
+INSERT INTO api_room_inquiries(post_id,tenant_id,landlord_id,conversation_id) VALUES (@an_post,@an_truc,@an_owner,@an_chat);
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at,last_read_at) VALUES
+ (@an_chat,@an_truc,@an_now - INTERVAL 2 DAY,@an_now - INTERVAL 45 MINUTE),
+ (@an_chat,@an_owner,@an_now - INTERVAL 2 DAY,@an_now - INTERVAL 30 MINUTE);
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,message_type,content,sent_at) VALUES
+ (@an_chat,@an_truc,UUID(),'TEXT','Chú ơi, cháu vừa đổi ca làm. Cháu chuyển giờ xem A303 từ 16 giờ sang 17 giờ 30 được không ạ?',@an_now - INTERVAL 45 MINUTE);
+SET @an_msg=LAST_INSERT_ID();
+INSERT INTO api_conversation_read_cursors(conversation_id,user_id,last_message_id) VALUES (@an_chat,@an_owner,@an_msg);
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,message_type,content,sent_at) VALUES
+ (@an_chat,@an_owner,UUID(),'TEXT','Được cháu nhé. Chú sẽ đợi ở cổng lúc 17 giờ 30, cháu cứ chạy xe vào sân.',@an_now - INTERVAL 15 MINUTE);
+SET @an_reply=LAST_INSERT_ID();
+UPDATE conversations SET last_message_id=@an_reply,last_message_at=@an_now - INTERVAL 15 MINUTE WHERE id=@an_chat;
+SET @an_visit=TIMESTAMP(@an_today + INTERVAL 2 DAY,'10:30:00');
+INSERT INTO room_viewing_proposals(room_id,house_id,conversation_id,tenant_id,landlord_id,client_request_key,starts_at,ends_at,notes,created_at)
+VALUES (@an_room,@an_house,@an_chat,@an_truc,@an_owner,UUID(),@an_visit - INTERVAL 90 MINUTE,@an_visit - INTERVAL 60 MINUTE,
+        'Xem bếp và khu phơi đồ.',@an_now - INTERVAL 1 DAY);
+SET @an_old_prop=LAST_INSERT_ID();
+UPDATE room_viewing_proposals SET status='WITHDRAWN',withdrawn_by_id=@an_truc,withdrawn_at=@an_now - INTERVAL 44 MINUTE WHERE id=@an_old_prop;
+INSERT INTO room_viewing_proposals(room_id,house_id,conversation_id,tenant_id,landlord_id,client_request_key,starts_at,ends_at,notes,created_at)
+VALUES (@an_room,@an_house,@an_chat,@an_truc,@an_owner,UUID(),@an_visit,@an_visit + INTERVAL 30 MINUTE,
+        'Gặp chủ nhà ở cổng sau giờ làm.',@an_now - INTERVAL 40 MINUTE);
+SET @an_prop=LAST_INSERT_ID();
+INSERT INTO room_viewing_requests(room_id,house_id,conversation_id,tenant_id,created_by_id,starts_at,ends_at,notes)
+VALUES (@an_room,@an_house,@an_chat,@an_truc,@an_owner,@an_visit,@an_visit + INTERVAL 30 MINUTE,'Hẹn Trúc xem bếp và sân phơi phòng A303.');
+SET @an_viewing=LAST_INSERT_ID();
+UPDATE room_viewing_proposals SET status='ACCEPTED',reviewed_by_id=@an_owner,reviewed_at=UTC_TIMESTAMP(6),scheduled_viewing_id=@an_viewing WHERE id=@an_prop;
+
+-- Duy và Khoa đã đồng ý ở chung, chủ trọ còn bước xác nhận chuyển vào.
+SET @an_khoa=(SELECT user_id FROM seed_an_people WHERE n=44);
+SET @an_rep203=(SELECT member_id FROM seed_an_leases WHERE code='A203');
+INSERT INTO roommate_profiles(tenant_id,housing_status,current_room_tenant_id,available_from,budget_min,budget_max,
+    preferred_location,preferred_area_code,preferred_gender,active)
+SELECT user_id,IF(n=43,'IN_SYSTEM','NO_ACCOMMODATION'),IF(n=43,@an_rep203,NULL),@an_today,
+       IF(n IN (43,44),1800000,1600000),IF(n IN (43,44),2300000,2100000),'Diên Hồng, TP. Hồ Chí Minh','27169',
+       IF(n IN (43,44),'MALE','FEMALE'),TRUE FROM seed_an_people WHERE n IN (43,44,45,46);
+INSERT INTO profile_lifestyles(profile_id,criterion_id,self_value,preferred_value,is_mandatory,importance)
+SELECT r.id,c.id,
+    CAST(CASE c.code WHEN 'SLEEP_SCHEDULE' THEN IF(p.n IN (43,45),'"Linh hoạt"','"Ngủ sớm"')
+        WHEN 'SMOKING' THEN '"Không hút"' WHEN 'CLEANLINESS' THEN IF(p.n=45,'5','4')
+        WHEN 'NOISE_LEVEL' THEN IF(p.n=43,'3','2') WHEN 'GUESTS' THEN '"Hiếm khi"' WHEN 'PETS' THEN 'false' END AS JSON),
+    CAST(CASE c.code WHEN 'SLEEP_SCHEDULE' THEN '"Linh hoạt"' WHEN 'SMOKING' THEN '"Không hút"'
+        WHEN 'CLEANLINESS' THEN '4' WHEN 'NOISE_LEVEL' THEN '2' WHEN 'GUESTS' THEN '"Thỉnh thoảng"' WHEN 'PETS' THEN 'false' END AS JSON),
+    c.code='SMOKING',IF(c.code IN ('SMOKING','NOISE_LEVEL'),5,3)
+FROM seed_an_people p JOIN roommate_profiles r ON r.tenant_id=p.user_id
+JOIN lifestyle_criteria c ON c.code IN ('SLEEP_SCHEDULE','SMOKING','CLEANLINESS','NOISE_LEVEL','GUESTS','PETS');
+INSERT INTO roommate_requests(sender_id,receiver_id,scenario,target_contract_id,status,message,created_at,responded_at)
+VALUES (@an_duy,@an_khoa,'JOIN_SYSTEM_ROOM',@an_c203,'ACCEPTED','Phòng A203 có hai bàn học, mỗi người 2 triệu tiền thuê. Bạn ghé xem phòng nhé?',
+        @an_now - INTERVAL 4 DAY,@an_now - INTERVAL 3 DAY);
+SET @an_pair=LAST_INSERT_ID();
+INSERT INTO conversations(type,roommate_request_id,created_at) VALUES ('ROOMMATE',@an_pair,@an_now - INTERVAL 3 DAY);
+SET @an_pair_chat=LAST_INSERT_ID();
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at) VALUES
+ (@an_pair_chat,@an_khoa,@an_now - INTERVAL 3 DAY),(@an_pair_chat,@an_duy,@an_now - INTERVAL 3 DAY);
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,content,sent_at) VALUES
+ (@an_pair_chat,@an_khoa,UUID(),'Mình sẽ mang xe đạp và một thùng sách. Mình chia đôi tiền thuê và thay phiên vệ sinh bếp nhé.',@an_now - INTERVAL 2 DAY);
+SET @an_pair_msg=LAST_INSERT_ID();
+UPDATE conversations SET last_message_id=@an_pair_msg,last_message_at=@an_now - INTERVAL 2 DAY WHERE id=@an_pair_chat;
+INSERT INTO occupant_join_requests(contract_id,source_roommate_request_id,applicant_id,requested_by_id,representative_room_tenant_id,
+    planned_move_in_date,status,representative_consented_by_id,representative_consented_at,applicant_consented_by_id,applicant_consented_at,message,created_at)
+VALUES (@an_c203,@an_pair,@an_khoa,@an_duy,@an_rep203,@an_today,'PENDING_LANDLORD',@an_duy,@an_now - INTERVAL 2 DAY,
+        @an_khoa,@an_now - INTERVAL 1 DAY,'Khoa đã ghé xem phòng và thống nhất chia tiền với Duy.',@an_now - INTERVAL 2 DAY);
+SET @an_join=LAST_INSERT_ID();
+UPDATE occupant_join_requests SET status='APPROVED',reviewed_by_id=@an_owner,reviewed_at=@an_now,hold_expires_at=@an_now + INTERVAL 2 DAY
+WHERE id=@an_join;
+INSERT INTO roommate_requests(sender_id,receiver_id,scenario,status,message)
+VALUES (@an_yen,@an_truc,'SEARCH_TOGETHER','PENDING','Bạn muốn cùng mình xem phòng ở Diên Hồng không? Mình có thể chia 1,8 triệu mỗi tháng.');
+
+-- Yên đã xem và đồng ý thuê. Chủ nhà có thể lập hợp đồng từ lịch này.
+INSERT INTO conversations(type,room_id,post_id,created_at) VALUES ('ROOM_INQUIRY',@an_room,@an_post,@an_now - INTERVAL 5 DAY);
+SET @an_agreed_chat=LAST_INSERT_ID();
+INSERT INTO api_room_inquiries(post_id,tenant_id,landlord_id,conversation_id) VALUES (@an_post,@an_yen,@an_owner,@an_agreed_chat);
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at) VALUES
+ (@an_agreed_chat,@an_yen,@an_now - INTERVAL 5 DAY),(@an_agreed_chat,@an_owner,@an_now - INTERVAL 5 DAY);
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,content,sent_at)
+VALUES (@an_agreed_chat,@an_yen,UUID(),'Cháu muốn chuyển từ A304 sang A303 để tiết kiệm tiền thuê. Cháu đã xem phòng, nhờ chú gửi hợp đồng mới giúp cháu.',@an_now);
+SET @an_agreed_msg=LAST_INSERT_ID();
+UPDATE conversations SET last_message_id=@an_agreed_msg,last_message_at=@an_now WHERE id=@an_agreed_chat;
+SET @an_past_visit=TIMESTAMP(@an_today - INTERVAL 2 DAY,'09:00:00');
+INSERT INTO room_viewing_requests(room_id,house_id,conversation_id,tenant_id,created_by_id,starts_at,ends_at,notes,status,
+    attendance_confirmed_by_id,attendance_confirmed_at,rental_decision,rental_decided_by_id,rental_decided_at,created_at)
+VALUES (@an_room,@an_house,@an_agreed_chat,@an_yen,@an_owner,@an_past_visit,@an_past_visit + INTERVAL 30 MINUTE,
+        'Yên xem A303 sau khi báo sẽ trả A304.','COMPLETED',@an_owner,@an_past_visit + INTERVAL 30 MINUTE,
+        'AGREED',@an_yen,@an_now,@an_now - INTERVAL 4 DAY);
+SET @an_agreed=LAST_INSERT_ID();
+
+-- Minh An gửi đề nghị mới sau khi khung giờ đầu bị từ chối.
+-- Khi lập hợp đồng cho Yên, hệ thống sẽ đóng cả đề nghị này và lịch sắp tới của Trúc.
+SET @an_minh=(SELECT id FROM users WHERE email='tenant01@troday.example');
+INSERT INTO conversations(type,room_id,post_id,created_at) VALUES ('ROOM_INQUIRY',@an_room,@an_post,@an_now - INTERVAL 1 DAY);
+SET @an_minh_chat=LAST_INSERT_ID();
+INSERT INTO api_room_inquiries(post_id,tenant_id,landlord_id,conversation_id) VALUES (@an_post,@an_minh,@an_owner,@an_minh_chat);
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at) VALUES
+ (@an_minh_chat,@an_minh,@an_now - INTERVAL 1 DAY),(@an_minh_chat,@an_owner,@an_now - INTERVAL 1 DAY);
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,content,sent_at)
+VALUES (@an_minh_chat,@an_minh,UUID(),'Cháu đang tìm phòng nhỏ hơn gần Thành Thái. Nếu buổi sáng chú bận, cháu có thể ghé lúc 15 giờ không ạ?',@an_now);
+SET @an_minh_msg=LAST_INSERT_ID();
+UPDATE conversations SET last_message_id=@an_minh_msg,last_message_at=@an_now WHERE id=@an_minh_chat;
+SET @an_minh_visit=TIMESTAMP(@an_today + INTERVAL 4 DAY,'08:00:00');
+INSERT INTO room_viewing_proposals(room_id,house_id,conversation_id,tenant_id,landlord_id,client_request_key,starts_at,ends_at,notes,created_at)
+VALUES (@an_room,@an_house,@an_minh_chat,@an_minh,@an_owner,UUID(),@an_minh_visit - INTERVAL 5 HOUR,
+        @an_minh_visit - INTERVAL 270 MINUTE,'Xem phòng vào buổi sáng.',@an_now - INTERVAL 1 DAY);
+SET @an_declined=LAST_INSERT_ID();
+UPDATE room_viewing_proposals SET status='REJECTED',reviewed_by_id=@an_owner,reviewed_at=@an_now - INTERVAL 2 HOUR,
+    rejection_reason='Buổi sáng chủ nhà bận kiểm tra hệ thống nước. Vui lòng hẹn sau 14 giờ.' WHERE id=@an_declined;
+INSERT INTO room_viewing_proposals(room_id,house_id,conversation_id,tenant_id,landlord_id,client_request_key,starts_at,ends_at,notes)
+VALUES (@an_room,@an_house,@an_minh_chat,@an_minh,@an_owner,UUID(),@an_minh_visit,@an_minh_visit + INTERVAL 30 MINUTE,'Hẹn lại lúc 15 giờ để xem A303.');
+SET @an_pending=LAST_INSERT_ID();
+
+-- Phản hồi sau khi ở, tranh chấp phí dịch vụ, kiểm duyệt và thông báo theo vai trò.
+INSERT INTO reviews(reviewer_id,room_id,contract_id,room_tenant_id,rating,content)
+SELECT p.user_id,l.room_id,l.contract_id,l.member_id,IF(l.code='A304',5,4),
+    IF(l.code='A304','Chủ nhà chốt chỉ số và hoàn cọc ngay khi nhận phòng. Mình chuyển sang phòng nhỏ hơn cùng nhà.',
+       'Cửa sổ nhìn ra sân nên khá thoáng, buổi tối nên đóng cửa sớm để tránh tiếng xe.')
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code IN ('A304','A101');
+INSERT INTO reviews(reviewer_id,room_id,contract_id,room_tenant_id,rating,content,status,hidden_by_id,hidden_reason,hidden_at)
+SELECT p.user_id,l.room_id,l.contract_id,l.member_id,3,'Mình muốn nhượng lại kệ sách khi chuyển đi, ai cần hãy nhắn mình.',
+       'HIDDEN',@an_admin,'Nội dung rao bán đồ cá nhân, chưa đánh giá trải nghiệm thuê phòng.',@an_now
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code='A103';
+INSERT INTO reports(reporter_id,contract_id,type,reason,status,resolution,handled_by_id,handled_at,created_at)
+SELECT p.user_id,l.contract_id,'DISPUTE','Chủ nhà báo sẽ thu 30.000 đồng tiền làm chìa khóa. Tôi đã trả trực tiếp khi nhận chìa, nhờ kiểm tra trước khi phát hành.',
+       'INVESTIGATING','Đang chờ chủ nhà đối chiếu biên nhận với người thuê.',@an_admin,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code='A103';
+SET @an_report=LAST_INSERT_ID();
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status,report_id)
+SELECT user_id,'du-lieu-khoi-tao/an-nhien/bien-nhan-A103.pdf','Bien-nhan-chia-khoa-A103.pdf',
+       'application/pdf',647,@an_pdf_hash,'REPORT_EVIDENCE','ACTIVE',@an_report FROM seed_an_people WHERE n=40;
+SET @an_locked=(SELECT user_id FROM seed_an_people WHERE n=48);
+INSERT INTO reports(reporter_id,reported_user_id,type,reason,status,resolution,handled_by_id,handled_at,created_at)
+VALUES (@an_truc,@an_locked,'VIOLATION','Tài khoản liên tục gửi quảng cáo sau khi tôi đã yêu cầu dừng.',
+        'RESOLVED','Đã đối chiếu phản ánh và khóa tài khoản gửi quảng cáo.',@an_admin,@an_now - INTERVAL 1 DAY,@an_now - INTERVAL 2 DAY);
+SET @an_spam=LAST_INSERT_ID();
+INSERT INTO moderation_actions(actor_user_id,target_user_id,related_report_id,action,reason,before_snapshot,after_snapshot,occurred_at)
+SELECT @an_admin,id,@an_spam,'USER_LOCK',lock_reason,JSON_OBJECT('status','ACTIVE'),JSON_OBJECT('status','LOCKED'),locked_at FROM users WHERE id=@an_locked;
+INSERT INTO moderation_actions(actor_user_id,target_post_id,action,reason,before_snapshot,after_snapshot,occurred_at) VALUES
+ (@an_admin,@an_rejected,'POST_REJECT','Thiếu tổng giá thuê cả phòng và phụ phí.',JSON_OBJECT('status','PENDING_REVIEW'),JSON_OBJECT('status','REJECTED'),@an_now),
+ (@an_owner,@an_hidden,'POST_HIDE','Tạm ngừng cho thuê để sửa đường ống.',JSON_OBJECT('status','APPROVED'),JSON_OBJECT('status','HIDDEN'),@an_now);
+INSERT INTO moderation_actions(actor_user_id,target_report_id,action,reason,before_snapshot,after_snapshot,occurred_at)
+SELECT @an_admin,id,IF(id=@an_report,'REPORT_INVESTIGATE','REPORT_RESOLVE'),resolution,JSON_OBJECT('status','PENDING'),
+       JSON_OBJECT('status',status),handled_at FROM reports WHERE id IN (@an_report,@an_spam);
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key) VALUES
+ (@an_han,'REPRESENTATIVE_CHANGED','Bàn giao phòng A101','Bạn là đại diện mới của A101 và sẽ nhận hóa đơn từ kỳ này.','CONTRACT',@an_c101,'an-nhien:handover'),
+ (@an_han,'INVOICE_ISSUED','Đã điều chỉnh tiền điện A101','Chỉ số cuối kỳ đã sửa về 968 kWh. Vui lòng kiểm tra hóa đơn thay thế.','INVOICE',@an_correct,'an-nhien:invoice'),
+ (@an_owner,'CONTRACT_CHANGE_REQUESTED','Chuyển từ A102 sang A301','Tùng đã xác nhận giá mới và ngày chuyển phòng. Có thể áp dụng thay đổi.','CONTRACT_CHANGE_REQUEST',@an_transfer,'an-nhien:transfer'),
+ (@an_owner,'VIEWING_COMPLETED','Yên đồng ý thuê A303','Yên đã xem và đồng ý thuê phòng. Bạn có thể lập hợp đồng từ lịch xem.','ROOM_VIEWING',@an_agreed,'an-nhien:agreed'),
+ (@an_owner,'VIEWING_REQUESTED','Minh An hẹn xem A303','Minh An đề xuất xem phòng lúc 15 giờ thay cho lịch buổi sáng.','ROOM_VIEWING_PROPOSAL',@an_pending,'an-nhien:pending'),
+ (@an_truc,'VIEWING_SCHEDULED','Đã chốt giờ xem phòng A303','Chú Tấn sẽ đợi bạn tại cổng nhà An Nhiên lúc 17 giờ 30.','ROOM_VIEWING',@an_viewing,'an-nhien:viewing'),
+ (@an_khoa,'OCCUPANT_JOIN_APPROVED','Đã giữ chỗ tại A203','Chủ nhà đã đồng ý. Hãy gặp Duy để nhận chìa khóa và xác nhận chuyển vào.','OCCUPANT_JOIN_REQUEST',@an_join,'an-nhien:join'),
+ (@an_duy,'INVOICE_ISSUED','Hóa đơn kỳ đầu sau gia hạn','Đã áp dụng giá Internet mới và trừ 100.000 đồng hỗ trợ sửa đường nước.','INVOICE',
+    (SELECT invoice_id FROM seed_an_bills WHERE code='A203' AND months_ago=0),'an-nhien:renewed-invoice');
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT p.user_id,'CONTRACT_CHANGE_APPROVED','Xác nhận ngày trả phòng A103','Chủ trọ đồng ý cho bạn trả phòng sớm. Hãy kiểm tra ngày bàn giao trước khi xác nhận.',
+       'CONTRACT_CHANGE_REQUEST',@an_termination,'an-nhien:termination' FROM seed_an_people p WHERE n=40;
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key,is_read,read_at)
+SELECT p.user_id,'CONTRACT_EXPIRED','Hợp đồng A201 đã hết hạn','Vui lòng hẹn ngày bàn giao phòng và xác nhận chuyển đi với chủ trọ.',
+       'CONTRACT',l.contract_id,'an-nhien:expired',TRUE,@an_now
+FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code='A201';
+DROP TEMPORARY TABLE seed_an_bills,seed_an_leases,seed_an_people;
+SET SESSION sql_safe_updates=@an_safe;
+-- END AN NHIEN DEMO
+
 -- api_request_replays, post_embeddings và roommate_pair_feedback được tạo từ hoạt động ứng dụng.
 -- Migration tùy chọn V001 tạo api_idempotency; bảng này nhận dữ liệu từ yêu cầu API thực tế.
 COMMIT;
@@ -5207,4 +5722,7 @@ SET time_zone = @seed_old_time_zone;
 SELECT 'Đã nạp dữ liệu Trọday' AS `ket_qua`,
        (SELECT COUNT(*) FROM users WHERE email LIKE '%@troday.example') AS `tai_khoan`,
        (SELECT COUNT(*) FROM rooms) AS `phong`,
-       (SELECT COUNT(*) FROM roommate_profiles) AS `ho_so_o_ghep`;
+       (SELECT COUNT(*) FROM roommate_profiles) AS `ho_so_o_ghep`,
+       (SELECT COUNT(*) FROM contracts) AS `hop_dong`,
+       (SELECT COUNT(*) FROM invoices) AS `hoa_don`,
+       (SELECT COUNT(*) FROM contract_revisions WHERE service_terms_snapshot IS NULL) AS `thieu_bang_gia`;

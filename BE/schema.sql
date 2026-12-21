@@ -1,8 +1,11 @@
--- Troday schema: 42 tables; API support tables are defined in api-support.sql.
--- Core references and workflow invariants are enforced; scalar validation also runs in Java.
--- CREATE A NEW DATABASE ONLY. This is not a Flyway migration or an upgrade script.
--- MySQL 8.0.16+ / InnoDB; recommended MySQL 8.4. Do not use --force when importing.
--- Never change the USE target to the old database; keep the existing migrations intact.
+-- Trọday | CSDL mới cho MySQL 8.0.16+ (InnoDB, utf8mb4), gồm các thay đổi đến V009.
+-- 49 bảng (42 nghiệp vụ và 7 hỗ trợ API), 148 FK, 81 CHECK, 7 view, 36 trigger, 35 procedure.
+-- BE/schema.sql và BE/schema_v2.sql tương đương. Chỉ chạy MỘT tệp trên MySQL chưa có troday.
+-- Dừng ngay khi có lỗi. Không dùng --force, không nạp thêm migration hoặc api-support.sql.
+-- Sau khi tạo xong, có thể nạp BE/insert_data.sql một lần cho môi trường local/test.
+SET NAMES utf8mb4;
+
+-- 1. Business schema, relations, views, triggers and procedures.
 CREATE DATABASE `troday` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `troday`;
 SET time_zone = '+00:00';
@@ -213,7 +216,6 @@ CREATE TABLE `rooms` (
   CONSTRAINT `ck_rooms_bool_allow_additional_occupants` CHECK (allow_additional_occupants IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Danh mục dịch vụ mẫu toàn hệ thống; mỗi nhà có thể chọn mẫu hoặc tạo dịch vụ riêng.
 -- Dịch vụ thuộc một nhà; tên, đơn vị và giá mặc định có thể khác giữa các nhà.
 -- Không xóa vật lý dịch vụ đã từng được dùng; is_active chỉ dừng áp dụng về sau.
 CREATE TABLE `house_services` (
@@ -1108,6 +1110,30 @@ SELECT
 FROM `room_services` AS rs
 JOIN `house_services` AS hs ON hs.id = rs.house_service_id AND hs.house_id = rs.house_id
 WHERE rs.is_active = TRUE AND hs.is_active = TRUE;
+
+-- Lưu giá trong cùng giao dịch với sp_create_rental_contract và sp_apply_contract_change.
+-- Khi chuyển phòng, dùng đúng phương án hai bên đã xác nhận.
+CREATE TRIGGER trg_revision_service_terms
+BEFORE INSERT ON contract_revisions FOR EACH ROW
+SET NEW.service_terms_snapshot = CASE
+  WHEN NEW.service_terms_snapshot IS NOT NULL THEN NEW.service_terms_snapshot
+  WHEN NEW.kind = 'INITIAL' AND NEW.status = 'PENDING_CONFIRMATION' THEN (
+    SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT(
+      'roomServiceId', s.room_service_id, 'houseServiceId', s.house_service_id,
+      'name', s.name, 'unit', s.unit, 'calculationMethod', s.calculation_method,
+      'unitPrice', CAST(s.unit_price AS CHAR)
+    )), JSON_ARRAY())
+    FROM contracts c JOIN active_room_services s ON s.room_id=c.room_id
+    WHERE c.id=NEW.contract_id
+  )
+  WHEN NEW.kind = 'TRANSFER' THEN (
+    SELECT JSON_EXTRACT(x.proposal_snapshot, '$.serviceTerms')
+    FROM contracts c JOIN contract_change_requests x
+      ON x.contract_id=c.previous_contract_id AND x.target_room_id=c.room_id
+    WHERE c.id=NEW.contract_id AND x.type='TRANSFER' AND x.status='READY_TO_APPLY'
+  )
+  ELSE NULL
+END;
 
 -- Tổng tiền đọc trực tiếp từ các dòng đã chốt; DISCOUNT là số dương được trừ khỏi tổng.
 CREATE VIEW `invoice_totals` AS
@@ -2892,3 +2918,74 @@ BEGIN
   END IF;
 END$$
 DELIMITER ;
+
+-- 2. API support tables (included here; no separate import required).
+CREATE TABLE IF NOT EXISTS api_request_replays (
+  scope_hash CHAR(64) NOT NULL PRIMARY KEY,
+  payload_hash CHAR(64) NOT NULL,
+  state VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  response_status INT,
+  response_body MEDIUMBLOB,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  completed_at DATETIME(6),
+  KEY ix_replay_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS api_room_inquiries (
+  post_id BIGINT NOT NULL,
+  tenant_id BIGINT NOT NULL,
+  landlord_id BIGINT NOT NULL,
+  conversation_id BIGINT NOT NULL,
+  PRIMARY KEY (post_id,tenant_id,landlord_id),
+  UNIQUE KEY uq_inquiry_conversation (conversation_id),
+  CONSTRAINT fk_api_inquiry_post FOREIGN KEY (post_id) REFERENCES posts(id),
+  CONSTRAINT fk_api_inquiry_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS api_conversation_read_cursors (
+  conversation_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  last_message_id BIGINT NOT NULL,
+  PRIMARY KEY (conversation_id,user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS post_embeddings (
+  post_id BIGINT NOT NULL,
+  model_version VARCHAR(100) NOT NULL,
+  source_hash CHAR(64) NOT NULL,
+  dimension SMALLINT UNSIGNED NOT NULL,
+  embedding BLOB NOT NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (post_id, model_version),
+  CONSTRAINT fk_embedding_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS room_search_profiles (
+  tenant_id BIGINT NOT NULL PRIMARY KEY,
+  details JSON NOT NULL,
+  CONSTRAINT fk_room_search_profile_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS room_saved_searches (
+  tenant_id BIGINT NOT NULL PRIMARY KEY,
+  details JSON NOT NULL,
+  CONSTRAINT fk_room_saved_search_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS roommate_pair_feedback (
+  low_profile_id BIGINT NOT NULL,
+  high_profile_id BIGINT NOT NULL,
+  low_profile_version BIGINT NOT NULL,
+  high_profile_version BIGINT NOT NULL,
+  feature_version VARCHAR(60) NOT NULL,
+  feature_hash CHAR(64) NOT NULL,
+  features JSON NOT NULL,
+  preview_score SMALLINT UNSIGNED NOT NULL,
+  low_suitable BOOLEAN,
+  high_suitable BOOLEAN,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (low_profile_id, high_profile_id, low_profile_version, high_profile_version, feature_version, feature_hash),
+  KEY `ix_feedback_high_lookup` (`high_profile_id`),
+  CONSTRAINT fk_feedback_low FOREIGN KEY (low_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_feedback_high FOREIGN KEY (high_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

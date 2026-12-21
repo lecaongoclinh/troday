@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { URL } from 'node:url';
 import { validate, validDate } from "../api/validation.ts";
+import { paperTerms } from "../api/paper-terms.ts";
 import { money, dateVN } from "../api/format.ts";
 import { resourceActions, resourceTarget } from "../api/workflows.ts";
 const c = JSON.parse(
@@ -18,6 +19,27 @@ const check = (n: number, raw: Record<string, unknown>) => {
         e.method === "PATCH",
     );
 };
+test("paper contracts keep the signed tariff including zero and an explicit empty list", () => {
+    const settings = [{ id: "50", roomId: "2", houseServiceId: "3", effectiveUnitPrice: 0,
+        calculationMethod: "METERED", active: true }];
+    const house = [{ id: "3", name: "Điện", unit: "kWh", active: true }];
+    assert.equal(paperTerms("5", settings, house), undefined);
+    assert.equal(paperTerms("2", settings, []), undefined);
+    const terms = paperTerms("2", settings, house);
+    assert.ok(terms?.[0]?.included);
+    assert.equal(terms[0].unitPrice, "0");
+    const fields = { roomId: "2", paperDocumentFileId: "19", contractNumber: "HD-01", content: "Đã ký",
+        rentAmount: "1000000", depositAmount: "0", startDate: "2026-11-01", endDate: "2027-10-31",
+        members: [{ fullName: "An", tenantId: "12", representative: true }] };
+    const input = check(113, { ...fields, serviceTerms: terms });
+    assert.deepEqual(input.errors, {});
+    assert.deepEqual(input.body.serviceTerms, [{ roomServiceId: "50", houseServiceId: "3", name: "Điện",
+        unit: "kWh", calculationMethod: "METERED", unitPrice: "0" }]);
+    assert.deepEqual(check(113, { ...fields, serviceTerms: [] }).body.serviceTerms, []);
+    const invalid = check(113, { ...fields, serviceTerms: [{ ...terms[0], unitPrice: "-1" }] });
+    assert.ok(invalid.errors["serviceTerms.0.unitPrice"]);
+});
+
 test("register sends only BE fields, preserves password whitespace, requires a contact", () => {
     assert.ok(check(1, { fullName: "Lan", password: "pass" }).errors.email);
     const result = check(1, {

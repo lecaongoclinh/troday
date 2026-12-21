@@ -216,9 +216,6 @@ public class HouseService {
                 b.hasNonNull("rentAmount")
                         && (previousRent == null
                                 || decimal(b, "rentAmount").compareTo(previousRent) != 0);
-        if (rentChanged && queries.existsContractsForApplyRoom(id)) {
-            throw conflict("Không thể đổi giá khi phòng đang có hợp đồng hoặc người thuê chưa trả phòng");
-        }
 
         applyRoom(x, b);
         Room saved = rooms.save(x);

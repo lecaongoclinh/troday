@@ -32,6 +32,7 @@ public class BillingService {
 
     private final JsonCodec json;
     private final BillingQueries queries;
+    private final ContractPricing pricing;
 
     private final DomainPolicy domain;
     private final PlatformTransactionManager transactions;
@@ -55,6 +56,7 @@ public class BillingService {
             RoomTenantRepository roomTenants,
             JsonCodec json,
             BillingQueries queries,
+            ContractPricing pricing,
             DomainPolicy domain,
             PlatformTransactionManager transactions,
             ResultPage pages) {
@@ -68,6 +70,7 @@ public class BillingService {
         this.roomTenants = roomTenants;
         this.json = json;
         this.queries = queries;
+        this.pricing = pricing;
         this.domain = domain;
         this.transactions = transactions;
         this.pages = pages;
@@ -178,6 +181,8 @@ public class BillingService {
                         preview.contractId(),
                         "roomId",
                         preview.roomId(),
+                        "contractRevisionId",
+                        preview.revisionId(),
                         "billingPeriod",
                         preview.billingPeriod(),
                         "rentAmount",
@@ -197,19 +202,31 @@ public class BillingService {
 
     private InvoicePreview preview(Contract contract, LocalDate period) {
         if (!"ACTIVE".equals(contract.getStatus())) throw conflict("Cần có hợp đồng đang hiệu lực");
-        List<InvoicePayer> payers = queries.findRoomTenantsForPreview(contract.getId());
-        List<InvoiceService> services =
-                queries.findRoomServicesForPreview(
-                        contract.getId(), period.minusMonths(1), contract.getRoomId(), period);
-        return new InvoicePreview(
-                contract.getId(),
-                contract.getRoomId(),
-                contract.getCurrentRevisionId(),
-                period,
-                revisionRent(contract.getCurrentRevisionId()),
-                contract.getRepresentativeRoomTenantId(),
-                payers,
-                services);
+        return quote(contract.getId(), contract.getRoomId(), period, null,
+                contract.getRepresentativeRoomTenantId(), queries.findRoomTenantsForPreview(contract.getId()));
+    }
+
+    private InvoicePreview quote(Long contractId, Long roomId, LocalDate period,
+            Long revisionId, Long payerId, List<InvoicePayer> payers) {
+        var rates = pricing.forMonth(contractId, roomId, period, revisionId);
+        var readings = queries.previousReadings(contractId, roomId, period);
+        List<InvoiceService> services = new ArrayList<>();
+        for (var term : rates.services()) {
+            var reading = "METERED".equals(term.calculationMethod())
+                    ? readings.get(term.roomServiceId()) : null;
+            services.add(new InvoiceService(term.roomServiceId(), term.name(), term.unit(),
+                    term.calculationMethod(), term.unitPrice(),
+                    reading == null ? null : reading.value(),
+                    reading == null ? null : period.minusMonths(1),
+                    reading == null ? null : reading.itemId()));
+        }
+        return new InvoicePreview(contractId, roomId, rates.revisionId(), period, rates.rent(),
+                payerId, payers, services);
+    }
+
+    private InvoicePreview pinnedQuote(Invoice invoice) {
+        return quote(invoice.getContractId(), invoice.getRoomId(), invoice.getBillingPeriod(),
+                invoice.getContractRevisionId(), invoice.getPayerRoomTenantId(), List.of());
     }
 
     private LocalDate billingPeriod(String value) {
@@ -239,13 +256,16 @@ public class BillingService {
         require(body);
         Long owner = r.actor().requireUserId();
         Long contractId = requiredLong(body, "contractId");
+        domain.lockContract(contractId);
         Contract contract = ownedContract(owner, contractId);
         LocalDate period = billingPeriod(text(body, "billingPeriod"));
         requireAvailablePeriod(contractId, period);
-        InvoicePreview preview = null;
+        InvoicePreview preview;
         if (body.has("previewVersion")) {
             preview = reviewedPreview(contract, period, text(body, "previewVersion"));
             checkPreviewItems(body.path("items"), preview);
+        } else {
+            preview = preview(contract, period);
         }
         Long payer =
                 body.hasNonNull("payerRoomTenantId")
@@ -360,6 +380,7 @@ public class BillingService {
             LocalDate period,
             LocalDate dueDate,
             JsonNode submission) {
+        domain.lockContract(contractId);
         Contract contract = houseContract(owner, houseId, contractId);
         requireAvailablePeriod(contractId, period);
         InvoicePreview quote =
@@ -435,21 +456,18 @@ public class BillingService {
             JsonNode body,
             InvoicePreview preview) {
         Long contractId = contract.getId();
-        boolean fromPreview = preview != null;
         RoomTenant member =
                 roomTenants
                         .findById(payer == null ? -1L : payer)
                         .filter(
                                 m ->
                                         contractId.equals(m.getContractId())
-                                                && Set.of("ACTIVE", "PLANNED")
-                                                        .contains(m.getStatus()))
-                        .filter(m -> !fromPreview || "ACTIVE".equals(m.getStatus()))
+                                                && "ACTIVE".equals(m.getStatus()))
                         .orElseThrow(() -> bad("Người trả không thuộc hợp đồng"));
         Invoice invoice = new Invoice();
         invoice.setContractId(contractId);
         invoice.setRoomId(contract.getRoomId());
-        invoice.setContractRevisionId(contract.getCurrentRevisionId());
+        invoice.setContractRevisionId(preview.revisionId());
         invoice.setPayerRoomTenantId(member.getId());
         invoice.setPayerSnapshot(
                 json.write(
@@ -463,8 +481,7 @@ public class BillingService {
         invoice.setBillingPeriod(period);
         invoice.setDueDate(dueDate);
         invoice.setCreatedById(owner);
-        invoice.setOccupantCountAtBilling(
-                preview == null ? occupantCount(contractId) : preview.payers().size());
+        invoice.setOccupantCountAtBilling(preview.payers().size());
         invoice = invoices.save(invoice);
         replaceItems(invoice, body, preview);
         return invoiceData(invoice);
@@ -486,7 +503,7 @@ public class BillingService {
                 || serviceIds.size() != preview.services().size()
                 || preview.services().stream()
                         .anyMatch(service -> !serviceIds.contains(service.roomServiceId()))) {
-            throw bad("Cần có tiền phòng và đủ các dịch vụ đang áp dụng cho phòng");
+            throw bad("Cần có tiền phòng và đủ các dịch vụ theo hợp đồng");
         }
     }
 
@@ -507,8 +524,21 @@ public class BillingService {
         Invoice x = invoice(id);
         ownedContract(r.actor().requireUserId(), x.getContractId());
         if (!"DRAFT".equals(x.getStatus())) throw conflict("Trạng thái hóa đơn không hợp lệ");
-        if (items.findByInvoiceIdOrderByPosition(id).isEmpty())
-            throw bad("Hóa đơn phải có dòng tiền");
+        var lines = items.findByInvoiceIdOrderByPosition(id);
+        if (lines.isEmpty()) throw bad("Hóa đơn phải có dòng tiền");
+        domain.lockContract(x.getContractId());
+        var quote = pinnedQuote(x);
+        for (InvoiceItem line : lines) {
+            if ("RENT".equals(line.getItemType())
+                    && line.getUnitPriceSnapshot().compareTo(quote.rentAmount()) != 0)
+                throw conflict("Giá phòng chưa khớp hợp đồng. Cần sửa lại hóa đơn nháp.");
+            if ("SERVICE".equals(line.getItemType()) && quote.services().stream().noneMatch(s ->
+                    s.roomServiceId().equals(line.getRoomServiceId())
+                    && s.unitPrice().compareTo(line.getUnitPriceSnapshot()) == 0
+                    && s.calculationMethod().equals(line.getCalculationMethodSnapshot())
+                    && s.unit().equals(line.getUnitSnapshot()) && s.name().equals(line.getNameSnapshot())))
+                throw conflict("Dịch vụ chưa khớp hợp đồng. Cần sửa lại hóa đơn nháp.");
+        }
         x.setStatus("UNPAID");
         return invoiceData(invoices.save(x));
     }
@@ -566,7 +596,7 @@ public class BillingService {
     }
 
     private void replaceItems(Invoice invoice, JsonNode body) {
-        replaceItems(invoice, body, null);
+        replaceItems(invoice, body, pinnedQuote(invoice));
     }
 
     private void replaceItems(Invoice invoice, JsonNode body, InvoicePreview preview) {
@@ -574,9 +604,8 @@ public class BillingService {
         items.deleteByInvoiceId(invoice.getId());
         items.flush();
         Map<Long, InvoiceService> reviewedServices = new HashMap<>();
-        if (preview != null)
-            preview.services()
-                    .forEach(service -> reviewedServices.put(service.roomServiceId(), service));
+        preview.services().forEach(service -> reviewedServices.put(service.roomServiceId(), service));
+        boolean hasRent = false;
         int position = 0;
         for (JsonNode line : body.path("items")) {
             InvoiceItem item = new InvoiceItem();
@@ -589,17 +618,14 @@ public class BillingService {
                     item.setNameSnapshot("Tiền phòng");
                     item.setUnitSnapshot("tháng");
                     item.setQuantity(BigDecimal.ONE);
-                    item.setUnitPriceSnapshot(
-                            preview == null
-                                    ? revisionRent(invoice.getContractRevisionId())
-                                    : preview.rentAmount());
+                    if (hasRent) throw bad("Tiền phòng đã có trong hóa đơn");
+                    hasRent = true;
+                    item.setUnitPriceSnapshot(preview.rentAmount());
                 }
                 case "SERVICE" -> {
                     Long serviceId = requiredLong(line, "roomServiceId");
-                    InvoiceService service =
-                            preview == null
-                                    ? activeInvoiceService(invoice.getRoomId(), serviceId)
-                                    : reviewedServices.get(serviceId);
+                    InvoiceService service = reviewedServices.remove(serviceId);
+                    if (service == null) throw bad("Dịch vụ bị lặp hoặc không có trong hợp đồng");
                     applyServiceLine(item, line, service, invoice.getOccupantCountAtBilling());
                 }
                 default -> {
@@ -617,38 +643,6 @@ public class BillingService {
                             .setScale(2, RoundingMode.HALF_UP));
             items.save(item);
         }
-    }
-
-    private BigDecimal revisionRent(Long revisionId) {
-        return queries.findContractRevisionsForRevisionRent(revisionId);
-    }
-
-    private InvoiceService activeInvoiceService(Long roomId, Long serviceId) {
-        RoomServiceSetting setting =
-                roomServices
-                        .findById(serviceId)
-                        .filter(
-                                r ->
-                                        roomId.equals(r.getRoomId())
-                                                && Boolean.TRUE.equals(r.getActive()))
-                        .orElseThrow(() -> bad("Dịch vụ không được bật tại phòng"));
-        HouseServiceConfig service =
-                houseServices
-                        .findById(setting.getHouseServiceId())
-                        .filter(s -> Boolean.TRUE.equals(s.getActive()))
-                        .orElseThrow(() -> bad("Dịch vụ đã ngừng sử dụng"));
-        return new InvoiceService(
-                setting.getId(),
-                service.getName(),
-                service.getUnit(),
-                Objects.requireNonNullElse(
-                        setting.getCalculationMethodOverride(),
-                        service.getDefaultCalculationMethod()),
-                Objects.requireNonNullElse(
-                        setting.getUnitPriceOverride(), service.getDefaultUnitPrice()),
-                null,
-                null,
-                null);
     }
 
     private void applyServiceLine(
@@ -821,16 +815,6 @@ public class BillingService {
 
     private void canViewOrThrow(Invoice x, Long me) {
         if (!canView(x, me)) throw forbidden("Không có quyền xem hóa đơn");
-    }
-
-    private int occupantCount(Long cid) {
-        return (int)
-                roomTenants.findAll().stream()
-                        .filter(
-                                x ->
-                                        Objects.equals(x.getContractId(), cid)
-                                                && "ACTIVE".equals(x.getStatus()))
-                        .count();
     }
 
     private void require(JsonNode b) {

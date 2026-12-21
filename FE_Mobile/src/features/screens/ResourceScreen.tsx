@@ -37,7 +37,7 @@ import { colors, fonts, ui } from "../../theme";
 import { dateVN } from "../../utils/format";
 import { Chat } from "./ConversationThread";
 import { PostActions } from "./PostActions";
-import { RentalDetails } from "../../components/RentalDetails";
+import { RentalDetails, ServiceTerms } from "../../components/RentalDetails";
 import { ViewingActions } from "../../components/ViewingActions";
 import { useListPreviews } from "../../hooks/useListPreviews";
 import { canInviteRoommate, inviteRoommateTitle, relatedActionIds, resourceActionTitle } from "../resource-actions";
@@ -281,7 +281,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                                       ? data.currentRevision.id
                                       : data.currentRevisionId,
                               },
-                              when: status === "PENDING_CONFIRMATION",
+                              when: status === "PENDING_CONFIRMATION" && Array.isArray(data.serviceTerms),
                           },
                           {
                               id: 106,
@@ -419,6 +419,8 @@ export function ResourceScreen({ route, navigation }: Props) {
                                                           ? {
                                                                 newEndDate:
                                                                     proposal.newEndDate,
+                                                                rentAmount: proposal.rent_amount,
+                                                                depositAmount: proposal.deposit_amount,
                                                             }
                                                           : {}),
                                                       ...(data.type ===
@@ -701,6 +703,14 @@ export function ResourceScreen({ route, navigation }: Props) {
                                                   : state.result?.data
                                         }
                                     />
+                                    {kind === "change" && data.type !== "TERMINATION" && (
+                                        <>
+                                            {proposal.priceFrom ? (
+                                                <Text style={ui.muted}>Giá áp dụng từ {dateVN(new Date(String(proposal.priceFrom)))}</Text>
+                                            ) : null}
+                                            <ServiceTerms terms={proposal.serviceTerms} />
+                                        </>
+                                    )}
                                 </View>
                             )}
                             {actions

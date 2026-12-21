@@ -23,6 +23,8 @@ def main():
         f"MYSQL_PASSWORD={secrets.token_hex(32)}\n"
         f"FILE_SIGNING_SECRET={secrets.token_hex(48)}\n"
         "PAPER_IMPORT_USER_IDS=\n"
+        "AI_MEMORY_LIMIT=2g\n"
+        "AI_ROOMMATE_MODEL=\n"
         "VERIFICATION_DELIVERY_URL=\n"
         "VERIFICATION_DELIVERY_TOKEN=\n"
     )

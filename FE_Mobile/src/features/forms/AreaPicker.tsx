@@ -8,7 +8,7 @@ import {
     type Area, type AreaFields,
 } from "../../../../shared/api/areas.ts";
 
-export function AreaPicker({ label, value, onChange, onPendingChange, required = false, disabled, error, mode = "search" }: {
+export function AreaPicker({ label, value, onChange, onPendingChange, required = false, disabled, error, mode = "search", provinceOnly = false }: {
     label: string;
     value: unknown;
     onChange: (area: AreaFields) => void;
@@ -17,6 +17,7 @@ export function AreaPicker({ label, value, onChange, onPendingChange, required =
     disabled?: boolean;
     error?: string;
     mode?: "search" | "hierarchical";
+    provinceOnly?: boolean;
 }) {
     const [query, setQuery] = useState<string | null>(null);
     const [provinceQuery, setProvinceQuery] = useState<string | null>(null);
@@ -25,8 +26,8 @@ export function AreaPicker({ label, value, onChange, onPendingChange, required =
     const areas = readAreas(catalog.result?.data);
     const saved = readAreaFields(value);
     const display = areaDisplayLabel(areas, saved);
-    const choices = query?.trim() ? searchAreas(areas, query) : [];
     const provinces = areas.filter(area => area.code === area.provinceCode);
+    const choices = query?.trim() ? searchAreas(provinceOnly ? provinces : areas, query) : [];
     const localities = areas.filter(area => area.provinceCode === saved.provinceCode && area.code !== area.provinceCode);
     const selectedProvince = provinces.find(area => area.code === saved.provinceCode);
     const selectedLocality = localities.find(area => area.code === saved.localityCode);

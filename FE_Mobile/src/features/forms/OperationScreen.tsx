@@ -9,6 +9,7 @@ import type { RecordValue, FieldSpec } from "../../api/types";
 import { isRecord } from "../../api/types";
 import { useApp } from "../../contexts/AppContext";
 import { Fields } from "./Fields";
+import { PaperServiceFields } from "./PaperServiceFields";
 import { validDate, validate } from "./validation";
 import { MutationAttempt } from "./attempt";
 import { colors, ui } from "../../theme";
@@ -20,9 +21,12 @@ import { useApi } from "../../hooks/useApi";
 import { dateVN, money } from "../../utils/format";
 import { InvoiceServiceFields } from "./InvoiceServiceFields";
 import { ViewingScheduleFields } from "./ViewingScheduleFields";
+import { ServiceTerms } from "../../components/RentalDetails";
 import { NewContractFields } from "./NewContractFields";
 import { RoommateMoveInFields } from "./RoommateMoveInFields";
 import { AreaPicker } from "./AreaPicker";
+import { ListingRoomPicker } from "./ListingRoomPicker";
+import { listingHouses, listingSelection, suggestedListingTitle } from "../../../../shared/api/listing-rooms.ts";
 import { areaSelectionError } from "../../../../shared/api/areas.ts";
 import { canInviteRoommate, inviteRoommateTitle } from "../resource-actions";
 import { connectedRoommates } from "../roommate-connections";
@@ -64,8 +68,10 @@ export function OperationScreen({
             useApp();
     const newInvoice = e.id === "API-147";
     const newContract = e.id === "API-103";
+    const paperContract = e.id === "API-113";
     const invitingRoommate = e.id === "API-118";
     const houseForm = e.id === "API-030" || e.id === "API-032";
+    const newListing = e.id === "API-051";
     const retrySamePayload = ["API-080", "API-092", "API-118"].includes(e.id);
     const directViewing = e.id === "API-097";
     const schedulingViewing = directViewing || e.id === "API-092";
@@ -95,7 +101,7 @@ export function OperationScreen({
             initial.startDate ??= dateVN(new Date(now));
             initial.endDate ??= dateVN(new Date(now + 365 * 86400000));
         }
-        if (e.id === "API-113") initial.members = [{ representative: true }];
+        if (paperContract) initial.members = [{ representative: true }];
         if (e.id === "API-110" || e.id === "API-125") {
             const field = e.id === "API-110" ? "moveInDate" : "moveOutDate";
             initial[field] ??= dateVN();
@@ -110,6 +116,13 @@ export function OperationScreen({
     const [params, setParams] = useState<RecordValue>(
         route.params.params ?? {},
     );
+    const [listingHouseId, setListingHouseId] = useState("");
+    const listingCatalog = useApi(newListing ? 29 : null, { all: true });
+    const houses = listingHouses(listingCatalog.result?.data);
+    const listing = listingSelection(houses, listingHouseId, values.roomId);
+    const listingReady = Boolean(listing.room && !listingCatalog.error && !listingCatalog.loading);
+    const listingTitle = suggestedListingTitle(listing.house, listing.room);
+    const formValues = newListing && values.title === undefined ? { ...values, title: listingTitle } : values;
     const acceptingViewing = e.id === "API-093" && values.decision === "ACCEPT"
         && route.params.lockedFields?.includes("decision");
     const [errors, setErrors] = useState<Record<string, string>>({}),
@@ -215,6 +228,9 @@ export function OperationScreen({
                 /^\d+(\.\d{1,2})?$/.test(item.unitPrice),
         );
     const setForm = (next: RecordValue) => {
+        // Editing other fields must not turn the current suggestion into a custom title.
+        if (newListing && values.title === undefined && next.title === listingTitle) next = { ...next, title: undefined };
+        if (paperContract && next.roomId !== values.roomId) next = { ...next, serviceTerms: undefined };
         if (
             newInvoice &&
             (next.contractId !== values.contractId ||
@@ -266,6 +282,7 @@ export function OperationScreen({
         !route.params.etag &&
         !route.params.createOnly;
     function prepare() {
+        if (newListing && !listingReady) return;
         if (
             attempt.current.uncertain &&
             !retrySamePayload
@@ -277,7 +294,10 @@ export function OperationScreen({
             );
             return;
         }
-        let form = values;
+        let form = formValues;
+        if (paperContract && Array.isArray(values.serviceTerms)) {
+            form = { ...values, serviceTerms: values.serviceTerms.filter(row => isRecord(row) && row.included === true) };
+        }
         if (newContract) {
             form = { ...values, viewingId, rentAmount: contractRent, templateId: activeTemplateId || undefined, content: contractTerms };
         }
@@ -591,6 +611,7 @@ export function OperationScreen({
                                 }} />
                         </View>}
                     {Boolean(roomId && !contractRoom && !roomDetail.error) && <Loading />}
+                    {!impact.loading && isRecord(impact.result?.data) && <ServiceTerms terms={impact.result.data.serviceTerms} />}
                     {!impact.loading && isRecord(impact.result?.data) && (
                         <Text style={ui.muted}>
                             {String(impact.result.data.futureViewingsCount ?? 0)} lịch sắp tới · {String(impact.result.data.pendingProposalsCount ?? 0)} đề nghị đang chờ
@@ -613,12 +634,19 @@ export function OperationScreen({
                     </>
             )}
             {!acceptingViewing && !newContract && !invitingRoommate && <View style={ui.card}>
+                {newListing && (listingCatalog.error ? <ErrorState error={listingCatalog.error} retry={listingCatalog.refresh} />
+                    : !listingCatalog.result ? <Loading />
+                    : <ListingRoomPicker houses={houses} house={listing.house} room={listing.room}
+                        disabled={busy || attempt.current.uncertain}
+                        onSelect={(houseId, roomId) => { setListingHouseId(houseId); setFormField("roomId", roomId); }} />)}
                 {e.inputFields.length ? (
                     <Fields
                         schema={schema}
                         fields={formFields.filter(
                             (f) =>
                                 !route.params.lockedFields?.includes(f.name) &&
+                                !(newListing && f.name === "roomId") &&
+                                !(paperContract && f.name === "serviceTerms") &&
                                 !(houseForm && ["provinceCode", "localityCode", "areaLabel"].includes(f.name)) &&
                                 !(schedulingViewing && ["startsAt", "durationMinutes", "notes"].includes(f.name)) &&
                                 !(directViewing && ["roomId", "tenantId"].includes(f.name)) &&
@@ -656,7 +684,7 @@ export function OperationScreen({
                                     route.params.initial?.[f.name] != null
                                 ),
                         )}
-                        values={values}
+                        values={formValues}
                         context={{ ...params, ...values }}
                         onChange={setForm}
                         errors={errors}
@@ -668,6 +696,12 @@ export function OperationScreen({
                             ? "Thao tác này sẽ cập nhật trạng thái. Vui lòng xem lại trước khi xác nhận."
                             : "Nhấn nút bên dưới để thực hiện."}
                     </Text>
+                )}
+                {paperContract && typeof values.roomId === "string" && !!values.roomId && (
+                    <PaperServiceFields key={values.roomId} roomId={values.roomId}
+                        values={values.serviceTerms} errors={errors}
+                        disabled={busy || attempt.current.uncertain}
+                        onChange={serviceTerms => setValues(current => ({ ...current, serviceTerms }))} />
                 )}
                 {houseForm && <AreaPicker label="Khu vực nhà trọ" value={values} mode="hierarchical" required disabled={busy || attempt.current.uncertain}
                     error={errors.provinceCode} onPendingChange={setAreaPending} onChange={area => {
@@ -791,6 +825,8 @@ export function OperationScreen({
                     (attempt.current.uncertain &&
                         !retrySamePayload) ||
                     (newInvoice && !invoiceReady) ||
+                    (newListing && !listingReady) ||
+                    (paperContract && !!values.roomId && !Array.isArray(values.serviceTerms)) ||
                     (newContract && (!viewingId || contractRent === undefined || Boolean(viewingList.error) || waitingForTemplates)) ||
                     (invitingRoommate && (!inviteContract || Boolean(inviteContractList.error)))
                 }

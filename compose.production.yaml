@@ -34,6 +34,28 @@ services:
       start_period: 90s
     logging: *logging
 
+  ai:
+    build:
+      context: .
+      dockerfile: deploy/ai.Dockerfile
+    restart: unless-stopped
+    environment:
+      HF_HOME: /models/huggingface
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      AI_ROOMMATE_MODEL: ${AI_ROOMMATE_MODEL:-}
+    volumes:
+      - ai_model_cache:/models/huggingface
+      - ./deploy/models:/models/custom:ro
+    mem_limit: ${AI_MEMORY_LIMIT:-2g}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 600s
+    logging: *logging
+
   be:
     build:
       context: .
@@ -52,6 +74,7 @@ services:
       TRODAY_CORS_ORIGINS: https://${APP_DOMAIN:?Missing APP_DOMAIN}
       PAPER_IMPORT_USER_IDS: ${PAPER_IMPORT_USER_IDS:-}
       BACKGROUND_JOBS_ENABLED: "true"
+      AI_SERVICE_URL: http://ai:8083
       VERIFICATION_DELIVERY_URL: ${VERIFICATION_DELIVERY_URL:-}
       VERIFICATION_DELIVERY_TOKEN: ${VERIFICATION_DELIVERY_TOKEN:-}
       VERIFICATION_LOCAL_INBOX: ""
@@ -90,5 +113,6 @@ services:
 volumes:
   mysql_data:
   uploads:
+  ai_model_cache:
   caddy_data:
   caddy_config:

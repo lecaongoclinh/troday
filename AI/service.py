@@ -54,6 +54,13 @@ def health(request: Request) -> dict[str, str | None]:
     }
 
 
+@app.get("/ready")
+def ready(request: Request) -> dict[str, str]:
+    if request.app.state.room_embedder is None:
+        raise HTTPException(status_code=503, detail="Room embedding model is unavailable")
+    return {"status": "ready", "embeddingVersion": MODEL_VERSION}
+
+
 @app.post("/embed")
 def embed(body: EmbeddingRequest, request: Request) -> dict:
     embedder = request.app.state.room_embedder

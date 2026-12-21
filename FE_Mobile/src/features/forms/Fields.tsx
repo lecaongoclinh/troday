@@ -8,6 +8,7 @@ import { enumOptions, nestedFields, childSchema } from "./validation";
 import { colors, fonts, ui } from "../../theme";
 import { Button, Icon } from "../../components/common";
 import { ReferenceInput } from "./ReferenceInput";
+import PostEditor from "./PostEditor";
 
 export function Fields({
   schema,
@@ -119,6 +120,9 @@ export function Fields({
                   Thông tin bổ sung này đang chờ thống nhất cấu trúc với máy
                   chủ.
                 </Text>
+              ) : schema === "Post" && name === "content" ? (
+                <PostEditor value={String(value ?? "")} disabled={disabled}
+                  onChange={async content => update(name, content)} dom={{ matchContents: true }} />
               ) : field.type === "boolean" ? (
                 <View style={ui.between}>
                   <Text style={ui.muted}>

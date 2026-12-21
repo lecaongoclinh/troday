@@ -1,5 +1,6 @@
 package com.troday.api.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -9,6 +10,7 @@ import com.troday.api.exception.DomainException;
 import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ContractQueries;
+import com.troday.api.repository.jdbc.ContractPricingQueries.RatePeriod;
 import com.troday.api.support.JsonCodec;
 
 import jakarta.transaction.Transactional;
@@ -28,6 +30,7 @@ public class ContractService {
 
     private final JsonCodec json;
     private final ContractQueries queries;
+    private final ContractPricing pricing;
 
     private final DomainPolicy domain;
 
@@ -50,6 +53,7 @@ public class ContractService {
             ViewingRepository v,
             JsonCodec json,
             ContractQueries queries,
+            ContractPricing pricing,
             DomainPolicy domain,
             ResultPage pages,
             ObjectMapper mapper) {
@@ -62,6 +66,7 @@ public class ContractService {
         viewings = v;
         this.json = json;
         this.queries = queries;
+        this.pricing = pricing;
         this.domain = domain;
         this.pages = pages;
     }
@@ -120,6 +125,8 @@ public class ContractService {
         if (!v.getCreatedById().equals(me)) throw forbidden("Không có quyền");
         return pages.apply(
                 Map.of(
+                        "serviceTerms",
+                        pricing.offer(v.getRoomId()),
                         "futureViewingsCount",
                         queries.countRoomViewingRequestsForContractImpact(v.getRoomId()),
                         "pendingProposalsCount",
@@ -157,6 +164,8 @@ public class ContractService {
         revisions.saveAndFlush(old);
         ContractRevision n = new ContractRevision();
         copyRevision(old, n);
+        if (n.getServiceTermsSnapshot() == null)
+            n.setServiceTermsSnapshot(json.write(pricing.offer(c.getRoomId())));
         n.setRevisionNumber(old.getRevisionNumber() + 1);
         n.setStatus("DRAFT");
         n.setCreatedById(me);
@@ -179,7 +188,12 @@ public class ContractService {
                         .filter(x -> x.getContractId().equals(cid))
                         .orElseThrow(() -> notFound("Không tìm thấy revision"));
         if (!"DRAFT".equals(n.getStatus())) throw conflict("Revision không còn là bản nháp");
-        if (b.hasNonNull("startDate")) n.setStartDate(date(b, "startDate"));
+        if (b.hasNonNull("startDate")) {
+            n.setStartDate(date(b, "startDate"));
+            n.setEffectiveFrom(n.getStartDate());
+        }
+        if (n.getServiceTermsSnapshot() == null)
+            n.setServiceTermsSnapshot(json.write(pricing.offer(c.getRoomId())));
         if (b.hasNonNull("endDate")) n.setEndDate(date(b, "endDate"));
         if (b.hasNonNull("rentAmount")) n.setRentAmount(decimal(b, "rentAmount", BigDecimal.ZERO));
         if (b.hasNonNull("depositAmount"))
@@ -199,11 +213,16 @@ public class ContractService {
                         .filter(x -> x.getContractId().equals(cid))
                         .orElseThrow(() -> notFound("Không tìm thấy revision"));
         if (!"DRAFT".equals(n.getStatus())) throw conflict("Revision không còn là bản nháp");
+        pricing.signedTerms(c.getRoomId(), n.getServiceTermsSnapshot());
         n.setStatus("PENDING_CONFIRMATION");
         n.setLandlordConfirmedById(owner);
         n.setLandlordConfirmedAt(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
         n.setSentAt(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
         c.setCurrentRevisionId(n.getId());
+        c.setRentAmount(n.getRentAmount());
+        c.setDepositAmount(n.getDepositAmount());
+        c.setStartDate(n.getStartDate());
+        c.setEndDate(n.getEndDate());
         c.setStatus("PENDING_CONFIRMATION");
         revisions.saveAndFlush(n);
         contracts.saveAndFlush(c);
@@ -223,6 +242,7 @@ public class ContractService {
                 || !"PENDING_CONFIRMATION".equals(n.getStatus()))
             throw conflict("Hợp đồng không chờ xác nhận");
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        pricing.signedTerms(c.getRoomId(), n.getServiceTermsSnapshot());
         n.setTenantConfirmedById(me);
         n.setTenantConfirmedAt(now);
         n.setStatus("CONFIRMED");
@@ -319,6 +339,7 @@ public class ContractService {
         rev.setStatus("IMPORTED");
         rev.setDocumentFileId(file);
         rev.setMembersSnapshot(json.write(snapshots));
+        rev.setServiceTermsSnapshot(json.write(pricing.paperTerms(rid, b.get("serviceTerms"))));
         rev = revisions.saveAndFlush(rev);
         queries.updateContractRevisionsForImportPaper(file, rev.getId());
         c.setRepresentativeRoomTenantId(representative);
@@ -387,6 +408,7 @@ public class ContractService {
         n.setDepositAmount(o.getDepositAmount());
         n.setContent(o.getContent());
         n.setMembersSnapshot(o.getMembersSnapshot());
+        n.setServiceTermsSnapshot(o.getServiceTermsSnapshot());
         n.setRepresentativeRoomTenantId(o.getRepresentativeRoomTenantId());
         n.setTemplateId(o.getTemplateId());
     }
@@ -409,6 +431,19 @@ public class ContractService {
         m.put("rentAmount", c.getRentAmount());
         m.put("depositAmount", c.getDepositAmount());
         m.put("currentRevisionId", c.getCurrentRevisionId());
+        if (c.getCurrentRevisionId() != null) {
+            Optional<RatePeriod> active = "ACTIVE".equals(c.getStatus())
+                    ? pricing.current(c.getId()) : Optional.empty();
+            if (active.isPresent()) {
+                var rates = active.get();
+                m.put("rentAmount", rates.rent());
+                m.put("priceRevisionId", rates.revisionId());
+                m.put("priceFrom", rates.from());
+                m.put("serviceTerms", displayTerms(rates.services()));
+            } else {
+                m.put("serviceTerms", displayTerms(currentRevision(c).getServiceTermsSnapshot()));
+            }
+        }
         m.put("representativeRoomTenantId", c.getRepresentativeRoomTenantId());
         m.put(
                 "representativeTenantId",
@@ -427,6 +462,15 @@ public class ContractService {
         return m;
     }
 
+    private JsonNode displayTerms(String snapshot) {
+        if (snapshot == null) return null;
+        try {
+            return mapper.readTree(snapshot);
+        } catch (JsonProcessingException ex) {
+            throw conflict("Không đọc được bảng giá dịch vụ của hợp đồng");
+        }
+    }
+
     private Map<String, Object> revisionData(ContractRevision n) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", n.getId());
@@ -439,6 +483,7 @@ public class ContractService {
         m.put("rentAmount", n.getRentAmount());
         m.put("depositAmount", n.getDepositAmount());
         m.put("content", n.getContent());
+        m.put("serviceTerms", displayTerms(n.getServiceTermsSnapshot()));
         m.put("tenantConfirmedAt", n.getTenantConfirmedAt());
         m.put("tenantFeedback", n.getTenantFeedback());
         m.put("membersSnapshot", n.getMembersSnapshot());

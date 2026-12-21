@@ -61,7 +61,7 @@ Stored procedure trong schema hiện tại tự quản lý transaction. Các use
 
 `WorkflowRepository` cung cấp các thao tác persistence chung như gọi procedure, khóa hợp đồng và phân trang ID. `DomainPolicy` chỉ phối hợp các chính sách truy cập/trạng thái, kiểm tra phiên bản, audit và thông báo qua các dependency chuyên trách; không cung cấp kết nối database công khai.
 
-Schema chạy mới chính thức là `BE/schema.sql` cho database `troday`. `BE/insert_data.sql` chỉ dùng cho local/test. `BE/src/main/resources/api-support.sql` tạo các bảng hỗ trợ theo cấu hình `spring.sql.init`. Các bản SQL V5 trong `database/source` và migration V001 là lịch sử triển khai riêng; không trộn với bootstrap hiện tại.
+Schema chạy mới chính thức là `BE/schema.sql` cho database `troday`. `BE/insert_data.sql` chỉ dùng cho local/test. Schema đã gồm 7 bảng hỗ trợ API. Spring có thể chạy lại `BE/src/main/resources/api-support.sql` với `IF NOT EXISTS`. Khi thay đổi cấu trúc, đồng bộ `BE/schema.sql` và `BE/schema_v2.sql` cùng phần bảng hỗ trợ tương ứng. Các bản SQL V5 trong `database/source` và migration V001 là lịch sử triển khai riêng; không trộn với bootstrap hiện tại.
 
 Schema giữ FK chính và CHECK bảo vệ các bất biến nghiệp vụ; bỏ 8 FK bắc cầu đã được chứng minh dư thừa. Các kiểm tra giá trị đơn giản được thực hiện tại DTO/service hoặc entity qua `validation.ValueRules`, không phụ thuộc HTTP. Xem [chính sách ràng buộc và migration V004](DATABASE_CONSTRAINT_POLICY.md) trước khi thêm luồng ghi hoặc xóa dữ liệu.
 

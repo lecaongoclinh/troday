@@ -8,8 +8,8 @@ import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
 import { colors, ui } from "../../theme";
 import {
-    blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas,
-    roommateDraft, roommateProfileBody, searchRoommateAreas,
+    activeHousingLabel, blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas,
+    roommateDraft, roommateHousingStatus, roommateProfileBody, searchRoommateAreas,
     type Choice, type HabitDraft, type LifestyleCriterion, type RoommateDraft,
 } from "../../../../shared/api/roommate-profile.ts";
 
@@ -58,7 +58,7 @@ function HabitField({ criterion, value, onChange, disabled }: {
     </View>;
 }
 
-export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onSaved: () => void }) {
+export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile: Query; contracts: Query; onSaved: () => void }) {
     const app = useApp();
     const current = profile.result?.data;
     const criteria = useApi(65, { all: true });
@@ -72,8 +72,11 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
     const [error, setError] = useState("");
     const inFlight = useRef(false);
     const options = criterionOptions(rows(criteria.result?.data));
-    const loading = !criteria.result || (Boolean(current) && !lifestyle.result);
-    const failed = criteria.error ?? lifestyle.error;
+    const loading = !contracts.result || !criteria.result || (Boolean(current) && !lifestyle.result);
+    const failed = contracts.error ?? criteria.error ?? lifestyle.error;
+    const retry = () => { contracts.refresh(); criteria.refresh(); lifestyle.refresh(); };
+    const selected = !open && isRecord(current) ? current.housingStatus : draft.housingStatus;
+    const housingStatus = roommateHousingStatus(rows(contracts.result?.data), app.user?.id, selected);
     const change = <K extends keyof RoommateDraft>(key: K, value: RoommateDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
     const editLabel = current ? "Sửa hồ sơ ở ghép" : "Tạo hồ sơ ở ghép";
     const areaRows = roommateAreas(areas.result?.data);
@@ -93,7 +96,7 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
         setOpen(true);
     }
     async function save() {
-        if (inFlight.current || failed || loading) return;
+        if (inFlight.current || failed || loading || !housingStatus) return;
         if (provinceQuery?.trim() || localityQuery?.trim()) {
             setError("Vui lòng chọn khu vực từ danh sách.");
             return;
@@ -102,7 +105,8 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
         setSaving(true);
         setError("");
         try {
-            await app.client.request(endpoint(63), { body: roommateProfileBody(draft, options), etag: profile.result?.etag });
+            const body = roommateProfileBody({ ...draft, housingStatus }, options);
+            await app.client.request(endpoint(63), { body, etag: profile.result?.etag });
             setOpen(false);
             profile.refresh();
             onSaved();
@@ -120,9 +124,12 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
         ["budgetMax", "Ngân sách tối đa (đ/người/tháng)", ""],
     ] as const;
     return <View style={current ? ui.card : undefined}>
-        {isRecord(current) && <RecordDetails data={current} />}
-        {failed ? <ErrorState error={failed} retry={() => { criteria.refresh(); lifestyle.refresh(); }} />
-            : loading ? <Loading /> : <Button title={current ? editLabel : "Hồ sơ của tôi"}
+        {isRecord(current) && housingStatus && <RecordDetails data={{ ...current, housingStatus,
+            externalContext: housingStatus === "EXTERNAL" ? current.externalContext : null }} />}
+        {failed ? <ErrorState error={failed} retry={retry} />
+            : loading ? <Loading />
+            : !housingStatus ? <Button title="Kiểm tra lại tình trạng cư trú" onPress={contracts.refresh} />
+            : <Button title={current ? editLabel : "Hồ sơ của tôi"}
                 icon={current ? undefined : "plus"} compact={!current} secondary={Boolean(current)} onPress={edit} />}
         <Modal visible={open} transparent animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
             <View style={styles.backdrop}>
@@ -133,10 +140,15 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
                             style={({ pressed }) => [styles.closeButton, { opacity: saving ? 0.5 : pressed ? 0.7 : 1 }]}>
                             <Icon name="x" size={22} />
                         </Pressable>} />
-                    <ChoiceField label="Tình trạng chỗ ở" value={draft.housingStatus}
-                        choices={isRecord(current) && current.housingStatus === "IN_SYSTEM"
-                            ? [["IN_SYSTEM", "Có phòng trên trọDay"], ...housingChoices] : housingChoices}
-                        disabled={saving} onChange={value => change("housingStatus", value)} />
+                    {failed ? <ErrorState error={failed} retry={retry} />
+                        : !housingStatus ? <Button title="Kiểm tra lại tình trạng cư trú" onPress={contracts.refresh} />
+                        : housingStatus === "IN_SYSTEM" ? (
+                            <View style={styles.field}>
+                                <Text style={ui.text}>Tình trạng chỗ ở</Text>
+                                <Text style={ui.section}>{activeHousingLabel}</Text>
+                            </View>
+                        ) : <ChoiceField label="Tình trạng chỗ ở" value={housingStatus}
+                            choices={housingChoices} disabled={saving} onChange={value => change("housingStatus", value)} />}
                     <View style={styles.field}>
                         <Text style={ui.text}>Tỉnh / thành phố muốn ở</Text>
                         <TextInput accessibilityLabel="Tìm tỉnh / thành phố muốn ở" style={ui.input}
@@ -191,7 +203,7 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
                     </View>)}
                     <ChoiceField label="Giới tính bạn ở ghép mong muốn" value={draft.preferredGender} choices={genderChoices}
                         disabled={saving} onChange={value => change("preferredGender", value)} />
-                    {draft.housingStatus === "EXTERNAL" && <TextInput accessibilityLabel="Mô tả chỗ ở"
+                    {housingStatus === "EXTERNAL" && <TextInput accessibilityLabel="Mô tả chỗ ở"
                         style={[ui.input, styles.notes]} value={draft.externalContext} placeholder="Mô tả chỗ ở"
                         maxLength={1000} multiline editable={!saving} onChangeText={value => change("externalContext", value)} />}
                     <Text accessibilityRole="header" style={ui.section}>Nếp sinh hoạt</Text>
@@ -203,7 +215,7 @@ export function RoommateProfilePanel({ profile, onSaved }: { profile: Query; onS
                             onValueChange={value => change("active", value)} />
                     </View>
                     {error ? <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text> : null}
-                    <Button title="Lưu hồ sơ" loading={saving} onPress={save} />
+                    <Button title="Lưu hồ sơ" loading={saving} disabled={loading || Boolean(failed) || !housingStatus} onPress={save} />
                     <Button secondary title="Hủy" disabled={saving} onPress={() => setOpen(false)} />
                 </ScrollView>
             </View>

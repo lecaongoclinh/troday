@@ -1,0 +1,63 @@
+name: Troday CI and release
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: troday-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Troday CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 22
+      - name: Check shared TypeScript, deployment code and database definitions
+        run: |
+          npm --prefix FE_Web run test:shared
+          python3 -m unittest discover -s deploy/tests -v
+          for script in deploy/*.sh; do bash -n "$script"; done
+          cmp BE/schema.sql BE/schema_v2.sql
+      - name: Package and test the production build with an isolated MySQL instance
+        run: |
+          python3 deploy/package.py
+          bash deploy/ci.sh
+      - name: Verify that a merged pull request introduced this exact commit on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" > "$RUNNER_TEMP/pulls.json"
+          if jq -e 'any(.[]; .merged_at != null and .base.ref == "main" and
+            .base.repo.full_name == env.GITHUB_REPOSITORY and .merge_commit_sha == env.GITHUB_SHA)' "$RUNNER_TEMP/pulls.json" >/dev/null; then
+            cp .cache/deploy/troday-deploy.zip "$RUNNER_TEMP/troday-deploy.zip"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo 'No matching merge into main. Tests only.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish the tested source bundle for the VPS
+        if: steps.release.outputs.publish == 'true'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: troday-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/troday-deploy.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          archive: true

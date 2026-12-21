@@ -1,14 +1,9 @@
--- Troday schema v2 - standalone database bootstrap, 2026-12-13.
--- Database: troday. MySQL 8.0.16+ / InnoDB / utf8mb4.
--- Includes all 49 tables: 42 business tables and 7 API support tables.
--- Includes indexes, 148 foreign keys, 81 CHECKs, views, triggers and procedures.
--- Services belong to each house and are assigned to rooms in that house.
--- Residency account invitations/links and the global service catalog are removed.
--- Create a NEW database only; CREATE DATABASE intentionally fails if troday already exists.
--- Do not use --force. This file does not drop an existing database or insert sample data.
--- Do not apply V001-V006 or import schema.sql/api-support.sql after this bootstrap.
--- Optional local/test data: import BE/insert_data.sql after successful creation.
--- Run in mysql client from repository root: SOURCE BE/schema_v2.sql;
+-- Trọday | CSDL mới cho MySQL 8.0.16+ (InnoDB, utf8mb4), gồm các thay đổi đến V009.
+-- 49 bảng (42 nghiệp vụ và 7 hỗ trợ API), 148 FK, 81 CHECK, 7 view, 36 trigger, 35 procedure.
+-- BE/schema.sql và BE/schema_v2.sql tương đương. Chỉ chạy MỘT tệp trên MySQL chưa có troday.
+-- Dừng ngay khi có lỗi. Không dùng --force, không nạp thêm migration hoặc api-support.sql.
+-- Sau khi tạo xong, có thể nạp BE/insert_data.sql một lần cho môi trường local/test.
+SET NAMES utf8mb4;
 
 -- 1. Business schema, relations, views, triggers and procedures.
 CREATE DATABASE `troday` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -221,7 +216,6 @@ CREATE TABLE `rooms` (
   CONSTRAINT `ck_rooms_bool_allow_additional_occupants` CHECK (allow_additional_occupants IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Danh mục dịch vụ mẫu toàn hệ thống; mỗi nhà có thể chọn mẫu hoặc tạo dịch vụ riêng.
 -- Dịch vụ thuộc một nhà; tên, đơn vị và giá mặc định có thể khác giữa các nhà.
 -- Không xóa vật lý dịch vụ đã từng được dùng; is_active chỉ dừng áp dụng về sau.
 CREATE TABLE `house_services` (
@@ -1116,6 +1110,30 @@ SELECT
 FROM `room_services` AS rs
 JOIN `house_services` AS hs ON hs.id = rs.house_service_id AND hs.house_id = rs.house_id
 WHERE rs.is_active = TRUE AND hs.is_active = TRUE;
+
+-- Lưu giá trong cùng giao dịch với sp_create_rental_contract và sp_apply_contract_change.
+-- Khi chuyển phòng, dùng đúng phương án hai bên đã xác nhận.
+CREATE TRIGGER trg_revision_service_terms
+BEFORE INSERT ON contract_revisions FOR EACH ROW
+SET NEW.service_terms_snapshot = CASE
+  WHEN NEW.service_terms_snapshot IS NOT NULL THEN NEW.service_terms_snapshot
+  WHEN NEW.kind = 'INITIAL' AND NEW.status = 'PENDING_CONFIRMATION' THEN (
+    SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT(
+      'roomServiceId', s.room_service_id, 'houseServiceId', s.house_service_id,
+      'name', s.name, 'unit', s.unit, 'calculationMethod', s.calculation_method,
+      'unitPrice', CAST(s.unit_price AS CHAR)
+    )), JSON_ARRAY())
+    FROM contracts c JOIN active_room_services s ON s.room_id=c.room_id
+    WHERE c.id=NEW.contract_id
+  )
+  WHEN NEW.kind = 'TRANSFER' THEN (
+    SELECT JSON_EXTRACT(x.proposal_snapshot, '$.serviceTerms')
+    FROM contracts c JOIN contract_change_requests x
+      ON x.contract_id=c.previous_contract_id AND x.target_room_id=c.room_id
+    WHERE c.id=NEW.contract_id AND x.type='TRANSFER' AND x.status='READY_TO_APPLY'
+  )
+  ELSE NULL
+END;
 
 -- Tổng tiền đọc trực tiếp từ các dòng đã chốt; DISCOUNT là số dương được trừ khỏi tổng.
 CREATE VIEW `invoice_totals` AS
