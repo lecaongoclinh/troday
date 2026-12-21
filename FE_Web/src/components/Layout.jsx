@@ -96,13 +96,14 @@ export default function Layout({ children }) {
               trọ<span>Day</span>
             </a>
             <div className="topbar-actions">
-              <span className="preview-tag"><span />{session ? ROLES[role] : 'Khám phá'}</span>
-              <label className="role-select-label">
-                <span className="sr-only">Vai trò tài khoản</span>
-                <select value={role} disabled={availableRoles.length < 2} onChange={event => switchRole(event.target.value)} aria-label="Vai trò tài khoản">
-                  {(availableRoles.length ? availableRoles : ['tenant']).map(id => <option key={id} value={id}>{ROLES[id]}</option>)}
-                </select>
-              </label>
+              {session ? (
+                <label className="role-select-label">
+                  <span className="sr-only">Vai trò tài khoản</span>
+                  <select value={role} disabled={availableRoles.length < 2} onChange={event => switchRole(event.target.value)} aria-label="Vai trò tài khoản">
+                    {(availableRoles.length ? availableRoles : [role]).map(id => <option key={id} value={id}>{ROLES[id]}</option>)}
+                  </select>
+                </label>
+              ) : <span className="preview-tag"><span />Khám phá</span>}
               <span className="topbar-divider" />
               <button
                 className={`icon-button notification-button ${unread ? 'has-unread' : ''}`}

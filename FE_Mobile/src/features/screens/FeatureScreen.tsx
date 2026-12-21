@@ -145,9 +145,10 @@ export function FeatureScreen({
         all: feature === "verifications" || feature === "chats",
     });
     useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
-    const inviteContracts = useApi((feature === "roommates" || feature === "changes") && app.role === "tenant" ? 101 : null,
-        { query: { status: "ACTIVE" }, all: true });
-    const canInvite = Array.isArray(inviteContracts.result?.data) && inviteContracts.result.data.filter(isRecord)
+    // An active stay can outlast the lease. Only invitations require an active contract.
+    const tenantContracts = useApi((feature === "roommates" || feature === "changes") && app.role === "tenant" ? 101 : null,
+        { query: feature === "changes" ? { status: "ACTIVE" } : undefined, all: true });
+    const canInvite = Array.isArray(tenantContracts.result?.data) && tenantContracts.result.data.filter(isRecord)
         .some(item => canInviteRoommate(item, app.user?.id, app.role));
     const favorites = useApi(
         feature === "discover" && app.user && allowed(endpoint(59), app.user.roles, app.role) ? 59 : null,
@@ -1168,7 +1169,7 @@ export function FeatureScreen({
                 </View>
             )}
             {read === 62 && (state.result || state.error?.status === 404) ? (
-                <RoommateProfilePanel profile={state} onSaved={() => { setTab(68); setPage(1); }} />
+                <RoommateProfilePanel profile={state} contracts={tenantContracts} onSaved={() => { setTab(68); setPage(1); }} />
             ) : read === 68 && (state.result || state.error?.status === 404) ? (
                 <RoommateSwipePanel state={state} onOpen={openItem} onEdit={() => { setTab(62); setPage(1); }} />
             ) : restoring || (state.loading && !state.result) ? (

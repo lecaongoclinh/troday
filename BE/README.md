@@ -6,6 +6,8 @@ Schema hiện tại giữ 148 khóa ngoại chính và 81 CHECK nghiệp vụ; b
 
 Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, áp dụng theo phòng qua `room_services`; không có danh mục dịch vụ chung. Với database đã chạy V005, chạy [V006](../database/migrations/V006__house_owned_services.sql). Với database đã chạy V006, chạy [V007](../database/migrations/V007__contract_expiry_with_active_stays.sql) để bật nhắc hết hạn hợp đồng và cho phép hợp đồng hết hạn khi người thuê vẫn ở. Database mới dùng bootstrap hiện tại có 49 bảng. Xem [mô hình dịch vụ theo nhà](../docs/HOUSE_SERVICES.md).
 
+Trước khi chạy BE mới trên cơ sở dữ liệu cũ, áp dụng [V008](../database/migrations/V008__contract_service_terms.sql) để lưu giá dịch vụ cùng phiên bản hợp đồng. Sau V008, chạy [V009](../database/migrations/V009__align_upgraded_schema.sql) để cập nhật view cư trú, thứ tự trigger và tên chỉ mục. Hai tệp khởi tạo mới đã có các thay đổi này. Xem [cách xử lý hợp đồng thiếu bảng giá](../docs/HOUSE_SERVICES.md#giá-theo-hợp-đồng).
+
 Yêu cầu: JDK 17 trở lên, Maven và MySQL.
 
 ## Cấu hình dùng chung
@@ -33,33 +35,53 @@ Việc đọc file sử dụng [cơ chế nhập cấu hình của Spring Boot](
 
 ## Chạy local
 
-Với MySQL local hoặc kiểm thử, mở các tệp bằng MySQL Workbench hoặc chạy các lệnh sau từ thư mục gốc repo. Dùng một MySQL riêng có thể tạo database `troday` mới. Nạp từng tệp theo thứ tự và dừng nếu có lỗi.
+Dùng MySQL 8 riêng cho local/test, chưa có database `troday`. Trong MySQL Workbench, bật dừng khi gặp lỗi và mở [schema.sql](schema.sql) trước. Khi tạo thành công, chọn `troday`, chạy [insert_data.sql](insert_data.sql) một lần rồi chạy [verify_demo.sql](../database/seed/verify_demo.sql). Hoặc chạy từ thư mục gốc dự án trong PowerShell, dừng ngay khi có lỗi.
 
 ```powershell
-mysql --default-character-set=utf8mb4 -u root -p -e "SOURCE BE/schema_v2.sql"
+mysql --default-character-set=utf8mb4 -u root -p -e "SOURCE BE/schema.sql"
+if ($LASTEXITCODE) { throw "Không tạo được troday. Dừng nạp dữ liệu." }
 mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE BE/insert_data.sql"
+if ($LASTEXITCODE) { throw "Nạp dữ liệu thất bại." }
+mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE database/seed/verify_demo.sql"
+python database/seed/install_demo_files.py
 ```
 
-[`BE/schema_v2.sql`](schema_v2.sql) là file tạo CSDL mới hoàn chỉnh theo thiết kế hiện tại: database `troday`, 49 bảng, 148 FK, 81 CHECK, 7 view, 35 trigger và 35 procedure. File gộp 42 bảng nghiệp vụ và 7 bảng hỗ trợ API; không cần nhập thêm `schema.sql`, `api-support.sql` hoặc chạy V001–V007. Lệnh CREATE DATABASE dừng nếu `troday` đã tồn tại. Backend có thể chạy lại phần khởi tạo hỗ trợ bằng IF NOT EXISTS khi khởi động.
+**Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 35 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
 
-`BE/insert_data.sql` là tệp dữ liệu local/test tùy chọn, không nằm trong `schema_v2.sql`. Tệp nạp một lần trong một giao dịch, với khóa ngoại và trigger được bật. Các tài khoản dưới đây có mật khẩu kiểm thử `123456` và dùng miền `.example`.
+**Kết quả trên CSDL mới** gồm 56 tài khoản, 63 nhà, 70 phòng, 67 tin, 40 hồ sơ ở ghép, 11 hợp đồng, 12 phiên bản và 15 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
 
-Khối `BEGIN TENANT01 WORKFLOW DATA` tự lưu giá trị `SQL_SAFE_UPDATES`, tạm tắt khi cập nhật dữ liệu kịch bản rồi khôi phục ở cuối khối. Không cần tắt Safe Updates trong Preferences của Workbench. Nếu bản SQL cũ dừng ở lỗi 1175 trước `COMMIT`, chạy `ROLLBACK;` và `DROP TEMPORARY TABLE IF EXISTS seed_tenant01_contexts;` trong chính tab/kết nối đang lỗi, sau đó mở lại tệp đã sửa và chạy toàn bộ. Không chạy lại toàn bộ seed nếu lần trước đã `COMMIT`; khi đó chỉ bổ sung khối tenant01 trong một giao dịch riêng.
+**Tệp đính kèm.** Lệnh Python 3 tạo 92 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
+
+Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi phục Safe Updates. Nếu Workbench dừng trước `COMMIT`, chạy `ROLLBACK;` trong cùng kết nối và mở kết nối mới trước khi nạp lại. Không chạy lại toàn bộ tệp sau khi đã commit. Các tài khoản thử dùng mật khẩu `123456` và miền `.example`.
 
 | Tài khoản | Họ tên | Luồng có dữ liệu |
 | --- | --- | --- |
 | `admin@troday.example` | Nguyễn Thị Diệu Hương | Duyệt tin, xét hồ sơ và xử lý báo cáo |
-| `landlord01@troday.example` | Nguyễn Văn Tấn | Hợp đồng và hóa đơn phòng Thành Thái |
+| `landlord01@troday.example` | Nguyễn Văn Tấn | Quản lý nhà An Nhiên, hợp đồng, dịch vụ, thu tiền theo nhà và duyệt lịch xem A303 |
 | `landlord06@troday.example` | Võ Thị Kim Oanh | Xét yêu cầu thêm người ở phòng Phạm Như Xương |
 | `tenant01@troday.example` | Nguyễn Minh An | Đại diện phòng Thành Thái, có lời mời đến/đi, chat chủ trọ và bạn ghép, lịch xem, hợp đồng chờ xác nhận và hóa đơn |
 | `tenant04@troday.example` | Phạm Thu Hà | Tìm phòng ở ghép tại Tân Phú, có lịch xem và hội thoại |
 | `tenant13@troday.example` | Võ Đức Thành | Yêu cầu gia hạn hợp đồng tại Tương Mai |
 | `tenant25@troday.example` | Nguyễn Hải Yến | Kết nối ở ghép tại Hòa Khánh, đã gửi yêu cầu thêm người |
+| `tenant38@troday.example` | Trần Gia Hân | Nhận bàn giao đại diện A101, xem hóa đơn thay thế 4.682.500 đ |
+| `tenant39@troday.example` | Bùi Thanh Tùng | Đã đồng ý chuyển A102 sang A301. Chủ trọ có thể áp dụng ngay |
+| `tenant40@troday.example` | Phan Khánh Ly | Xác nhận trả A103 sớm, theo dõi tranh chấp phụ phí chìa khóa |
+| `tenant41@troday.example` | Lý Hữu Phát | A201 đã hết hạn nhưng chưa trả phòng |
+| `tenant42@troday.example` | Võ Bảo Ngân | Hợp đồng A202 đã xác nhận, chờ chủ trọ ghi nhận chuyển vào |
+| `tenant43@troday.example` | Đinh Hoàng Duy | A203 gia hạn, đổi giá thuê và Internet từ đầu tháng |
+| `tenant44@troday.example` | Mai Minh Khoa | Được giữ chỗ ở ghép tại A203, chờ xác nhận chuyển vào |
+| `tenant45@troday.example` | Hồ Thanh Trúc | Bộ lọc đã lưu, gợi ý ghép trọ, chat và lịch xem A303 |
+| `tenant46@troday.example` | Phạm Ngọc Yên | Đã trả A304 và đồng ý thuê A303, chủ trọ có thể lập hợp đồng |
+| `tenant47@troday.example` | Lê Đình Khôi | Chờ xét hồ sơ chủ trọ |
+| `tenant48@troday.example` | Châu Minh Vũ | Đang bị khóa, dùng admin để kiểm tra mở khóa |
+| `tenant49@troday.example` | Nguyễn Ngọc Liên | Có hồ sơ chủ trọ bị từ chối và lý do để nộp lại |
 
-Sau đó chạy trong thư mục `BE`:
+Ở A303, thử xem đề nghị của Minh An và lịch của Trúc trước khi lập hợp đồng cho Yên. Khi gửi hợp đồng, hệ thống sẽ đóng đề nghị chờ và hủy lịch tương lai của cùng phòng.
+
+Chạy trong thư mục `BE`. Dùng UTC cho JVM để thời điểm xác nhận của Java khớp với giờ UTC trong MySQL, tránh lệch 7 giờ trên máy dùng giờ Việt Nam. Trong IDE, thêm `-Duser.timezone=UTC` vào VM options.
 
 ```powershell
-mvn spring-boot:run
+mvn spring-boot:run "-Dspring-boot.run.jvmArguments=-Duser.timezone=UTC"
 ```
 
 API sử dụng tiền tố `/api/v1`; với cấu hình mẫu, địa chỉ là `http://localhost:8081/api/v1`.
@@ -69,9 +91,9 @@ Với database đã tạo trước tính năng chọn khu vực ở ghép, chạ
 ### Ghi chú dữ liệu khởi tạo
 
 - **Tin phòng.** Dùng lại 60 tin đã crawl từ Phongtro123 và ThuePhongTro, gồm 20 tin mỗi thành phố tại TP. Hồ Chí Minh, Hà Nội và Đà Nẵng. Giữ giá và diện tích theo bản crawl, địa chỉ, tiện ích và 280 liên kết ảnh. Mỗi cụm tin trong SQL có URL nguồn. Tên nhà được đặt theo địa điểm. Tiền cọc, sức chứa, phí dịch vụ, tài khoản chủ trọ và tình trạng khai thác là dữ liệu xây dựng cho kiểm thử. Giá và ảnh có thể thay đổi ở trang nguồn.
-- **Hồ sơ ở ghép.** Lấy 36 dòng trong CSV 10.000 dòng, chọn theo giới tính, bối cảnh công việc và kiểu ở tương thích để xây kịch bản. `requirements_snapshot` lưu `sourceUserId` và `sourceAge` để đối chiếu. Nghề nghiệp và dữ liệu sinh hoạt được Việt hóa. Tên, lời giới thiệu và nơi muốn ở được xây dựng theo các khu vực có phòng. Khoảng ngân sách tính bằng VNĐ/người/tháng, căn theo phần tiền chia đôi của một phòng trong khu vực, với độ rộng điều chỉnh từ khoảng ngân sách nguồn. Hồ sơ tìm phòng và bộ lọc dùng giá cả phòng. [Lifestyle Preferences Dataset](https://huggingface.co/datasets/cive202/Lifestyle_Preferences_Dataset)
+- **Hồ sơ ở ghép.** Bốn hồ sơ mới gắn với kịch bản An Nhiên. Các hồ sơ còn lại lấy 36 dòng trong CSV 10.000 dòng, chọn theo giới tính, bối cảnh công việc và kiểu ở tương thích để xây kịch bản. `requirements_snapshot` lưu `sourceUserId` và `sourceAge` để đối chiếu. Nghề nghiệp và dữ liệu sinh hoạt được Việt hóa. Tên, lời giới thiệu và nơi muốn ở được xây dựng theo các khu vực có phòng. Khoảng ngân sách tính bằng VNĐ/người/tháng, căn theo phần tiền chia đôi của một phòng trong khu vực, với độ rộng điều chỉnh từ khoảng ngân sách nguồn. Hồ sơ tìm phòng và bộ lọc dùng giá cả phòng. [Lifestyle Preferences Dataset](https://huggingface.co/datasets/cive202/Lifestyle_Preferences_Dataset)
 - **Tiêu chí sinh hoạt.** Giữ giờ giấc, hút thuốc, gọn gàng, tiếng ồn, khách ghé và thú cưng. Gộp nhóm hút thuốc của CSV thành ba lựa chọn tiếng Việt và dùng `pets` để biểu diễn việc có nuôi và mức chấp nhận bạn cùng phòng nuôi. `guests_preference` được dùng để xây cả tần suất bản thân có khách và mức tần suất mong muốn. Bỏ giờ thức chính xác, uống rượu bia, chế độ ăn, cách học, sở thích và loại phòng ưa thích khỏi hồ sơ seed để tập trung vào việc ở chung. Giữ giới tính mong muốn ở trường riêng của hồ sơ.
-- **Nghiệp vụ.** Có hợp đồng, hóa đơn nhiều kỳ với chỉ số điện nước nối tiếp, lịch xem, lời mời ở ghép, yêu cầu thêm người, gia hạn và báo cáo. Lịch sử đại diện được trigger tạo khi nạp hợp đồng. Phiên và mã xác thực được seed dưới dạng lịch sử đã hết hạn. Ảnh phòng tải từ URL nguồn. Tệp định danh, giấy tờ chủ nhà và bản đính kèm hợp đồng trong `files` chỉ có metadata giả lập, vì bytes thuộc kho upload. Nội dung hợp đồng vẫn đọc được trong `contract_revisions`.
+- **Nghiệp vụ.** Có hợp đồng, hóa đơn nhiều kỳ với chỉ số điện nước nối tiếp, lịch xem, lời mời ở ghép, yêu cầu thêm người, gia hạn và báo cáo. Lịch sử đại diện được trigger tạo khi nạp hợp đồng. Phiên và mã xác thực được seed dưới dạng lịch sử đã hết hạn. Ảnh phòng tải từ URL nguồn. Bảng `files` lưu thông tin tệp. Kho upload chứa PDF giả lập cho hồ sơ, hợp đồng và báo cáo. Nội dung hợp đồng vẫn đọc được trong `contract_revisions`.
 - **Kịch bản tenant01.** Trần Ngọc Mai gửi lời mời chờ phản hồi. Lê Hoàng Nam đã kết nối, có tin phòng được chia sẻ trong chat và một yêu cầu vào ở chờ Nam đồng ý. Lý Thường Kiệt có lịch đã hẹn, Lương Thế Vinh có đề nghị chờ duyệt, Trường Chinh có lịch đã xem đang chờ quyết định thuê. Hợp đồng Ung Văn Khiêm chờ Minh An xác nhận hoặc góp ý; phòng được giữ theo trạng thái hợp đồng. Khối `BEGIN TENANT01 WORKFLOW DATA` trong `insert_data.sql` có thể nạp riêng vào database local đã có seed, trong một giao dịch.
 - **Bảng phát sinh khi chạy.** `api_request_replays` nhận dữ liệu khi gửi yêu cầu API. `post_embeddings` được hệ thống tạo khi chạy mô hình. `roommate_pair_feedback` nhận nhãn do người dùng đánh giá phù hợp để phục vụ huấn luyện. Migration `api_idempotency` thuộc luồng schema V5 riêng và có dữ liệu khi phát sinh yêu cầu xác thực tương ứng.
 

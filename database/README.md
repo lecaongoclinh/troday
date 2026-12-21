@@ -1,10 +1,24 @@
 # Database
 
-Backend hiện tại dùng database `troday`. Tạo mới bằng một file [`BE/schema_v2.sql`](../BE/schema_v2.sql), đã gồm toàn bộ 49 bảng, index, FK, CHECK, view, trigger và procedure; không cần nhập thêm schema/bảng hỗ trợ hoặc chạy migration. Với database đã triển khai qua V006, chạy tiếp [V007](migrations/V007__contract_expiry_with_active_stays.sql). Dữ liệu local/test tùy chọn nằm trong `BE/insert_data.sql`. Xem [hướng dẫn backend](../BE/README.md) và [kiến trúc hiện tại](../docs/BACKEND_ARCHITECTURE.md).
+## Tạo mới cho local và kiểm thử
+
+Nạp [BE/schema.sql](../BE/schema.sql), chọn `troday`, sau đó chạy [BE/insert_data.sql](../BE/insert_data.sql) một lần. Tệp [BE/schema_v2.sql](../BE/schema_v2.sql) giống hệt `BE/schema.sql`, chỉ dùng một trong hai. Mỗi tệp đã có 49 bảng và các thay đổi đến V009. Không nạp thêm migration trên database mới.
+
+Chạy [verify_demo.sql](seed/verify_demo.sql) để đối chiếu số lượng và kiểm tra giá, chỉ số, sức chứa, người đại diện. Dùng [install_demo_files.py](seed/install_demo_files.py) để tạo các PDF mẫu trong kho tệp của BE. Xem [lệnh nạp và tài khoản thử](../BE/README.md#chạy-local).
+
+## Nâng cấp database đã có dữ liệu
+
+Sao lưu, tạm dừng ghi, chọn đúng database và chỉ chạy các migration còn thiếu theo thứ tự. Bản nâng cấp có thể chứa thêm tài khoản, giao dịch và lịch sử so với bộ mẫu. Không chạy lại schema hay toàn bộ `insert_data.sql` trên bản đang dùng.
 
 Schema hiện tại giữ 148 FK chính và 81 CHECK; bỏ 8 FK bắc cầu, chuyển 76 kiểm tra đơn giản về backend và dọn cấu trúc riêng của liên kết cư trú. Với database cũ, triển khai BE có validation rồi chạy [V004](migrations/V004__retain_core_references.sql). Migration kiểm tra tham chiếu trước khi khôi phục FK, giữ dữ liệu/index và chạy lại được; hỗ trợ cả schema gốc và database đã chạy V003. Sau V004, chạy [V005](migrations/V005__remove_residency_account_link.sql) để thu hồi token liên kết cư trú và dọn cột riêng của chức năng. Không chạy lại V004 sau V005. V003 chỉ còn là lịch sử. Xem [chính sách ràng buộc](../docs/DATABASE_CONSTRAINT_POLICY.md).
 
 Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, áp dụng theo phòng qua `room_services`; không có danh mục dịch vụ chung. Với database đã chạy V005, chạy [V006](migrations/V006__house_owned_services.sql). Với database đã chạy V006, chạy [V007](migrations/V007__contract_expiry_with_active_stays.sql) để bật nhắc hết hạn hợp đồng và giữ phòng `OCCUPIED` cho đến khi người thuê cuối cùng rời đi. Database mới dùng bootstrap hiện tại có 49 bảng. Xem [mô hình dịch vụ theo nhà](../docs/HOUSE_SERVICES.md).
+
+Sau V007, chạy [V008](migrations/V008__contract_service_terms.sql) để lưu bảng giá trên phiên bản hợp đồng. Đối chiếu các phiên bản còn thiếu theo [hướng dẫn nâng cấp](../docs/HOUSE_SERVICES.md#nâng-cấp-dữ-liệu). Sau đó chạy [V009](migrations/V009__align_upgraded_schema.sql) để tạo lại view `v5_current_residents` sau khi gỡ cột ở V005, đồng bộ thứ tự trigger kiểm tra hợp đồng và tên chỉ mục cũ. Chạy thử `SELECT COUNT(*) FROM v5_current_residents;` trước khi mở lại ứng dụng.
+
+Nếu máy local đã nạp **đúng bộ mẫu cũ** và chưa có `tenant37` đến `tenant49`, có thể bổ sung riêng phần từ `-- BEGIN AN NHIEN DEMO` đến `-- END AN NHIEN DEMO` trong `BE/insert_data.sql`. Chạy một lần trong kết nối UTF-8, sau `SET time_zone = '+00:00'; START TRANSACTION;`, rồi `COMMIT;` nếu thành công. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Với hồ sơ cũ còn thiếu mã khu vực, dùng [roommate_preferred_area_demo.sql](seed/roommate_preferred_area_demo.sql) sau V002. CSDL mới đã có sẵn mã cho cả 40 hồ sơ.
+
+## Lịch sử V5
 
 Các hướng dẫn V5 dưới đây là lịch sử tích hợp cho `room_rental_v5_20261023`, không phải quy trình khởi tạo backend hiện tại. Đường dẫn kiểm thử `BE/scripts/test-mysql.py` trong tài liệu cũ không còn tồn tại; bộ hồi quy hiện có là `BE/tests/test_regressions.py`.
 

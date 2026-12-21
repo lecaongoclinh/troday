@@ -56,41 +56,25 @@ SELECT id, full_name FROM room_tenants WHERE contract_id=? AND status='ACTIVE' O
                 contractId);
     }
 
-    public List<InvoiceService> findRoomServicesForPreview(
-            Long contractId, LocalDate billingPeriod, Long roomId, LocalDate period) {
+    public record Reading(Long itemId, BigDecimal value) {}
+
+    public Map<Long, Reading> previousReadings(Long contractId, Long roomId, LocalDate period) {
         return jdbc.query(
                 """
-SELECT rs.id, hs.name, hs.unit,
-       COALESCE(rs.calculation_method_override, hs.default_calculation_method) AS calculation_method,
-       COALESCE(rs.unit_price_override, hs.default_unit_price) AS unit_price,
-       previous_item.id AS previous_item_id, previous_item.current_reading
-FROM room_services rs
-JOIN house_services hs ON hs.id=rs.house_service_id
-LEFT JOIN invoices previous_invoice
-  ON previous_invoice.contract_id=? AND previous_invoice.room_id=rs.room_id
-  AND previous_invoice.billing_period=? AND previous_invoice.status IN ('UNPAID','OVERDUE','PAID')
-LEFT JOIN invoice_items previous_item
-  ON previous_item.invoice_id=previous_invoice.id AND previous_item.room_service_id=rs.id
-  AND previous_item.calculation_method_snapshot='METERED'
-  AND COALESCE(rs.calculation_method_override, hs.default_calculation_method)='METERED'
-WHERE rs.room_id=? AND rs.is_active=TRUE AND hs.is_active=TRUE
-ORDER BY rs.id
-""",
-                (row, ignored) -> {
-                    BigDecimal previous = row.getBigDecimal("current_reading");
-                    return new InvoiceService(
-                            row.getLong("id"),
-                            row.getString("name"),
-                            row.getString("unit"),
-                            row.getString("calculation_method"),
-                            row.getBigDecimal("unit_price"),
-                            previous,
-                            previous == null ? null : period.minusMonths(1),
-                            row.getObject("previous_item_id", Long.class));
+                SELECT item.room_service_id, item.id, item.current_reading
+                FROM invoices i JOIN invoice_items item ON item.invoice_id=i.id
+                WHERE i.contract_id=? AND i.room_id=? AND i.billing_period=?
+                  AND i.status IN ('UNPAID','OVERDUE','PAID')
+                  AND item.item_type='SERVICE' AND item.calculation_method_snapshot='METERED'
+                  AND item.current_reading IS NOT NULL
+                """,
+                rs -> {
+                    Map<Long, Reading> readings = new HashMap<>();
+                    while (rs.next()) readings.put(rs.getLong(1),
+                            new Reading(rs.getLong(2), rs.getBigDecimal(3)));
+                    return readings;
                 },
-                contractId,
-                billingPeriod,
-                roomId);
+                contractId, roomId, period.minusMonths(1));
     }
 
     public List<BillableRoom> findContractsForInvoiceBatchPreview(
@@ -104,11 +88,10 @@ SELECT c.id AS contract_id, r.id AS room_id, r.room_number, c.contract_number,
 FROM contracts c JOIN rooms r ON r.id=c.room_id
 LEFT JOIN invoices i ON i.contract_id=c.id AND i.billing_period=? AND i.status<>'CANCELLED'
 WHERE c.house_id=? AND c.landlord_id=? AND c.status='ACTIVE'
-  AND EXISTS (
-    SELECT 1 FROM room_services rs JOIN house_services hs ON hs.id=rs.house_service_id
-    WHERE rs.room_id=r.id AND rs.is_active=TRUE AND hs.is_active=TRUE
-      AND COALESCE(rs.calculation_method_override, hs.default_calculation_method)='METERED'
-  )
+  AND (i.id IS NULL OR EXISTS (
+      SELECT 1 FROM invoice_items line
+      WHERE line.invoice_id=i.id AND line.calculation_method_snapshot='METERED'
+  ))
 ORDER BY r.room_number, c.id
 """,
                 (row, ignored) ->
@@ -122,12 +105,5 @@ ORDER BY r.room_number, c.id
                 billingPeriod,
                 houseId,
                 landlordId);
-    }
-
-    public BigDecimal findContractRevisionsForRevisionRent(Long contractRevisionsId) {
-        return jdbc.queryForObject(
-                "SELECT rent_amount FROM contract_revisions WHERE id=?",
-                BigDecimal.class,
-                contractRevisionsId);
     }
 }

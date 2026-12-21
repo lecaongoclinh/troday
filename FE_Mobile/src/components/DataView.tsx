@@ -18,6 +18,7 @@ import { ManagementCard } from "./ManagementCard";
 import { managementKinds } from "../features/management-presentation";
 import { FavoriteButton } from "./FavoriteButton";
 import { formatRoomArea, postDescription } from "../features/post-details";
+import { postLines, postText } from "../../../shared/api/post-content.ts";
 const privateKey =
     /(password|token|secret|storageKey|sha256|uploadUrl|downloadUrl|resetGrant)/i;
 const moneyKeys = new Set([
@@ -187,7 +188,8 @@ export function ResourceCard({
                 kind={kind!}
                 onPress={onPress}
                 footer={footer}
-                details={<RecordDetails data={item} />}
+                details={<RecordDetails data={kind === "post" && typeof item.content === "string"
+                    ? { ...item, content: postText(item.content) } : item} />}
             />
         );
     if (
@@ -511,7 +513,15 @@ export function PostDetails({ data, actions, reviewMode = false }: { data: Recor
                     <View style={{ gap: 6 }}>
                         <View style={ui.divider} />
                         <Text accessibilityRole="header" style={postStyles.heading}>Mô tả phòng</Text>
-                        <Text style={ui.text}>{description}</Text>
+                        {postLines(description).map((line, index) => <Text key={index} style={ui.text}>
+                            {line.prefix}{line.runs.map(({ insert, attributes = {} }, i) =>
+                                <Text key={i} style={{
+                                    fontFamily: attributes.bold ? fonts.bold : fonts.regular,
+                                    fontStyle: attributes.italic ? "italic" : "normal",
+                                    textDecorationLine: attributes.underline && attributes.strike ? "underline line-through"
+                                        : attributes.underline ? "underline" : attributes.strike ? "line-through" : "none",
+                                }}>{insert}</Text>)}
+                        </Text>)}
                     </View>
                 )}
                 {actions}

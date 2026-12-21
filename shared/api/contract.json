@@ -1150,6 +1150,12 @@
         "rule": "Có đúng một đại diện gắn với tài khoản người thuê."
       },
       {
+        "name": "serviceTerms",
+        "type": "ServiceTerm[]",
+        "required": false,
+        "rule": "Bảng giá trên hợp đồng giấy gồm roomServiceId, houseServiceId, name, unit, calculationMethod, unitPrice. Bắt buộc khi phòng đã cấu hình dịch vụ. Gửi [] nếu không thu dịch vụ."
+      },
+      {
         "name": "paperDocumentFileId",
         "type": "id",
         "required": true,
@@ -1198,6 +1204,14 @@
         "rule": "Không âm.",
         "example": "3800000.00"
       }
+    ],
+    "ServiceTerm": [
+      { "name": "roomServiceId", "type": "id", "required": true, "rule": "Dịch vụ đã gán cho phòng." },
+      { "name": "houseServiceId", "type": "id", "required": true, "rule": "Dịch vụ tương ứng của nhà." },
+      { "name": "name", "type": "string", "required": true, "rule": "Tên đã ký, tối đa 100 ký tự." },
+      { "name": "unit", "type": "string", "required": true, "rule": "Đơn vị đã ký, tối đa 30 ký tự." },
+      { "name": "calculationMethod", "type": "enum", "required": true, "rule": "METERED / PER_PERSON / PER_ROOM." },
+      { "name": "unitPrice", "type": "money", "required": true, "rule": "Đơn giá đã ký, có thể bằng 0." }
     ],
     "PaperMember": [
       {
@@ -6041,7 +6055,7 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "{futureViewingsCount,pendingProposalsCount,expiredProposalsCount,asOf}",
+      "output": "{futureViewingsCount,pendingProposalsCount,expiredProposalsCount,serviceTerms,asOf}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -6458,6 +6472,12 @@
           "type": "PaperMember[]",
           "required": true,
           "rule": "Có đúng một đại diện gắn với tài khoản người thuê."
+        },
+        {
+          "name": "serviceTerms",
+          "type": "ServiceTerm[]",
+          "required": false,
+          "rule": "Bảng giá trên hợp đồng giấy gồm roomServiceId, houseServiceId, name, unit, calculationMethod, unitPrice. Bắt buộc khi phòng đã cấu hình dịch vụ. Gửi [] nếu không thu dịch vụ."
         },
         {
           "name": "paperDocumentFileId",
@@ -9251,13 +9271,13 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "{contractId,roomId,billingPeriod,rentAmount,occupantCountAtBilling,defaultPayerId,payers,services,previewVersion}",
+      "output": "{contractId,roomId,contractRevisionId,billingPeriod,rentAmount,occupantCountAtBilling,defaultPayerId,payers,services,previewVersion}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
       "query": "billingPeriod",
       "pagination": null,
-      "logic": "Dịch vụ đang bật của phòng, giá hiệu lực và chỉ số cuối của hóa đơn đã phát hành kỳ liền trước cùng hợp đồng.",
+      "logic": "Lấy giá thuê và bảng dịch vụ từ cùng phiên bản hợp đồng có hiệu lực trong kỳ. Chỉ số đầu kế thừa hóa đơn đã phát hành kỳ liền trước cùng hợp đồng. Trả 409 nếu thiếu bảng giá hoặc có nhiều mức giá trong tháng.",
       "flowIds": [
         "bill"
       ],
@@ -9288,7 +9308,7 @@
       ],
       "query": "billingPeriod",
       "pagination": null,
-      "logic": "Hợp đồng đang hiệu lực với dịch vụ theo đồng hồ đang bật trong nhà. Trả chỉ số và tổng phần phí tự tính theo từng phòng. Nếu đã có hóa đơn còn hiệu lực trong kỳ, trả mã và trạng thái hóa đơn.",
+      "logic": "Lấy dịch vụ theo đồng hồ từ bảng giá đã ký trong kỳ. Trả chỉ số và tổng phần phí tự tính theo từng phòng. Nếu đã có hóa đơn còn hiệu lực trong kỳ, trả mã và trạng thái hóa đơn.",
       "flowIds": [
         "bill"
       ],

@@ -120,11 +120,8 @@ class Regressions(unittest.TestCase):
         self.assertGreaterEqual(call(link.removeprefix('/api/v1')+'bad')[0],400)
 
     def test_06_invoice_snapshot_patch_and_discount(self):
-        contracts=rows(data('/contracts',self.owner['accessToken']))
-        c=next(c for c in contracts if c['status']=='ACTIVE')
-        period='2037-{:02d}-01'.format(1+int(uuid.uuid4().hex[:2],16)%12)
-        # Each run uses a unique future year to keep billing-period uniqueness meaningful.
-        period=f'{2100+int(uuid.uuid4().hex[:3],16)%500}-01-01'
+        c=self.paper_contract(self.new_user())
+        period=str(TODAY.replace(day=1))
         body={'contractId':c['id'],'billingPeriod':period,'dueDate':period,'items':[{'type':'RENT','name':'Rent','unit':'month','quantity':1,'unitPrice':1000},{'type':'DISCOUNT','name':'Discount','unit':'once','quantity':1,'unitPrice':100}]}
         invoice=data('/invoices',self.owner['accessToken'],body,'POST');self.assertEqual(float(c['rentAmount'])-100,float(invoice['total']));self.assertEqual(2,len(invoice['items']))
         patched=data('/invoices/'+str(invoice['id']),self.owner['accessToken'],{'dueDate':period[:8]+'20'},'PATCH')
@@ -196,12 +193,15 @@ class Regressions(unittest.TestCase):
         self.assertEqual(str(template),sql('SELECT template_id FROM contract_revisions WHERE id='+str(contract['currentRevisionId'])))
         revision = rows(data(f"/contracts/{contract['id']}/revisions", user['accessToken']))[0]
         self.assertEqual(template, revision['templateId'])
+        self.assertEqual(contract['serviceTerms'], revision['serviceTerms'])
+        self.assertIsInstance(revision['serviceTerms'], list)
         self.assertTrue(revision['templateName'])
         self.assertGreaterEqual(revision['templateVersion'], 1)
         self.assertEqual('RESERVED',sql(f'SELECT status FROM rooms WHERE id={room_id}'))
         initial=contract['currentRevisionId']
         draft=data(f"/contracts/{contract['id']}/revision-requests",user['accessToken'],{'reason':'Change terms','revisionId':initial},'POST')
         self.assertEqual('CANCELLED',sql(f'SELECT status FROM contract_revisions WHERE id={initial}'))
+        self.assertEqual(revision['serviceTerms'], draft['serviceTerms'])
         data(f"/contracts/{contract['id']}/revisions/{draft['id']}",self.owner['accessToken'],{'content':'New terms'},'PATCH')
         data(f"/contracts/{contract['id']}/revisions/{draft['id']}/submit",self.owner['accessToken'],{},'POST')
         self.assertEqual(409,call(f"/contracts/{contract['id']}/confirm",user['accessToken'],{'revisionId':initial},'POST')[0])
@@ -221,14 +221,24 @@ class Regressions(unittest.TestCase):
         status,body,_=call(f'/files/{fid}/content',user['accessToken'],method='PUT',raw=image,headers={'Content-Type':'image/png'})
         self.assertEqual(204,status,body);data(f'/files/{fid}/complete',user['accessToken'],{},'POST');return fid
 
-    def paper_contract(self, user, extra=None):
+    def paper_contract(self, user, extra=None, services=()):
         owner=self.owner['accessToken']
         hid=int(sql(f"SELECT h.id FROM rental_houses h JOIN v_effective_house_verifications v ON v.house_id=h.id WHERE h.landlord_id={self.owner['user']['id']} LIMIT 1"))
         house=data('/houses/'+str(hid),owner)
         room=data(f"/houses/{house['id']}/rooms",owner,{'code':'REG-'+uuid.uuid4().hex[:10],'area':25,'capacity':4,'rentAmount':1000000,'depositAmount':1000000},'POST')
+        terms = []
+        for name, unit, method, price in services:
+            name += "-" + uuid.uuid4().hex[:7]
+            config = data(f"/houses/{hid}/services", owner, {
+                'name': name, 'unit': unit, 'unitPrice': price, 'calculationMethod': method,
+            }, 'POST')
+            applied = data(f"/rooms/{room['id']}/service-settings/{config['id']}", owner,
+                           {'active': True}, 'PUT')
+            terms.append({'roomServiceId': applied['id'], 'houseServiceId': config['id'],
+                          'name': name, 'unit': unit, 'calculationMethod': method, 'unitPrice': price})
         fid=self.upload(self.owner,'CONTRACT')
         members=[{'fullName':user['user']['fullName'],'tenantId':user['user']['id'],'representative':True,'moveInDate':str(TODAY)}]+(extra or [])
-        result=data('/contract-imports',owner,{'roomId':room['id'],'paperDocumentFileId':fid,'contractNumber':'PAPER-'+uuid.uuid4().hex,'startDate':str(TODAY),'endDate':str(TODAY+dt.timedelta(days=365)),'rentAmount':1000000,'depositAmount':1000000,'content':'Signed terms','members':members},'POST')
+        result=data('/contract-imports',owner,{'roomId':room['id'],'paperDocumentFileId':fid,'contractNumber':'PAPER-'+uuid.uuid4().hex,'startDate':str(TODAY),'endDate':str(TODAY+dt.timedelta(days=365)),'rentAmount':1000000,'depositAmount':1000000,'content':'Signed terms','members':members,'serviceTerms':terms},'POST')
         return data('/contracts/'+str(result['contractId']),owner)
 
     def test_11_paper_import_renewal_and_termination(self):
@@ -304,15 +314,21 @@ class Regressions(unittest.TestCase):
         proof=data(f"/houses/{house['id']}/verifications",self.owner['accessToken'],{'rightType':'OWNER','scopeDescription':'Whole house','validFrom':str(TODAY),'documents':[{'fileId':fid,'documentType':'OWNER_PROOF'}]},'POST')
         data(f"/admin/house-verifications/{proof['id']}/decision",self.admin['accessToken'],{'decision':'APPROVE','evidenceChecked':True},'POST')
         room=data(f"/houses/{house['id']}/rooms",self.owner['accessToken'],{'code':'T1','capacity':3,'area':30,'rentAmount':2000000,'depositAmount':2000000},'POST')
+        service = data(f"/houses/{house['id']}/services", self.owner['accessToken'],
+                       {'name': 'Internet', 'unit': 'phòng', 'calculationMethod': 'PER_ROOM', 'unitPrice': 50000}, 'POST')
+        config = f"/rooms/{room['id']}/service-settings/{service['id']}"
+        data(config, self.owner['accessToken'], {'active': True, 'unitPriceOverride': 0}, 'PUT')
         options=rows(data(f'/contracts/{cid}/transfer-options',tenant['accessToken']));self.assertIn(room['id'],[option['roomId'] for option in options])
         change=data(f'/contracts/{cid}/change-requests',tenant['accessToken'],{'type':'TRANSFER','baseRevisionId':c['currentRevisionId'],'targetRoomId':room['id'],'effectiveDate':str(TODAY),'reason':'Move to another house','proposal':{'content':'New room terms','endDate':c['endDate']}},'POST')
         change=data(f"/contract-change-requests/{change['id']}/decision",self.owner['accessToken'],{'decision':'APPROVE'},'POST')
         data(f"/contract-change-requests/{change['id']}/confirm",tenant['accessToken'],{'proposalHash':change['proposalHash']},'POST')
         sql(f"UPDATE rooms SET rent_price=2100000 WHERE id={room['id']}")
+        data(config, self.owner['accessToken'], {'unitPriceOverride': 90000}, 'PUT')
         applied=data(f"/contract-change-requests/{change['id']}/apply",self.owner['accessToken'],{},'POST')
         target=data('/contracts/'+str(applied['resultContractId']),tenant['accessToken'])
         self.assertEqual(2,len(target['members']));self.assertEqual(room['id'],target['roomId']);self.assertEqual('TERMINATED',sql(f'SELECT status FROM contracts WHERE id={cid}'))
         self.assertEqual(2000000, float(target['rentAmount']))
+        self.assertEqual(0, Decimal(target['serviceTerms'][0]['unitPrice']))
 
     def test_17_refresh_rotation_and_password_reset_grant(self):
         tenant=self.new_user();old=tenant['refreshToken']
@@ -421,24 +437,82 @@ class Regressions(unittest.TestCase):
         result = data(f'{url}/complete', self.owner['accessToken'], {}, 'POST')
         self.assertEqual(applicant['user']['id'], result['member']['tenantId'])
 
+    def test_32_contract_rates_survive_listing_changes_and_early_renewal(self):
+        owner = self.owner['accessToken']
+        user = self.new_user()
+        tenant = user['accessToken']
+        c = self.paper_contract(user, services=[('Điện', 'kWh', 'METERED', 3500)])
+        contract = f"/contracts/{c['id']}"
+        room = f"/rooms/{c['roomId']}"
+        service = c['serviceTerms'][0]
+        config = f"/houses/{c['houseId']}/services/{service['houseServiceId']}"
+        month = TODAY.replace(day=1)
+        def preview(period):
+            return data(f"{contract}/invoice-preview?billingPeriod={period}", owner)
+        original = preview(month)
+        data(room, owner, {'rentAmount': 1500000}, 'PATCH')
+        data(config, owner, {'unitPrice': 5000}, 'PATCH')
+        self.assertEqual(original, preview(month))
+        change = data(contract + '/change-requests', tenant, {
+            'type': 'RENEWAL', 'baseRevisionId': c['currentRevisionId'], 'effectiveDate': str(TODAY),
+            'newEndDate': str(TODAY + dt.timedelta(days=730)), 'reason': 'Gia hạn',
+        }, 'POST')
+        url = f"/contract-change-requests/{change['id']}"
+        data(config, owner, {'unitPrice': 5500}, 'PATCH')
+        self.assertEqual(409, call(url + '/decision', owner, {
+            'decision': 'APPROVE', 'proposalHash': change['proposalHash']}, 'POST')[0])
+        offer = data(url, owner)
+        approved = data(url + '/decision', owner, {
+            'decision': 'APPROVE', 'proposalHash': offer['proposalHash']}, 'POST')
+        terms = json.loads(approved['proposalSnapshot'])
+        self.assertEqual(5500, Decimal(terms['serviceTerms'][0]['unitPrice']))
+        self.assertEqual(1500000, Decimal(terms['rent_amount']))
+        first = dt.date.fromisoformat(c['endDate']) + dt.timedelta(days=1)
+        self.assertEqual(str(first), terms['priceFrom'])
+        following = (first.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+        data(config, owner, {'unitPrice': 7000, 'active': False}, 'PATCH')
+        data(room, owner, {'rentAmount': 2500000}, 'PATCH')
+        data(url + '/confirm', tenant, {'proposedRevisionId': approved['proposedRevisionId'],
+                                        'proposalHash': approved['proposalHash']}, 'POST')
+        self.assertEqual(409, call(f'{contract}/invoice-preview?billingPeriod={following}', owner)[0])
+        data(url + '/apply', owner, {}, 'POST')
+        self.assertEqual(original, preview(month))
+        self.assertEqual(1000000, Decimal(data(contract, owner)['rentAmount']))
+        renewed = preview(following)
+        self.assertEqual(approved['proposedRevisionId'], renewed['contractRevisionId'])
+        self.assertEqual(1500000, Decimal(renewed['rentAmount']))
+        self.assertEqual(5500, Decimal(renewed['services'][0]['unitPrice']))
+        if first.day != 1:
+            self.assertEqual(409, call(f"{contract}/invoice-preview?billingPeriod={first.replace(day=1)}", owner)[0])
+        items = [{'type': 'RENT', 'unitPrice': 1},
+                 {'type': 'SERVICE', 'roomServiceId': service['roomServiceId'], 'unitPrice': 1,
+                  'previousReading': 20, 'currentReading': 30}]
+        invoice = data('/invoices', owner, {'contractId': c['id'], 'billingPeriod': str(month),
+                       'dueDate': str(TODAY), 'items': items}, 'POST')
+        self.assertEqual(c['currentRevisionId'], invoice['contractRevisionId'])
+        self.assertEqual(1035000, Decimal(invoice['total']))
+        path = f"/invoices/{invoice['id']}"
+        self.assertEqual(1035000, Decimal(data(path, owner, {'items': items}, 'PATCH')['total']))
+        items[1]['roomServiceId'] = '999999999'
+        self.assertEqual(422, call(path, owner, {'items': items}, 'PATCH')[0])
+
+    def test_33_missing_service_terms_are_not_an_empty_price_list(self):
+        owner = self.owner['accessToken']
+        c = self.paper_contract(self.new_user())
+        url = f"/contracts/{c['id']}/invoice-preview?billingPeriod={TODAY.replace(day=1)}"
+        self.assertEqual([], data(url, owner)['services'])
+        sql(f"UPDATE contract_revisions SET service_terms_snapshot=NULL WHERE id={int(c['currentRevisionId'])}")
+        self.assertEqual(409, call(url, owner)[0])
+
     def test_24_service_invoice_preview_inherits_only_published_previous_readings(self):
         tenant = self.new_user()
-        contract = self.paper_contract(tenant)
-        owner = self.owner['accessToken']
-        house, room = contract['houseId'], contract['roomId']
-        service_ids = {}
-        for name, unit, method, price in (
-            ('Điện kiểm thử', 'kWh', 'METERED', 4000),
+        contract = self.paper_contract(tenant, services=[
+            ('Điện kiểm thử', 'kWh', 'METERED', 3500),
             ('Internet kiểm thử', 'phòng', 'PER_ROOM', 150000),
             ('Vệ sinh kiểm thử', 'người', 'PER_PERSON', 10000),
-        ):
-            service = data(f'/houses/{house}/services', owner, {
-                'name': name, 'unit': unit, 'calculationMethod': method, 'unitPrice': price,
-            }, 'POST')
-            applied = data(f"/rooms/{room}/service-settings/{service['id']}", owner, {
-                'active': True, **({'unitPriceOverride': 3500} if method == 'METERED' else {}),
-            }, 'PUT')
-            service_ids[method] = applied['id']
+        ])
+        owner = self.owner['accessToken']
+        service_ids = {s['calculationMethod']: s['roomServiceId'] for s in contract['serviceTerms']}
         period = TODAY.replace(day=1)
         next_period = (period + dt.timedelta(days=32)).replace(day=1)
         url = f"/contracts/{contract['id']}/invoice-preview"
@@ -495,22 +569,19 @@ class Regressions(unittest.TestCase):
     def test_25_batch_invoices_only_accept_active_meters_and_return_created_drafts(self):
         owner = self.owner['accessToken']
         tenant = self.new_user()
-        first = self.paper_contract(tenant)
-        second = self.paper_contract(self.new_user())
-        fixed_only = self.paper_contract(self.new_user())
+        first = self.paper_contract(tenant, services=[
+            ('Điện hàng loạt', 'kWh', 'METERED', 3500),
+            ('Internet hàng loạt', 'phòng', 'PER_ROOM', 150000),
+        ])
+        second = self.paper_contract(self.new_user(), services=[('Nước hàng loạt', 'm³', 'METERED', 15000)])
+        fixed_only = self.paper_contract(self.new_user(), services=[('Internet phòng khác', 'phòng', 'PER_ROOM', 200000)])
         house = first['houseId']
         self.assertEqual([house, house], [second['houseId'], fixed_only['houseId']])
-
-        def apply_service(contract, name, unit, method, price):
-            config = data(f'/houses/{house}/services', owner, {
-                'name': name, 'unit': unit, 'calculationMethod': method, 'unitPrice': price,
-            }, 'POST')
-            return data(f"/rooms/{contract['roomId']}/service-settings/{config['id']}", owner, {'active': True}, 'PUT')['id']
-
-        electricity = apply_service(first, 'Điện hàng loạt', 'kWh', 'METERED', 3500)
-        internet = apply_service(first, 'Internet hàng loạt', 'phòng', 'PER_ROOM', 150000)
-        water = apply_service(second, 'Nước hàng loạt', 'm³', 'METERED', 15000)
-        apply_service(fixed_only, 'Internet phòng khác', 'phòng', 'PER_ROOM', 200000)
+        electricity, internet = [s['roomServiceId'] for s in first['serviceTerms']]
+        water = second['serviceTerms'][0]['roomServiceId']
+        meter = first['serviceTerms'][0]
+        data(f"/rooms/{first['roomId']}/service-settings/{meter['houseServiceId']}", owner,
+             {'active': False}, 'PUT')
         previous = TODAY.replace(day=1)
         period = (previous + dt.timedelta(days=32)).replace(day=1)
         old = data('/invoices', owner, {

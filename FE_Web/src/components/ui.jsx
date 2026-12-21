@@ -3,6 +3,10 @@ import { useApp } from '../context/AppContext';
 import { displayFieldValue } from '../../../shared/api/labels.ts';
 
 const extraPaths = {
+  'toggle-on': '<rect x="1" y="5" width="22" height="14" rx="7" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="5" fill="white" stroke="none"/>',
+  'toggle-off': '<rect x="1" y="5" width="22" height="14" rx="7" fill="currentColor" stroke="none"/><circle cx="8" cy="12" r="5" fill="white" stroke="none"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  lock: '<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/>',
   'arrow-up-right': '<path d="M7 17 17 7M7 7h10v10"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',

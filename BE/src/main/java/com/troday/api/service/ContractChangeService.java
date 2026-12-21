@@ -30,6 +30,7 @@ public class ContractChangeService {
     private final ResultPage pages;
 
     private final ContractChangeQueries queries;
+    private final ContractPricing pricing;
 
     private final DomainPolicy domain;
     private final ObjectMapper mapper;
@@ -42,6 +43,7 @@ public class ContractChangeService {
             ContractChangeRequestRepository x,
             RoomRepository rooms,
             ContractChangeQueries queries,
+            ContractPricing pricing,
             DomainPolicy domain,
             ResultPage pages,
             ObjectMapper mapper) {
@@ -50,6 +52,7 @@ public class ContractChangeService {
         changes = x;
         this.rooms = rooms;
         this.queries = queries;
+        this.pricing = pricing;
         this.domain = domain;
         this.pages = pages;
     }
@@ -203,8 +206,9 @@ public class ContractChangeService {
                         change.getRepresentativeRoomTenantId())) {
             throw conflict("Hợp đồng, phiên bản hoặc đại diện đã thay đổi");
         }
+        var offered = reviewProposal(change);
         String reviewedHash = text(body, "proposalHash");
-        if (!reviewedHash.isEmpty() && !reviewedHash.equals(proposalHash(change))) {
+        if (!reviewedHash.isEmpty() && !reviewedHash.equals(proposalHash(change, offered))) {
             throw conflict("Phương án đã thay đổi. Hãy mở lại yêu cầu trước khi duyệt");
         }
         if (body.has("amendment")) {
@@ -213,14 +217,24 @@ public class ContractChangeService {
             if (reviewedHash.isEmpty()) throw bad("Cần mở đúng đề nghị trước khi chỉnh phương án");
             amendProposal(contract, change, amendment);
         }
+        ObjectNode proposal = snapshot(change);
         if ("RENEWAL".equals(change.getType())) {
             Long version = queries.findContractRevisionsForDecision(contract.getId());
-            LocalDate end = date(snapshot(change), "newEndDate");
-
+            LocalDate end = date(proposal, "newEndDate");
+            if (change.getRequestedEffectiveDate().isAfter(contract.getEndDate().plusDays(1)))
+                throw bad("Ngày hiệu lực không được để trống thời gian giữa hai kỳ thuê");
+            for (String field : List.of("rent_amount", "deposit_amount", "serviceTerms", "priceFrom"))
+                proposal.set(field, offered.get(field));
             change.setProposedRevisionId(
                     queries.insertContractRevisionsForDecision(
-                            version, owner, end, change, contract));
+                            version, owner, end, change, contract,
+                            new BigDecimal(proposal.get("rent_amount").asText()),
+                            proposal.get("serviceTerms").toString()));
+        } else if ("TRANSFER".equals(change.getType())) {
+            proposal.set("serviceTerms", Objects.equals(change.getTargetRoomId(), offered.path("targetRoomId").asLong())
+                    ? offered.get("serviceTerms") : offeredServices(change.getTargetRoomId()));
         }
+        change.setProposalSnapshot(proposal.toString());
         change.setReviewedById(owner);
         change.setReviewedAt(reviewedAt);
         change.setTenantConfirmedById(null);
@@ -310,7 +324,8 @@ public class ContractChangeService {
                         change.getRepresentativeRoomTenantId())) {
             throw conflict("Hợp đồng, phiên bản hoặc đại diện đã thay đổi");
         }
-        if (!text(body, "proposalHash").equals(proposalHash(change))) {
+        requirePriceAgreement(change);
+        if (!text(body, "proposalHash").equals(proposalHash(change, snapshot(change)))) {
             throw conflict("Phương án đã thay đổi. Hãy mở lại trước khi xác nhận");
         }
         if ("RENEWAL".equals(change.getType())) {
@@ -355,16 +370,19 @@ public class ContractChangeService {
             throw forbidden("Chỉ chủ trọ được áp dụng");
         if (hasEarlyConsent(change))
             throw conflict("Người thuê cần xác nhận lại phương án trước khi áp dụng");
+        requirePriceAgreement(change);
         queries.applyContractChange(id, owner);
         return data(change(id));
     }
 
     public Map<String, Object> transferOptions(OperationContext r, Long cid) {
         Contract c = access(r, cid);
-        return pages.apply(
-                queries.countRoomTenantsForTransferOptions(
-                        cid, c.getLandlordId(), c.getRoomId(), cid),
-                r);
+        var options = queries.countRoomTenantsForTransferOptions(
+                cid, c.getLandlordId(), c.getRoomId(), cid);
+        for (var room : options) {
+            room.put("serviceTerms", pricing.offer(((Number) room.get("roomId")).longValue()));
+        }
+        return pages.apply(options, r);
     }
 
     private boolean hasEarlyConsent(ContractChangeRequest change) {
@@ -383,11 +401,43 @@ public class ContractChangeService {
         throw bad("Phương án không hợp lệ");
     }
 
-    private String proposalHash(ContractChangeRequest change) {
+    private void requirePriceAgreement(ContractChangeRequest change) {
+        if (!"TERMINATION".equals(change.getType()) && !snapshot(change).path("serviceTerms").isArray())
+            throw conflict("Phương án thiếu bảng giá. Cần gửi lại để hai bên xác nhận.");
+    }
+
+    private JsonNode offeredServices(Long roomId) {
+        var terms = mapper.createArrayNode();
+        for (var service : pricing.offer(roomId)) {
+            ObjectNode item = mapper.valueToTree(service);
+            item.put("unitPrice", service.unitPrice().toPlainString());
+            terms.add(item);
+        }
+        return terms;
+    }
+
+    private ObjectNode reviewProposal(ContractChangeRequest change) {
+        var proposal = snapshot(change);
+        if (!"PENDING".equals(change.getStatus())) return proposal;
+        if ("RENEWAL".equals(change.getType())) {
+            Contract contract = contracts.findById(change.getContractId()).orElseThrow();
+            Room room = rooms.findById(contract.getRoomId()).orElseThrow();
+            proposal.put("rent_amount", room.getRentPrice().toPlainString());
+            proposal.put("deposit_amount", contract.getDepositAmount().toPlainString());
+            proposal.put("priceFrom", contract.getEndDate().plusDays(1).toString());
+            proposal.set("serviceTerms", offeredServices(room.getId()));
+        } else if ("TRANSFER".equals(change.getType())) {
+            proposal.put("targetRoomId", change.getTargetRoomId());
+            proposal.set("serviceTerms", offeredServices(change.getTargetRoomId()));
+        }
+        return proposal;
+    }
+
+    private String proposalHash(ContractChangeRequest change, ObjectNode proposal) {
         try {
             var terms =
                     mapper.convertValue(
-                            snapshot(change), new TypeReference<Map<String, Object>>() {});
+                            proposal, new TypeReference<Map<String, Object>>() {});
             String value =
                     mapper.writeValueAsString(terms)
                             + ":"
@@ -459,8 +509,9 @@ public class ContractChangeService {
         result.put("requestedEffectiveDate", change.getRequestedEffectiveDate());
         result.put("expiresAt", change.getExpiresAt());
         result.put("tenantConfirmedAt", earlyConsent ? null : change.getTenantConfirmedAt());
-        result.put("proposalSnapshot", change.getProposalSnapshot());
-        result.put("proposalHash", proposalHash(change));
+        ObjectNode proposal = reviewProposal(change);
+        result.put("proposalSnapshot", proposal.toString());
+        result.put("proposalHash", proposalHash(change, proposal));
         result.put("proposedRevisionId", change.getProposedRevisionId());
         result.put("rejectionReason", change.getRejectionReason());
         return result;

@@ -4,19 +4,24 @@ import { NAV } from '../data/navigation';
 import { request, send, id, list, allPages, uploadFile, openFile } from '../data/api';
 import { dateLabel, day, money, ownHouses, ownRooms, publicPosts, totalInvoice } from '../data/selectors';
 import { Badge, Button, Empty, Field, Icon, Table } from './ui';
-import ContractDetails from './ContractDetails';
+import ContractDetails, { ServiceTerms } from './ContractDetails';
 import InvoiceBatch from './InvoiceBatch';
 import RoommateProfileForm from './RoommateProfileForm';
+import Notifications from './Notifications';
 import AreaPicker from './AreaPicker';
+import ListingRoomPicker from './ListingRoomPicker';
+import { PostEditor } from './PostContent';
+import { listingHouses, listingSelection, suggestedListingTitle } from '../../../shared/api/listing-rooms.ts';
 import { invoiceServiceTotal, parseInvoicePreview, roomRentLine, serviceInvoiceLine } from '../../../shared/api/invoice-preview.ts';
 import { displayFieldValue } from '../../../shared/api/labels.ts';
+import { paperTerms } from '../../../shared/api/paper-terms.ts';
 import { roomSearchDraft, roomSearchFields, roomSearchProfileBody, roomSearchProfilePath } from '../../../shared/api/room-search-profile.ts';
 
 export default function Dialogs() {
   const { dialog, closeDialog } = useApp(), ref = useRef();
   useEffect(() => { if (dialog && ref.current && !ref.current.open) ref.current.showModal(); }, [dialog]);
   if (!dialog) return null;
-  const dialogClass = { 'contract-detail': 'contract-detail-dialog', 'invoice-batch': 'invoice-batch-dialog' }[dialog.type] || '';
+  const dialogClass = { notifications: 'notifications-dialog', 'contract-detail': 'contract-detail-dialog', 'invoice-batch': 'invoice-batch-dialog' }[dialog.type] || '';
   return <dialog className={`app-dialog ${dialogClass}`} aria-labelledby="app-dialog-title" ref={ref} onCancel={closeDialog} onClick={e => { if (e.target === ref.current) { const r = ref.current.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDialog(); } }}><DialogContent key={`${dialog.type}:${dialog.id || dialog.roomId || ''}`} /></dialog>;
 }
 function Frame({ title, children }) { const { closeDialog } = useApp(); return <><div className="dialog-header"><h2 id="app-dialog-title">{title}</h2><button className="icon-button" type="button" aria-label="Đóng hộp thoại" onClick={closeDialog}><Icon name="x" /></button></div><div className="dialog-content">{children}</div></>; }
@@ -38,9 +43,50 @@ function Editor({ title, fields = [], initial = {}, onSubmit, beforeFields, chil
   };
   return <Frame title={title}><form onSubmit={submit}><fieldset disabled={busy} className="form-fieldset">{beforeFields}<div className="form-grid">{fields.map(f => f.type === 'area'
     ? <AreaPicker key={f.name} label={f.label} initial={initial} required={f.required} mode={f.mode} />
-    : <Field key={f.name} label={f.label} full={f.full}>{f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial?.[f.name] ?? f.options[0]?.[0]}>{f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select> : f.type === 'textarea' ? <textarea name={f.name} {...(f.onChange ? { value: f.value, onChange: f.onChange } : { defaultValue: initial?.[f.name] || '' })} required={f.required} placeholder={f.placeholder} maxLength={f.maxLength || 10000} /> : <input type={f.type || 'text'} name={f.name} defaultValue={initial?.[f.name] ?? f.defaultValue ?? ''} required={f.required} disabled={f.disabled} placeholder={f.placeholder} inputMode={f.inputMode} min={f.min} max={f.max} step={f.type === 'number' ? f.step || 'any' : undefined} maxLength={f.maxLength || 500} />}</Field>)}</div>{children}{error && <p className="form-error" role="alert">{error}</p>}<div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={busy || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></div></fieldset></form></Frame>;
+    : f.type === 'post-content' ? <PostEditor key={f.name} initial={initial?.[f.name]} disabled={busy} clearError={setError} />
+    : <Field key={f.name} label={f.label} full={f.full}>{f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial?.[f.name] ?? f.options[0]?.[0]}>{f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select> : f.type === 'textarea' ? <textarea name={f.name} {...(f.onChange ? { value: f.value, onChange: f.onChange } : { defaultValue: initial?.[f.name] || '' })} required={f.required} placeholder={f.placeholder} maxLength={f.maxLength || 10000} /> : <input type={f.type || 'text'} name={f.name} {...(f.onChange ? { value: f.value, onChange: f.onChange } : { defaultValue: initial?.[f.name] ?? f.defaultValue ?? '' })} required={f.required} disabled={f.disabled} placeholder={f.placeholder} inputMode={f.inputMode} min={f.min} max={f.max} step={f.type === 'number' ? f.step || 'any' : undefined} maxLength={f.maxLength || 500} />}</Field>)}</div>{children}{error && <p className="form-error" role="alert">{error}</p>}<div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={busy || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></div></fieldset></form></Frame>;
 }
 function Unavailable({ title, children }) { return <Frame title={title}><Empty title="Chưa thể hoàn tất thao tác">{children}</Empty></Frame>; }
+
+function ListingEditor({ post, initialRoomId, houses, rooms, save }) {
+  const [houseId, setHouseId] = useState('');
+  const [roomId, setRoomId] = useState(initialRoomId);
+  const [customTitle, setCustomTitle] = useState(post?.title);
+  const choices = listingHouses(houses);
+  const { house, room } = listingSelection(choices, houseId, roomId);
+  const initial = post || rooms.find(item => item.id === room?.id);
+
+  async function submit(values, form) {
+    const selectedId = post?.roomId || room?.id;
+    if (!selectedId) throw new Error('Vui lòng chọn nhà trọ và phòng từ danh sách.');
+    if (!values.description.trim()) throw new Error('Vui lòng nhập nội dung tin đăng.');
+    if (new TextEncoder().encode(values.description).length > 65535) throw new Error('Nội dung tin đăng quá dài. Hãy rút gọn nội dung hoặc xóa bớt định dạng.');
+    const files = [...form.elements.postImages.files];
+    const newIds = await Promise.all(files.map(file => uploadFile(file, 'POST_IMAGE')));
+    return save('posts', post, {
+      ...values,
+      roomId: selectedId,
+      ...(newIds.length ? { imageFileIds: [...(post?.imageFileIds || []), ...newIds] } : {}),
+      amenities: values.amenities.split(',').map(item => item.trim()).filter(Boolean),
+    });
+  }
+
+  return <Editor title={post ? 'Chỉnh sửa tin đăng' : 'Tạo tin đăng'} initial={initial}
+    beforeFields={!post && <ListingRoomPicker houses={choices} house={house} room={room}
+      onHouse={id => { if (id !== house?.id) { setHouseId(id); setRoomId(''); } }}
+      onRoom={id => { setHouseId(house.id); setRoomId(id); }} />}
+    fields={[
+      text('title', 'Tiêu đề', {
+        full: true, maxLength: 200, value: customTitle ?? suggestedListingTitle(house, room),
+        onChange: event => setCustomTitle(event.target.value),
+      }),
+      text('description', 'Nội dung', { type: 'post-content', full: true }),
+      text('amenities', 'Tiện ích, cách nhau bằng dấu phẩy', { required: false, full: true, defaultValue: (post?.amenities || []).join(', ') }),
+    ]} submitDisabled={!post && !room} onSubmit={submit}>
+    <Field label="Ảnh phòng (tối đa 12 ảnh)" full style={{ marginTop: 16 }}><input name="postImages" type="file" accept="image/jpeg,image/png,image/webp" multiple /></Field>
+    <p>Tin sẽ được gửi xét duyệt sau khi lưu.</p>
+  </Editor>;
+}
 
 function DialogContent() {
   const app = useApp();
@@ -50,7 +96,7 @@ function DialogContent() {
   switch (d.type) {
     case 'help': return <Frame title="Chào bạn, trọDay đây!"><p>Tìm phòng, lưu tin yêu thích, hẹn xem và kết nối bạn ở ghép. Đăng nhập để sử dụng các chức năng của tài khoản.</p></Frame>;
     case 'menu': return <Frame title="Không gian của bạn"><div className="mobile-menu-grid">{NAV[role].map(([view, label, icon]) => <Button key={view} icon={icon} onClick={() => navigate(view)}>{label}</Button>)}</div><div className="form-actions"><Button onClick={app.session ? logout : () => navigate('login')}>{app.session ? 'Đăng xuất' : 'Đăng nhập / Đăng ký'}</Button></div></Frame>;
-    case 'notifications': return <Frame title="Thông báo"><div className="notification-list">{data.notifications.map(n => <div key={n.id} className={`notification-item ${n.read ? '' : 'unread'}`}><Icon name="bell" /><div><p>{n.text}</p>{!n.read && <Button onClick={() => app.patch('notifications', n.id, { read: true })}>Đánh dấu đã đọc</Button>}{n.resourceId && <Button variant="text-button" onClick={() => n.resourceType === 'OCCUPANT_JOIN_REQUEST' ? navigate('contracts') : navigate(({ CONVERSATION: 'chats', CONTRACT: 'contracts', INVOICE: 'invoices', VIEWING: 'viewings', ROOM_VIEWING: 'viewings' })[n.resourceType] || 'profile', n.resourceId)}>Xem nội dung</Button>}</div></div>)}{!data.notifications.length && <Empty title="Chưa có thông báo" />}</div><div className="form-actions"><Button onClick={() => run(() => execute(() => send('/me/notifications/read-all')))}>Đọc tất cả</Button></div></Frame>;
+    case 'notifications': return <Frame title="Thông báo"><Notifications /></Frame>;
     case 'house': {
       const h = house(d.id);
       return <Editor title={h ? 'Chỉnh sửa nhà trọ' : 'Thêm nhà trọ'} initial={h} fields={[text('name', 'Tên nhà trọ'), text('address', 'Địa chỉ đầy đủ', { full: true }), text('areaLabel', 'Khu vực nhà trọ', { type: 'area', mode: 'hierarchical' })]} onSubmit={v => save('houses', h, v)} />;
@@ -61,22 +107,27 @@ function DialogContent() {
       const hasOpenViewing = data.viewings.some(v => v.roomId === r?.id && (
         v.status === 'SCHEDULED' || v.status === 'COMPLETED' && ['WAITING', 'AGREED'].includes(v.decision)
       ));
-      return <Editor title={r ? `Sửa phòng ${r.code}` : 'Thêm phòng mới'} initial={r || { houseId: d.houseId || houses[0]?.id, capacity: 2, area: 25, price: 4000000, deposit: 4000000, status: 'AVAILABLE' }} fields={[...(!r ? [select('houseId', 'Nhà trọ', options(houses, h => h.name)), text('code', 'Mã phòng')] : []), number('area', 'Diện tích (m²)', { min: 1 }), number('capacity', 'Sức chứa (người)', { min: 1, step: 1 }), number('price', 'Giá thuê / tháng (đ)', { disabled: contractLocked }), number('deposit', 'Tiền đặt cọc (đ)'), ...(!contractLocked ? [select('status', 'Trạng thái', [['AVAILABLE', 'Còn phòng'], ['MAINTENANCE', 'Bảo trì']])] : [])]} onSubmit={v => save('rooms', r, v)}>
-        {contractLocked && <p className="muted">Không thể đổi giá khi phòng đang có hợp đồng chờ xác nhận hoặc còn hiệu lực.</p>}
+      return <Editor title={r ? `Sửa phòng ${r.code}` : 'Thêm phòng mới'} initial={r || { houseId: d.houseId || houses[0]?.id, capacity: 2, area: 25, price: 4000000, deposit: 4000000, status: 'AVAILABLE' }} fields={[...(!r ? [select('houseId', 'Nhà trọ', options(houses, h => h.name)), text('code', 'Mã phòng')] : []), number('area', 'Diện tích (m²)', { min: 1 }), number('capacity', 'Sức chứa (người)', { min: 1, step: 1 }), number('price', 'Giá thuê / tháng (đ)'), number('deposit', 'Tiền đặt cọc (đ)'), ...(!contractLocked ? [select('status', 'Trạng thái', [['AVAILABLE', 'Còn phòng'], ['MAINTENANCE', 'Bảo trì']])] : [])]} onSubmit={v => save('rooms', r, v)}>
+        {contractLocked && <p className="muted">Giá niêm yết mới dùng cho hợp đồng mới và đề nghị gia hạn. Giá đã ký được giữ đến hết kỳ thuê.</p>}
         {!contractLocked && hasOpenViewing && <p className="muted">Người thuê có lịch xem đang mở sẽ được thông báo khi giá thay đổi.</p>}
       </Editor>;
     }
     case 'service': {
       const s = data.services.find(s => s.id === d.id);
-      return <Editor title={s ? 'Chỉnh sửa dịch vụ' : 'Thêm dịch vụ'} initial={s || { houseId: d.houseId, price: 0, method: 'PER_ROOM' }} fields={[...(!s ? [select('houseId', 'Nhà trọ', options(houses, h => h.name))] : []), text('name', 'Tên dịch vụ'), text('unit', 'Đơn vị tính'), select('method', 'Cách tính', [['METERED', 'Theo đồng hồ'], ['PER_ROOM', 'Theo phòng'], ['PER_PERSON', 'Theo người']]), number('price', 'Đơn giá (đ)')]} onSubmit={v => save('services', s, { ...v, active: s?.active ?? true })} />;
+      return <Editor title={s ? 'Chỉnh sửa dịch vụ' : 'Thêm dịch vụ'} initial={s || { houseId: d.houseId, price: 0, method: 'PER_ROOM' }} fields={[...(!s ? [select('houseId', 'Nhà trọ', options(houses, h => h.name))] : []), text('name', 'Tên dịch vụ'), text('unit', 'Đơn vị tính'), select('method', 'Cách tính', [['METERED', 'Theo đồng hồ'], ['PER_ROOM', 'Theo phòng'], ['PER_PERSON', 'Theo người']]), number('price', 'Đơn giá (đ)')]} onSubmit={v => save('services', s, { ...v, active: s?.active ?? true })}>
+        <p className="muted">Thay đổi bảng giá này không làm thay đổi dịch vụ và đơn giá đã ký.</p>
+      </Editor>;
     }
     case 'service-price': {
       const s = data.services.find(s => s.id === d.serviceId), entry = data.roomServices.find(x => x.roomId === d.roomId && x.serviceId === d.serviceId);
       return <Editor title={`Giá riêng · ${s?.name}`} initial={{ price: entry?.override ?? s?.price }} fields={[number('price', 'Đơn giá riêng (đ)')]} onSubmit={v => execute(() => send(`/rooms/${d.roomId}/service-settings/${d.serviceId}`, { active: true, unitPriceOverride: v.price }, 'PUT'))}><Button onClick={() => run(async () => { await execute(() => send(`/rooms/${d.roomId}/service-settings/${d.serviceId}`, { unitPriceOverride: null }, 'PUT')); closeDialog(); })}>Dùng lại giá của nhà</Button></Editor>;
     }
     case 'listing': {
-      const p = data.posts.find(p => p.id === d.id), r = room(p?.roomId || d.roomId || rooms[0]?.id);
-      return <Editor title={p ? 'Chỉnh sửa tin đăng' : 'Tạo tin đăng'} initial={p || { roomId: r?.id, title: r?.title, description: r?.description }} fields={[...(!p ? [select('roomId', 'Phòng', options(rooms, r => r.code))] : []), text('title', 'Tiêu đề', { full: true }), text('description', 'Nội dung', { type: 'textarea', full: true }), text('amenities', 'Tiện ích, cách nhau bằng dấu phẩy', { required: false, full: true, defaultValue: (p?.amenities || []).join(', ') })]} onSubmit={async (v, form) => { const chosen = [...form.elements.postImages.files]; const newIds = await Promise.all(chosen.map(file => uploadFile(file, 'POST_IMAGE'))); return save('posts', p, { ...v, roomId: p?.roomId || v.roomId, ...(newIds.length ? { imageFileIds: [...(p?.imageFileIds || []), ...newIds] } : {}), amenities: v.amenities.split(',').map(x => x.trim()).filter(Boolean) }); }}><Field label="Ảnh phòng (tối đa 12 ảnh)" full><input name="postImages" type="file" accept="image/jpeg,image/png,image/webp" multiple /></Field><p>Tin sẽ được gửi xét duyệt sau khi lưu.</p></Editor>;
+      const post = data.posts.find(p => p.id === d.id);
+      if (!post && data.errors.some(error => error.path === '/houses')) {
+        return <Unavailable title="Tạo tin đăng">Chưa tải được danh sách nhà trọ. Hãy tải lại trang và thử lại.</Unavailable>;
+      }
+      return <ListingEditor post={post} initialRoomId={d.roomId} houses={houses} rooms={rooms} save={save} />;
     }
     case 'viewing': return <ViewingEditor />;
     case 'accept-viewing': {
@@ -231,7 +282,7 @@ function ContractEditor() {
   const template = templates.find(t => t.id === templateId);
   const [viewingId, setViewingId] = useState(d.viewingId || eligible[0]?.id || '');
   const [impact, setImpact] = useState(null);
-  useEffect(() => { if (!c && viewingId) { let active = true; request(`/viewings/${viewingId}/contract-impact`).then(x => { if (active) setImpact(x); }).catch(() => { if (active) setImpact(null); }); return () => { active = false; }; } }, [c?.id, viewingId]);
+  useEffect(() => { if (!c && viewingId) { let active = true; setImpact(null); request(`/viewings/${viewingId}/contract-impact`).then(x => { if (active) setImpact(x); }).catch(() => { if (active) setImpact(null); }); return () => { active = false; }; } }, [c?.id, viewingId]);
   if (c && !draft) return <Unavailable title="Chỉnh sửa hợp đồng">Người thuê cần gửi góp ý để tạo bản nháp chỉnh sửa trước khi gửi lại hợp đồng.</Unavailable>;
   if (!c && !eligible.length) return <Unavailable title="Lập hợp đồng">Chọn một lịch đã xem và người thuê đã đồng ý thuê. Nhập hợp đồng giấy cần chức năng tải tài liệu, hiện chưa sẵn sàng.</Unavailable>;
   const initial = draft ? { start: draft.startDate, end: draft.endDate, rent: draft.rentAmount, deposit: draft.depositAmount } : { number: `HD-${Date.now()}`, start: day(), end: day(365) };
@@ -253,7 +304,10 @@ function ContractEditor() {
     if (!c && templateId !== appliedTemplateId) throw new Error('Hãy dùng nội dung mẫu vừa chọn hoặc chọn Tự soạn để giữ điều khoản đã nhập.');
     const body = { startDate: v.start, endDate: v.end, rentAmount: v.rent, depositAmount: v.deposit, content: v.terms };
     return execute(async () => { if (!c) return send('/contracts', { ...body, contractNumber: v.number, viewingId, ...(templateId ? { templateId } : {}) }); await send(`/contracts/${c.id}/revisions/${draft.id}`, body, 'PATCH'); return send(`/contracts/${c.id}/revisions/${draft.id}/submit`); });
-  }} submitLabel="Gửi hợp đồng xác nhận">{impact && <p>Số lịch sắp tới trên phòng: {impact.futureViewingsCount}. Số đề nghị đang chờ theo máy chủ: {impact.pendingProposalsCount}.</p>}</Editor>;
+  }} submitLabel="Gửi hợp đồng xác nhận">
+    <h3 className="small-title">Dịch vụ kèm hợp đồng</h3>
+    {draft || impact ? <ServiceTerms terms={draft?.serviceTerms ?? impact?.serviceTerms} /> : <p className="muted">Đang tải bảng giá dịch vụ…</p>}
+    {impact && <p>Số lịch sắp tới trên phòng: {impact.futureViewingsCount}. Số đề nghị đang chờ theo máy chủ: {impact.pendingProposalsCount}.</p>}</Editor>;
 }
 function useTransferOptions(contractId) {
   const [targets, setTargets] = useState([]), [error, setError] = useState('');
@@ -336,6 +390,7 @@ function ChangeProposalEditor({ change, currentContract, details }) {
         {targets.map(item => <option key={item.roomId} value={item.roomId}>{item.code}</option>)}
       </select></Field>}
     </>}>
+    {transfer && targetRoomId !== originalTarget && <ServiceTerms terms={target?.serviceTerms} />}
     {transfer && <div className="form-grid" key={targetRoomId}>
       <Field label="Tiền thuê (đ)"><input name="rentAmount" type="number" min="0" step="0.01" defaultValue={rent} required /></Field>
       <Field label="Tiền cọc (đ)"><input name="depositAmount" type="number" min="0" step="0.01" defaultValue={deposit} required /></Field>
@@ -355,7 +410,9 @@ function ChangeReview() {
   const label = { confirm: 'Xác nhận phương án', apply: 'Áp dụng thay đổi' }[action];
   const details = <div className="stack">
     <p>Ngày hiệu lực {dateLabel(change.effective)}</p>
-    {change.newEndDate && <p>Ngày kết thúc mới {dateLabel(change.newEndDate)}. Tiền thuê và tiền cọc theo hợp đồng hiện tại.</p>}
+    {change.newEndDate && <p>Ngày kết thúc mới {dateLabel(change.newEndDate)}.</p>}
+    {proposal?.priceFrom && <p>Giá kỳ gia hạn áp dụng từ {dateLabel(proposal.priceFrom)}.</p>}
+    {proposal?.serviceTerms && <ServiceTerms terms={proposal.serviceTerms} />}
     {change.targetRoomId && <p>Phòng đích {room(String(change.targetRoomId))?.code || `#${change.targetRoomId}`} · Kết thúc {dateLabel(proposal?.end_date)}</p>}
     {proposal?.rent_amount != null && <p>Tiền thuê {money(proposal.rent_amount)} · Tiền cọc {money(proposal.deposit_amount)}</p>}
     {proposal?.content && <p className="contract-terms">{proposal.content}</p>}
@@ -445,7 +502,7 @@ function NewInvoiceEditor() {
     {current?.error && <p className="form-error" role="alert">{current.error}</p>}
     {period && current && <Button onClick={() => setReload(v => v + 1)}>Tải lại các khoản thu</Button>}
     {preview && <>
-      <h3 className="small-title">Các khoản thu</h3>
+      <h3 className="small-title">Các khoản thu theo hợp đồng</h3>
       <div className="list-row"><strong>Tiền phòng</strong><span>{money(preview.rentAmount)}</span></div>
       {preview.services.map((service, index) => {
         const meter = service.calculationMethod === 'METERED';
@@ -517,11 +574,12 @@ function InvoiceManualItems({ items, setItems }) {
   return <>
     <div className="invoice-editor-items">{items.map((item, index) => {
       const service = item.type === 'SERVICE';
+      const signed = service || item.type === 'RENT';
       return <div className="invoice-editor-row" key={index}>
-        <Field label="Khoản thu"><input disabled={service} required value={item.name} onChange={e => changeItem(index, 'name', e.target.value)} /></Field>
-        <Field label="Số lượng"><input disabled={service} required type="number" min="0.01" step="any" value={item.quantity}
+        <Field label="Khoản thu"><input disabled={signed} required value={item.name} onChange={e => changeItem(index, 'name', e.target.value)} /></Field>
+        <Field label="Số lượng"><input disabled={signed} required type="number" min="0.01" step="any" value={item.quantity}
           onChange={e => changeItem(index, 'quantity', Number(e.target.value))} /></Field>
-        <Field label="Đơn giá (đ)"><input disabled={service} required type="number" min="0" step="0.01" value={item.price}
+        <Field label="Đơn giá (đ)"><input disabled={signed} required type="number" min="0" step="0.01" value={item.price}
           onChange={e => changeItem(index, 'price', Number(e.target.value))} /></Field>
         {service && item.calculationMethod === 'METERED' && <>
           <Field label="Chỉ số đầu"><input type="number" min="0" step="0.001" required value={item.previousReading ?? ''}
@@ -529,7 +587,7 @@ function InvoiceManualItems({ items, setItems }) {
           <Field label="Chỉ số cuối"><input type="number" min={item.previousReading || 0} step="0.001" required value={item.currentReading ?? ''}
             onChange={e => changeItem(index, 'currentReading', e.target.value)} /></Field>
         </>}
-        <Button icon="x" aria-label={`Xóa khoản ${index + 1}`} onClick={() => setItems(items.filter((_, i) => i !== index))} />
+        <Button icon="x" disabled={signed} aria-label={`Xóa khoản ${index + 1}`} onClick={() => setItems(items.filter((_, i) => i !== index))} />
       </div>;
     })}</div>
     <Button onClick={() => setItems([...items, { type: 'OTHER', name: '', quantity: 1, unit: 'lần', price: 0 }])}>Thêm khoản thu</Button>
@@ -568,7 +626,46 @@ function HouseProofEditor() {
 function PaperImportEditor() {
   const { data, me, execute } = useApp();const rooms = ownRooms(data, me);
   const [members, setMembers] = useState([{ fullName: '', tenantId: '', representative: true, moveInDate: '' }]);
-  return <Editor title="Nhập hợp đồng giấy đã ký" fields={[select('roomId', 'Phòng', options(rooms, r => r.code)), text('contractNumber', 'Số hợp đồng'), text('startDate', 'Ngày bắt đầu', { type: 'date' }), text('endDate', 'Ngày kết thúc', { type: 'date' }), number('rentAmount', 'Tiền thuê'), number('depositAmount', 'Tiền cọc'), text('content', 'Nội dung đã ký', { type: 'textarea', full: true })]} onSubmit={(values, form) => execute(async () => {
-    const paperDocumentFileId = await uploadFile(form.elements.paperFile.files[0], 'CONTRACT');return send('/contract-imports', { ...values, paperDocumentFileId, members: members.map(m => ({ ...m, tenantId: m.tenantId || null, moveInDate: m.moveInDate || undefined })) });
-  })}><Field label="Bản chụp hợp đồng đã ký"><input required type="file" name="paperFile" accept="application/pdf,image/jpeg,image/png,image/webp" /></Field>{members.map((member, index) => <div className="form-grid" key={index}>{[['fullName', 'Họ tên'], ['tenantId', 'Mã tài khoản (đại diện bắt buộc)'], ['moveInDate', 'Ngày thực tế vào ở (nếu đã đến)']].map(([key, label]) => <Field key={key} label={label}><input required={key === 'fullName' || key === 'tenantId' && index === 0} type={key === 'moveInDate' ? 'date' : 'text'} value={member[key]} onChange={e => setMembers(rows => rows.map((row, i) => i === index ? { ...row, [key]: e.target.value } : row))} /></Field>)}</div>)}<Button onClick={() => setMembers(rows => [...rows, { fullName: '', tenantId: '', moveInDate: '', representative: false }])}>Thêm thành viên</Button></Editor>;
+  const [roomId, setRoomId] = useState(rooms[0]?.id || '');
+  const [terms, setTerms] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!roomId) return;
+    let active = true;
+    setTerms(null);
+    setError('');
+    allPages(`/rooms/${roomId}/service-settings`).then(result => {
+      if (!active) return;
+      const rows = paperTerms(roomId, list(result), data.services);
+      if (!rows) throw new Error('Không tìm thấy thông tin dịch vụ của phòng.');
+      setTerms(rows);
+    }).catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [roomId, data.services]);
+  const editTerm = (id, patch) => setTerms(rows => rows.map(row => row.roomServiceId === id ? { ...row, ...patch } : row));
+  return <Editor title="Nhập hợp đồng giấy đã ký" submitDisabled={!terms || !roomId}
+    beforeFields={<Field label="Phòng"><select value={roomId} required onChange={e => setRoomId(e.target.value)}>
+      {rooms.map(r => <option key={r.id} value={r.id}>{r.code}</option>)}
+    </select></Field>}
+    fields={[text('contractNumber', 'Số hợp đồng'), text('startDate', 'Ngày bắt đầu', { type: 'date' }), text('endDate', 'Ngày kết thúc', { type: 'date' }), number('rentAmount', 'Tiền thuê'), number('depositAmount', 'Tiền cọc'), text('content', 'Nội dung đã ký', { type: 'textarea', full: true })]} onSubmit={(values, form) => execute(async () => {
+    const serviceTerms = terms.filter(s => s.included).map(({ included, ...term }) => term);
+    const paperDocumentFileId = await uploadFile(form.elements.paperFile.files[0], 'CONTRACT');
+    return send('/contract-imports', { ...values, roomId, serviceTerms, paperDocumentFileId, members: members.map(m => ({ ...m, tenantId: m.tenantId || null, moveInDate: m.moveInDate || undefined })) });
+  })}>
+    <h3 className="small-title">Dịch vụ ghi trên hợp đồng giấy</h3>
+    <p className="muted">Đối chiếu từng dịch vụ và đơn giá với bản đã ký trước khi lưu.</p>
+    {error && <p role="alert">{error}</p>}
+    {terms?.length === 0 && <p>Phòng chưa có dịch vụ. Hãy cấu hình dịch vụ trước nếu hợp đồng có thu phí.</p>}
+    {terms?.map(t => <div className="form-grid" key={t.roomServiceId}>
+      <label><input type="checkbox" checked={t.included} onChange={e => editTerm(t.roomServiceId, { included: e.target.checked })} /> {t.name}</label>
+      {t.included && <>
+        <Field label="Đơn giá (đ)"><input type="number" min="0" step="0.01" required value={t.unitPrice} onChange={e => editTerm(t.roomServiceId, { unitPrice: e.target.value })} /></Field>
+        <Field label="Tên trên hợp đồng"><input required maxLength={100} value={t.name} onChange={e => editTerm(t.roomServiceId, { name: e.target.value })} /></Field>
+        <Field label="Đơn vị"><input required maxLength={30} value={t.unit} onChange={e => editTerm(t.roomServiceId, { unit: e.target.value })} /></Field>
+        <Field label="Cách tính"><select value={t.calculationMethod} onChange={e => editTerm(t.roomServiceId, { calculationMethod: e.target.value })}>
+          <option value="METERED">Theo chỉ số</option><option value="PER_PERSON">Theo người</option><option value="PER_ROOM">Theo phòng</option>
+        </select></Field>
+      </>}
+    </div>)}
+    <Field label="Bản chụp hợp đồng đã ký"><input required type="file" name="paperFile" accept="application/pdf,image/jpeg,image/png,image/webp" /></Field>{members.map((member, index) => <div className="form-grid" key={index}>{[['fullName', 'Họ tên'], ['tenantId', 'Mã tài khoản (đại diện bắt buộc)'], ['moveInDate', 'Ngày thực tế vào ở (nếu đã đến)']].map(([key, label]) => <Field key={key} label={label}><input required={key === 'fullName' || key === 'tenantId' && index === 0} type={key === 'moveInDate' ? 'date' : 'text'} value={member[key]} onChange={e => setMembers(rows => rows.map((row, i) => i === index ? { ...row, [key]: e.target.value } : row))} /></Field>)}</div>)}<Button onClick={() => setMembers(rows => [...rows, { fullName: '', tenantId: '', moveInDate: '', representative: false }])}>Thêm thành viên</Button></Editor>;
 }

@@ -54,6 +54,9 @@ public class ContractRevision {
     @Column(name = "members_snapshot", columnDefinition = "json", nullable = false)
     private String membersSnapshot = "[]";
 
+    @Column(name = "service_terms_snapshot", columnDefinition = "json")
+    private String serviceTermsSnapshot;
+
     @Column(name = "representative_room_tenant_id", nullable = false)
     private Long representativeRoomTenantId;
 
@@ -210,6 +213,14 @@ public class ContractRevision {
 
     public void setContent(String v) {
         content = v;
+    }
+
+    public String getServiceTermsSnapshot() {
+        return serviceTermsSnapshot;
+    }
+
+    public void setServiceTermsSnapshot(String value) {
+        serviceTermsSnapshot = value;
     }
 
     public String getMembersSnapshot() {

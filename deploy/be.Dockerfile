@@ -2,6 +2,7 @@ FROM maven:3-eclipse-temurin-17-noble AS build
 WORKDIR /build
 COPY BE/pom.xml ./pom.xml
 COPY BE/src ./src
+COPY BE/tests/fixtures/constraint-policy.json ./tests/fixtures/constraint-policy.json
 RUN mvn --batch-mode --no-transfer-progress package
 
 FROM eclipse-temurin:17-jre-jammy

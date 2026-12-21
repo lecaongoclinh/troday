@@ -97,12 +97,14 @@ Các công cụ được tải từ Nginx/ngrok chính thức và lưu trong `.c
 
 ### Máy chủ riêng và APK
 
-Xem [hướng dẫn deploy chi tiết](deploy/README.md): Oracle Always Free, MySQL 8.4, Caddy HTTPS, tạo admin và build APK Android bằng Expo. Stack HTTPS nằm trong `compose.production.yaml`, đọc `deploy/.env`, được chạy qua `deploy/dc.sh`. File `compose.yaml` dành cho local.
+Để tự động triển khai sau khi merge PR vào `main`, xem [CI/CD với GitHub Actions và VPS](deploy/CI-CD.md). Nhánh `dev` chỉ chạy kiểm thử.
+
+Xem [triển khai Docker trên VPS Ubuntu](deploy/VPS.md) hoặc [hướng dẫn Oracle và APK Android](deploy/README.md). Stack HTTPS nằm trong `compose.production.yaml`, đọc `deploy/.env`, được chạy qua `deploy/dc.sh`. File `compose.yaml` dành cho local.
 
 ```bash
 python3 deploy/configure.py --domain YOUR-NAME.duckdns.org
 sudo bash deploy/dc.sh build
-sudo bash deploy/dc.sh up -d --wait --wait-timeout 360
+sudo bash deploy/dc.sh up -d --wait --wait-timeout 900
 ```
 
 Hai stack có cấu hình và volume riêng. Không nạp tài khoản demo lên môi trường công khai. Không commit `.env`, access token, private key, dữ liệu cá nhân hoặc output kiểm tra.

@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.Statement;
 import java.time.*;
 import java.util.*;
@@ -45,7 +46,9 @@ public class ContractChangeQueries {
             Long owner,
             LocalDate end,
             ContractChangeRequest change,
-            Contract contract) {
+            Contract contract,
+            BigDecimal rent,
+            String services) {
         var keys = new GeneratedKeyHolder();
         jdbc.update(
                 connection -> {
@@ -53,9 +56,13 @@ public class ContractChangeQueries {
                             connection.prepareStatement(
                                     """
 INSERT INTO contract_revisions(contract_id,revision_number,template_id,created_by_id,kind,status,start_date,end_date,
-    effective_from,rent_amount,deposit_amount,content,members_snapshot,representative_room_tenant_id,
+    effective_from,rent_amount,deposit_amount,content,members_snapshot,service_terms_snapshot,representative_room_tenant_id,
     landlord_confirmed_by_id,landlord_confirmed_at,sent_at)
-SELECT contract_id,?,template_id,?,'RENEWAL','PENDING_CONFIRMATION',start_date,?,?,rent_amount,deposit_amount,content,members_snapshot,
+SELECT contract_id,?,template_id,?,'RENEWAL','PENDING_CONFIRMATION',start_date,?,?,?,deposit_amount,
+    CONCAT('Phụ lục gia hạn hợp đồng. Giá thuê và bảng dịch vụ của phiên bản này áp dụng từ ',
+        DATE_FORMAT(DATE_ADD(end_date, INTERVAL 1 DAY), '%d/%m/%Y'),
+        '. Các điều khoản khác của phiên bản ',revision_number,' giữ nguyên.'),
+    members_snapshot,?,
     ?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM contract_revisions WHERE id=?
 """,
                                     Statement.RETURN_GENERATED_KEYS);
@@ -63,9 +70,11 @@ SELECT contract_id,?,template_id,?,'RENEWAL','PENDING_CONFIRMATION',start_date,?
                     statement.setObject(2, owner);
                     statement.setObject(3, end);
                     statement.setObject(4, change.getRequestedEffectiveDate());
-                    statement.setObject(5, change.getRepresentativeRoomTenantId());
-                    statement.setObject(6, owner);
-                    statement.setObject(7, contract.getCurrentRevisionId());
+                    statement.setBigDecimal(5, rent);
+                    statement.setString(6, services);
+                    statement.setObject(7, change.getRepresentativeRoomTenantId());
+                    statement.setObject(8, owner);
+                    statement.setObject(9, contract.getCurrentRevisionId());
                     return statement;
                 },
                 keys);

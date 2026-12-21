@@ -129,6 +129,7 @@ async function main() {
         contractNumber: "HD-DEMO-01",
         status: "PENDING_CONFIRMATION",
         currentRevisionId: 901,
+        serviceTerms: [],
         representativeTenantId: 7,
         roomId: 201,
         rentAmount: "3800000",
@@ -293,6 +294,8 @@ async function main() {
                     '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#DCE8D7"/></svg>',
                 );
             }
+            if (url.pathname === "/api/v1/landlord/posts") return respond([fixturePost]);
+            if (url.pathname === "/api/v1/posts" && req.method === "POST") return respond({ ...body, id: 102, status: "PENDING_REVIEW" });
             if (url.pathname === "/api/v1/posts") return respond([fixturePost]);
             if (
                 url.pathname === "/api/v1/recommendations/rooms" &&
@@ -426,7 +429,9 @@ async function main() {
                         name: "Nhà Hoa",
                         address: "Cầu Giấy, Hà Nội",
                         landlordId: 8,
+                        rooms: [fixturePost.room],
                     },
+                    { id: 502, name: "Nhà Trúc", address: "Đống Đa, Hà Nội", landlordId: 8, rooms: [{ id: 202, houseId: 502, code: "B205" }] },
                 ]);
             if (url.pathname === "/api/v1/houses/501")
                 return respond({
@@ -1118,9 +1123,12 @@ async function main() {
                 `Boolean(${byLabel("Tạo hồ sơ tìm trọ")}) && (${byLabel("Tạo hồ sơ tìm trọ")}).getAttribute('aria-disabled') !== 'true'`,
             );
             await click(byLabel("Tạo hồ sơ tìm trọ"));
-            await input("Khu vực mong muốn", "cau giay");
-            await waitFor(`Boolean(${byLabel("Phường Cầu Giấy, Thành phố Hà Nội")})`);
-            await click(byLabel("Phường Cầu Giấy, Thành phố Hà Nội"));
+            await input("Tìm tỉnh / thành phố", "ha noi");
+            await waitFor(`Boolean(${byLabel("Chọn Thành phố Hà Nội")})`);
+            await click(byLabel("Chọn Thành phố Hà Nội"));
+            await input("Tìm phường / xã", "cau giay");
+            await waitFor(`Boolean(${byLabel("Chọn Phường Cầu Giấy, Thành phố Hà Nội")})`);
+            await click(byLabel("Chọn Phường Cầu Giấy, Thành phố Hà Nội"));
             await input("Giá thuê tối đa (đ/tháng)", "3500000");
             await input("Mô tả nhu cầu", "Phòng yên tĩnh gần trường");
             await click(byLabel("Lưu và tìm phòng"));
@@ -1141,7 +1149,7 @@ async function main() {
             checks.push(
                 "Mobile room search profile saves and loads recommendations with the tenant token",
             );
-            await click(byLabel("Tài khoản", "tab"));
+            await click(byLabel("Tài khoản"));
             await click(byLabel("Khám phá", "tab"));
             await waitFor(
                 `document.body.innerText.includes('Đang tìm theo hồ sơ của bạn.')`,
@@ -1181,7 +1189,7 @@ async function main() {
                 ).length,
                 1,
             );
-            await click(byLabel("Tài khoản", "tab"));
+            await click(byLabel("Tài khoản"));
             await click(byLabel("Khám phá", "tab"));
             await waitFor(
                 `document.body.innerText.includes('Đang dùng tìm kiếm đã lưu') && document.body.innerText.includes('Mobile Backend Room')`,
@@ -1561,8 +1569,7 @@ async function main() {
             await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
             await waitFor(`!!(${byLabel("Xem Nguyễn Minh An")})`);
             checks.push("Chat opens with the newest message visible, loads older messages only when scrolling up, and follows incoming messages at the bottom");
-            await click(byLabel("Tiện ích", "tab"));
-            await click(byLabel("Mở Tìm bạn ở ghép"));
+            await click(byLabel("Tìm bạn ở ghép", "tab"));
             await waitFor(
                 `document.body.innerText.includes('Vuốt phải để gửi lời mời ở ghép')`,
             );
@@ -1634,6 +1641,8 @@ async function main() {
             await waitFor(`!!(${byLabel("Sửa hồ sơ ở ghép")})`);
             await click(byLabel("Sửa hồ sơ ở ghép"));
             await waitFor(`!!(${byLabel("Rất gọn gàng")}) && !!(${byLabel("Rất yên tĩnh")})`);
+            await waitFor('document.body.innerText.includes("Đang ở trong hệ thống")');
+            assert.equal(await evaluate(`Boolean(${byLabel("Đang tìm chỗ ở")}) || Boolean(${byLabel("Có chỗ ở ngoài trọDay")})`), false);
             assert.equal(await evaluate(`!!(${byLabel("1")}) || !!(${byLabel("5")})`), false);
             const habitChoice = (field, label) => `[...document.querySelectorAll('[aria-label="' + ${JSON.stringify(field)} + '"] [role="button"]')].find(el => el.getAttribute("aria-label") === ${JSON.stringify(label)})`;
             await click(habitChoice("Bản thân", "Rất gọn gàng"));
@@ -1642,6 +1651,8 @@ async function main() {
             await click(byLabel("Lưu hồ sơ"));
             await waitFor(`document.body.innerText.includes("Phạm Gia Hân") && !(${byLabel("Lưu hồ sơ")})`);
             const profileChange = fixtureCalls.find((c) => c.path === "/api/v1/me/roommate-profile" && c.method === "PUT");
+            assert.equal(profileChange.body.housingStatus, "IN_SYSTEM");
+            assert.equal(profileChange.body.externalContext, null);
             assert.deepEqual(profileChange.body.criteria, [
                 { criterionId: "1", selfValue: 5, preferredValue: 4, isMandatory: false, importance: 0 },
                 { criterionId: "2", selfValue: 3, preferredValue: 1, isMandatory: false, importance: 4 },
@@ -1900,6 +1911,45 @@ async function main() {
                 /Chưa có thống kê|Số tiền chưa thu/,
             );
             await screenshot("landlord-dashboard-redesign");
+            await openUtility("Tin đăng");
+            await waitFor(`Boolean(${byLabel("Đăng tin cho thuê")})`);
+            await click(byLabel("Đăng tin cho thuê"));
+            const listingInput = name => `document.querySelector('input[aria-label="' + ${JSON.stringify(name)} + '"]')`;
+            await waitFor(`Boolean(${listingInput("Tìm nhà trọ")}) && (${listingInput("Tìm phòng")}).readOnly`);
+            await evaluate(`(${listingInput("Tìm nhà trọ")}).focus()`);
+            await waitFor(`Boolean(${byLabel("Chọn Nhà Hoa")}) && Boolean(${byLabel("Chọn Nhà Trúc")})`);
+            await input("Tìm nhà trọ", "cau giay");
+            assert.equal(await evaluate(`Boolean(${byLabel("Chọn Nhà Trúc")})`), false);
+            await click(byLabel("Chọn Nhà Hoa"));
+            await input("Tìm phòng", "a203");
+            await click(byLabel("Chọn A203"));
+            assert.equal(await evaluate(`(${listingInput("Tiêu đề")}).value`), "Nhà Hoa – Phòng A203");
+            await waitFor('Boolean(document.querySelector(".post-editor .ql-editor"))');
+            await evaluate('document.querySelector(".post-editor .ql-editor").focus()');
+            await page("Input.insertText", { text: "Phòng mới tại Đống Đa" });
+            await evaluate('document.execCommand("selectAll"); document.querySelector(".post-editor .ql-italic").click()');
+            await waitFor('document.querySelector(".post-editor em")?.textContent === "Phòng mới tại Đống Đa"');
+            await screenshot("listing-rich-content");
+            await input("Tìm nhà trọ", "truc");
+            await click(byLabel("Chọn Nhà Trúc"));
+            assert.equal(await evaluate(`(${listingInput("Tìm phòng")}).value`), "");
+            assert.equal(await evaluate(`(${listingInput("Tiêu đề")}).value`), "");
+            await evaluate(`(${listingInput("Tìm phòng")}).focus()`);
+            await waitFor(`Boolean(${byLabel("Chọn B205")})`);
+            assert.equal(await evaluate(`Boolean(${byLabel("Chọn A203")})`), false);
+            await screenshot("listing-room-search");
+            await click(byLabel("Chọn B205"));
+            assert.equal(await evaluate(`(${listingInput("Tiêu đề")}).value`), "Nhà Trúc – Phòng B205");
+            await click(byLabel("Đăng tin cho thuê"));
+            await waitFor(`!(${listingInput("Tìm nhà trọ")})`);
+            const listing = fixtureCalls.find(call => call.path === "/api/v1/posts" && call.method === "POST");
+            assert.equal(listing.body.roomId, "202");
+            assert.equal(listing.body.title, "Nhà Trúc – Phòng B205");
+            assert.equal(listing.body.content.replaceAll("&nbsp;", " "), "<p><em>Phòng mới tại Đống Đa</em></p>");
+            assert.ok(!Object.hasOwn(listing.body, "houseId"));
+            checks.push("Listing creation searches houses by address and limits rooms to the selected house");
+            await click(byLabel("trọDay, trang chủ"));
+            await waitFor(`Boolean(${byLabel("Lịch xem phòng")})`);
             await click(byLabel("Lịch xem phòng"));
             const attendedLabel = "Xem lịch xem phòng 15/08/2026 18:22";
             const absentLabel = "Xem lịch xem phòng 16/08/2026 18:22";

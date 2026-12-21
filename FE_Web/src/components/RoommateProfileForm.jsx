@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { request, send } from '../data/api';
-import { Button, Field } from './ui';
-import { blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas, roommateDraft, roommateProfileBody, searchRoommateAreas } from '../../../shared/api/roommate-profile.ts';
+import { Badge, Button, Field, Icon } from './ui';
+import { activeHousingLabel, blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas, roommateDraft, roommateHousingStatus, roommateProfileBody, searchRoommateAreas } from '../../../shared/api/roommate-profile.ts';
 
 function Options({ choices, value, onChange, name }) {
   return <select name={name} value={value} onChange={event => onChange(event.target.value)}>
@@ -45,9 +45,8 @@ export default function RoommateProfileForm() {
   const provinceChoices = provinceQuery?.trim() && areas ? searchRoommateAreas(provinces, provinceQuery) : [];
   const localityChoices = localityQuery?.trim() && areas ? searchRoommateAreas(localities, localityQuery) : [];
   const criteria = criterionOptions(data.criteria);
-  const hasRoom = data.contracts.some(contract =>
-    contract.members.some(member => member.tenantId === me && member.status === 'ACTIVE'));
-  const housingStatus = hasRoom ? 'IN_SYSTEM' : draft.housingStatus === 'IN_SYSTEM' ? 'NO_ACCOMMODATION' : draft.housingStatus;
+  const contracts = data.errors.some(item => item.path === '/contracts') ? undefined : data.contracts;
+  const housingStatus = roommateHousingStatus(contracts, me, draft.housingStatus);
   const loadError = data.errors.find(item => ['/lifestyle-criteria', '/me/roommate-profile/lifestyles'].includes(item.path));
   const change = key => value => setDraft(previous => ({ ...previous, [key]: value }));
   const field = (key, label, options = {}) => <Field label={label}>
@@ -58,7 +57,7 @@ export default function RoommateProfileForm() {
   }));
   async function save(event) {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (inFlight.current || !housingStatus || loadError) return;
     if (provinceQuery?.trim() || localityQuery?.trim()) {
       setError('Vui lòng chọn khu vực từ danh sách.');
       return;
@@ -81,8 +80,17 @@ export default function RoommateProfileForm() {
   return <form className="roommate-editor" onSubmit={save}>
     <fieldset className="form-fieldset" disabled={saving}>
       <div className="form-grid">
-        <Field label="Tình trạng chỗ ở">{hasRoom ? <input readOnly value="Đang ở trong hệ thống" />
-          : <Options choices={housingChoices} value={housingStatus} onChange={change('housingStatus')} />}</Field>
+        {housingStatus === 'IN_SYSTEM' ? (
+          <div className="field full roommate-housing">
+            Tình trạng chỗ ở
+            <Badge tone="green"><Icon name="lock" width={15} height={15} />{activeHousingLabel}</Badge>
+          </div>
+        ) : (
+          <Field label="Tình trạng chỗ ở">
+            {housingStatus ? <Options name="housingStatus" choices={housingChoices} value={housingStatus} onChange={change('housingStatus')} />
+              : <span className="form-error" role="alert">Chưa kiểm tra được tình trạng cư trú. Hãy tải lại trang.</span>}
+          </Field>
+        )}
         <div className="field full area-picker">
           <label htmlFor="roommate-province-search">Tỉnh / thành phố muốn ở</label>
           <input id="roommate-province-search" value={provinceQuery ?? selectedProvince?.label ?? (draft.preferredAreaCode ? 'Tỉnh / thành phố đã lưu' : '')}
@@ -132,7 +140,7 @@ export default function RoommateProfileForm() {
         <Field label="Giới tính bạn ở ghép mong muốn"><Options choices={genderChoices} value={draft.preferredGender} onChange={change('preferredGender')} /></Field>
         {field('budgetMin', 'Ngân sách tối thiểu (đ/người/tháng)', { type: 'number', min: 0, step: '0.01' })}
         {field('budgetMax', 'Ngân sách tối đa (đ/người/tháng)', { type: 'number', min: 0, step: '0.01' })}
-        {!hasRoom && draft.housingStatus === 'EXTERNAL' && <Field label="Mô tả chỗ ở" full>
+        {housingStatus === 'EXTERNAL' && <Field label="Mô tả chỗ ở" full>
           <textarea value={draft.externalContext} onChange={event => change('externalContext')(event.target.value)} maxLength={1000} />
         </Field>}
       </div>
@@ -151,7 +159,7 @@ export default function RoommateProfileForm() {
       })}</div>
       <label className="checkbox-row"><input type="checkbox" checked={draft.active} onChange={event => change('active')(event.target.checked)} />Hiển thị hồ sơ trong gợi ý</label>
       {(error || loadError) && <p className="form-error" role="alert">{error || 'Chưa tải được tiêu chí sinh hoạt. Hãy tải lại trang.'}</p>}
-      <div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={Boolean(loadError)}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</Button></div>
+      <div className="form-actions"><Button onClick={closeDialog}>Hủy</Button><Button type="submit" variant="primary" disabled={!housingStatus || Boolean(loadError)}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</Button></div>
     </fieldset>
   </form>;
 }

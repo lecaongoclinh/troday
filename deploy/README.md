@@ -1,5 +1,9 @@
 # Deploy Trọday: BE + AI + MySQL + web trên Oracle, mobile bằng APK
 
+Nếu dùng GitHub Actions, xem [thiết lập CI/CD cho VPS](CI-CD.md) để tự cập nhật sau khi merge PR vào `main`.
+
+Nếu đã có VPS Ubuntu của nhà cung cấp bất kỳ, xem [hướng dẫn triển khai Docker trên VPS](VPS.md). Hướng dẫn này có cả bước tạo sáu tiêu chí ở ghép khi khởi tạo CSDL trống.
+
 Cập nhật ngày 21/12/2026. Các lệnh Windows chạy trong **PowerShell trên máy của bạn**; các lệnh Bash chạy trong **terminal SSH của VM Ubuntu**. Thay `YOUR-NAME.duckdns.org`, `PUBLIC_IP` và đường dẫn khóa SSH bằng thông tin thật của bạn.
 
 Stack production trong `compose.production.yaml` gồm MySQL, BE, AI và web/Caddy. Các lệnh `deploy/dc.sh` bên dưới dùng file đó. `compose.yaml` dành cho local, dùng `.env` gốc; production dùng `deploy/.env`. AI chỉ nằm trong mạng Docker, không mở cổng ra Internet. Gói deploy kèm mã nguồn AI nhưng không kèm cache model hay model Logistic Regression được huấn luyện riêng.

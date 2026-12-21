@@ -2,11 +2,25 @@ import { useApp } from '../context/AppContext';
 import { dateLabel, money, visibleContracts } from '../data/selectors';
 import { Badge, Button, Empty, Icon } from './ui';
 
+export function ServiceTerms({ terms }) {
+  if (!Array.isArray(terms)) return <p className="muted">Chưa có bảng giá dịch vụ. Cần đối chiếu hợp đồng trước khi lập hóa đơn.</p>;
+  if (!terms.length) return <p className="muted">Hợp đồng không thu phí dịch vụ.</p>;
+  const methods = { METERED: 'Theo chỉ số', PER_PERSON: 'Theo người', PER_ROOM: 'Theo phòng' };
+  return <div className="invoice-detail">
+    {terms.map(term => <div key={term.roomServiceId}>
+      <span>{term.name} · {methods[term.calculationMethod]}</span>
+      <strong>{money(term.unitPrice)} / {term.unit}</strong>
+    </div>)}
+  </div>;
+}
+
 export default function ContractDetails({ id }) {
   const { data, role, me, room, house, person, openDialog, closeDialog } = useApp();
   const contract = visibleContracts(data, me, role).find(contract => contract.id === id);
   if (!contract) return <Empty title="Không tìm thấy hợp đồng">Hợp đồng không còn khả dụng trong tài khoản của bạn.</Empty>;
 
+  const effectiveDates = new Map(data.changeRequests.filter(change => change.contractId === contract.id && change.proposal?.priceFrom)
+    .map(change => [String(change.proposedRevisionId), change.proposal.priceFrom]));
   return (
     <>
       <div className="contract-detail-version"><Badge tone="gray">Phiên bản {contract.revisionNo || 1}</Badge></div>
@@ -26,6 +40,12 @@ export default function ContractDetails({ id }) {
             <div><span>Tiền phòng / tháng</span><strong>{money(contract.rent)}</strong></div>
             <div><span>Tiền đặt cọc</span><strong>{money(contract.deposit)}</strong></div>
           </div>
+          {contract.priceRevisionId && String(contract.priceRevisionId) !== String(contract.currentRevisionId) &&
+            <p className="muted">Giá đang áp dụng theo phiên bản {contract.revisions.find(r => r.id === String(contract.priceRevisionId))?.version}. Bảng giá gia hạn có trong lịch sử phiên bản.</p>}
+          <h3 className="small-title">Giá dịch vụ theo hợp đồng</h3>
+          {contract.status === 'PENDING_CONFIRMATION' && !Array.isArray(contract.serviceTerms)
+            ? <p className="muted">Bản này còn thiếu giá dịch vụ. Đại diện người thuê cần gửi góp ý chỉnh sửa để chủ trọ gửi lại bảng giá.</p>
+            : <ServiceTerms terms={contract.serviceTerms} />}
           <h3 className="small-title">Điều khoản thỏa thuận</h3>
           <p className="contract-terms">{contract.terms}</p>
           {contract.feedback && <div className="flow-banner">Góp ý từ người thuê: {contract.feedback}</div>}
@@ -45,7 +65,7 @@ export default function ContractDetails({ id }) {
               {role === 'tenant' && contract.members.some(m => m.tenantId === me && ['ACTIVE', 'LEFT'].includes(m.status)) && <Button onClick={() => openDialog('review', { roomId: contract.roomId, contractId: contract.id, memberId: contract.members.find(m => m.tenantId === me && ['ACTIVE', 'LEFT'].includes(m.status)).id })}>Đánh giá phòng đã thuê</Button>}
               {contract.status === 'PENDING_CONFIRMATION' && role === 'tenant' && contract.tenantId === me && (
                 <>
-                  <Button variant="primary" icon="check" onClick={() => openDialog('decision', { collection: 'contracts', id: contract.id, status: 'CONFIRMED', title: 'Xác nhận hợp đồng' })}>Xác nhận hợp đồng</Button>
+                  <Button variant="primary" icon="check" disabled={contract.serviceTerms === null} onClick={() => openDialog('decision', { collection: 'contracts', id: contract.id, status: 'CONFIRMED', title: 'Xác nhận hợp đồng' })}>Xác nhận hợp đồng</Button>
                   <Button onClick={() => openDialog('contract-feedback', { id: contract.id })}>Gửi góp ý chỉnh sửa</Button>
                 </>
               )}
@@ -73,7 +93,8 @@ export default function ContractDetails({ id }) {
               <details key={revision.id} className="contract-version">
                 <summary>Phiên bản {revision.version}{revision.id === String(contract.currentRevisionId) && ' · Hiện hành'}</summary>
                 <Badge status={revision.status} />
-                <p>{dateLabel(revision.startDate)} – {dateLabel(revision.endDate)}</p>
+                <p>{dateLabel(effectiveDates.get(revision.id) || revision.effectiveFrom || revision.startDate)} – {dateLabel(revision.endDate)}</p>
+                <ServiceTerms terms={revision.serviceTerms} />
                 {revision.rentAmount != null && <p>Tiền thuê {money(revision.rentAmount)} · Tiền cọc {money(revision.depositAmount)}</p>}
                 {revision.templateName && <p>Mẫu {revision.templateName} · Phiên bản mẫu {revision.templateVersion}</p>}
                 <p className="contract-terms">{revision.content}</p>

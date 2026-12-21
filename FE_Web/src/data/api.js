@@ -82,7 +82,7 @@ export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.te
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
 
-export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', properties: '/houses', listings: '/landlord/posts', viewings: '/viewings', contracts: '/contracts', residents: '/residents', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
+export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', listings: '/landlord/posts', viewings: '/viewings', contracts: '/contracts', residents: '/residents', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
 export function defaultListQuery(view) {
   return { page: 1, pageSize: 20, q: '', status: ({ residents: 'ACTIVE', moderation: 'PENDING_REVIEW' })[view] || '' };
 }
@@ -161,7 +161,11 @@ export async function loadData(user, route, signal) {
   if (user) {
     data.profiles[me] = personData(user);
     const common = [
-      ['/me/notifications', rows => { data.notifications = list(rows).map(raw => { const n = localizeNotification(raw); return { ...n, id: id(n.id), userId: me, text: [n.title, n.content].filter(Boolean).join(' · '), read: n.isRead }; }); }],
+      ['/me/notifications', rows => {
+        data.notifications = list(rows).map(raw => ({
+          ...localizeNotification(raw), id: id(raw.id), resourceId: id(raw.resourceId), userId: me, read: raw.isRead,
+        }));
+      }],
       ['/me/sessions', rows => { data.sessions = list(rows).map(s => ({ ...s, id: id(s.id) })); }],
     ];
     if (role === 'admin') common.push(
@@ -230,7 +234,9 @@ export async function loadData(user, route, signal) {
     }));
     if (role === 'landlord') await Promise.all(data.houses.filter(h => h.ownerId === me).map(async h => {
       data.houseVerifications.push(...list(await get(`/houses/${h.id}/verifications`)).map(v => ({ ...v, id: id(v.id), houseId: id(v.houseId), scope: v.scopeDescription, applicantId: me })));
-      data.services.push(...list(await get(`/houses/${h.id}/services`)).map(s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod })));
+      if (route.view !== 'properties') {
+        data.services.push(...list(await get(`/houses/${h.id}/services`)).map(s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod })));
+      }
     }));
     if (role === 'tenant' && route.view === 'roommates') {
       const loadMatches = async (path, liked) => list(await get(path)).forEach((match, rank) => {

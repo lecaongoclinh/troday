@@ -35,6 +35,27 @@ export type RoommateDraft = {
 export const housingChoices: Choice[] = [
     ["NO_ACCOMMODATION", "Đang tìm chỗ ở"], ["EXTERNAL", "Có chỗ ở ngoài trọDay"],
 ];
+export const activeHousingLabel = "Đang ở trong hệ thống";
+
+// The lease may have expired while the tenant is still living in the room.
+// An unavailable membership list is different from a verified absence of stays.
+export function roommateHousingStatus(contracts: unknown, tenantId: string | undefined, selected: unknown) {
+    if (!tenantId || !Array.isArray(contracts)) return undefined;
+    let complete = true;
+    for (const contract of contracts) {
+        if (!isRecord(contract) || !Array.isArray(contract.members)) {
+            complete = false;
+            continue;
+        }
+        if (contract.members.some(member => isRecord(member) && member.status === "ACTIVE"
+            && member.tenantId != null && String(member.tenantId) === String(tenantId))) {
+            return "IN_SYSTEM";
+        }
+    }
+    if (!complete) return undefined;
+    return selected === "EXTERNAL" ? "EXTERNAL" : "NO_ACCOMMODATION";
+}
+
 export const genderChoices: Choice[] = [
     ["ANY", "Không giới hạn"], ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Giới tính thứ ba"],
 ];

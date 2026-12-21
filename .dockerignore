@@ -6,6 +6,9 @@
 !BE/Dockerfile
 !BE/src/
 !BE/src/**
+!BE/tests/
+!BE/tests/fixtures/
+!BE/tests/fixtures/constraint-policy.json
 !FE_Web/
 !FE_Web/package.json
 !FE_Web/package-lock.json
@@ -25,6 +28,8 @@
 !shared/
 !shared/api/
 !shared/api/**
+!shared/editor/
+!shared/editor/**
 !docker/
 !docker/**
 !AI/
