@@ -6628,20 +6628,22 @@
       "title": "Xuất danh sách cư dân đang ở",
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
-      "inputFields": [],
-      "output": "Resident[] (JSON); FE chuyển sang CSV khi xuất",
+      "inputFields": [
+        { "name": "houseId", "type": "id", "required": true, "rule": "Chọn nhà trọ để xuất danh sách người đang ở." }
+      ],
+      "output": "CSV UTF-8 BOM theo nhà trọ, gồm tiêu đề, địa chỉ và thông tin người đang ở",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "houseId,roomId,q",
       "pagination": null,
-      "logic": "Ngoại lệ JSON envelope: CSV scoped owner + ACTIVE, kể cả contract đóng sai. Chống CSV formula injection cho tên/chuỗi bắt đầu =,+,-,@. Không xuất CCCD mặc định.",
+      "logic": "Bắt buộc houseId thuộc chủ trọ, chỉ lấy người đang ở (ACTIVE). Chống CSV formula injection cho tên/chuỗi bắt đầu =,+,-,@. Không xuất CCCD mặc định.",
       "flowIds": [
         "residents"
       ],
       "group": "residents",
       "errorCodes": [
-        "400 BAD_REQUEST",
+        "422 VALIDATION_ERROR",
         "401 UNAUTHENTICATED",
         "403 FORBIDDEN",
         "404 RESOURCE_NOT_FOUND"

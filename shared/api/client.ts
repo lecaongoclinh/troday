@@ -1,5 +1,6 @@
 import type { ApiResult, Endpoint, RecordValue } from "./types.ts";
 import { isRecord } from "./types.ts";
+import { viewingTimeErrors } from "./viewing.ts";
 
 export class ApiError extends Error {
     status: number;
@@ -295,10 +296,14 @@ export class ApiClient {
             if (!response.ok) {
                 // Spring Boot errors use status/error/message/path. Never expose SQL,
                 // Java exception details, or tokens from a raw server error to the UI.
+                const detail = isRecord(json) ? json.detail ?? json.message : undefined;
+                const viewingError = response.status === 409 && endpoint.id === "API-098"
+                    && typeof detail === "string" && Object.hasOwn(viewingTimeErrors, detail)
+                    ? viewingTimeErrors[detail] : undefined;
                 throw new ApiError(
                     response.status === 401 && endpoint.id === "API-002"
                         ? "Email/số điện thoại hoặc mật khẩu không đúng. Vui lòng kiểm tra lại."
-                        : messages[response.status] ?? "Không thể hoàn tất yêu cầu.",
+                        : viewingError ?? messages[response.status] ?? "Không thể hoàn tất yêu cầu.",
                     {
                         status: response.status,
                         code: `HTTP_${response.status}`,

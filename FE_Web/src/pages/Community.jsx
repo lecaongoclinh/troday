@@ -113,6 +113,16 @@ export function Chats() {
       setReadingLatest(true);
     }
   }, [historyKey, history, lastMessageId, threadOpen]);
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (!log) return;
+    // Opening the pinned panel resizes the log without adding messages.
+    const observer = new ResizeObserver(() => {
+      if (followingLatest.current) log.scrollTop = log.scrollHeight;
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, [historyKey]);
 
   const loadOlder = async () => {
     if (!hasOlder || olderRequest.current) return;
@@ -218,6 +228,7 @@ export function Chats() {
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
         </div>
+        {inquiry && <ChatViewings key={current.id} conversation={current} post={post} />}
         <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite"
           onScroll={({ currentTarget: log }) => {
             followingLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 96;
@@ -264,7 +275,6 @@ export function Chats() {
               <h2>Bắt đầu cuộc trò chuyện</h2>
               <p>Gửi lời chào để bắt đầu trao đổi.</p>
             </div>}
-            {inquiry && <ChatViewings conversation={current} post={post} />}
           </> : <Empty title="Hội thoại cần kiểm tra quyền truy cập">Chưa thể hiển thị nội dung của cuộc trò chuyện này.</Empty>}
         </div>
         <form className="chat-composer" aria-label="Soạn tin nhắn" onSubmit={sendMessage}>
@@ -300,29 +310,56 @@ export function Chats() {
 
 function ChatViewings({ conversation, post }) {
   const { data, room, house, navigate } = useApp();
+  const [expanded, setExpanded] = useState(false);
   const belongs = item => item.conversationId === conversation.id && item.roomId === conversation.roomId;
+  const viewings = data.viewings.filter(belongs);
+  const proposals = data.viewingProposals.filter(belongs);
+  const count = viewings.length + proposals.length;
+  if (!count) return null;
+
+  const pending = proposals.filter(v => v.status === 'PENDING');
+  const next = viewings.find(v => v.status === 'SCHEDULED') ?? pending[0]
+    ?? [...viewings, ...proposals].reduce((a, b) => a.date + a.time >= b.date + b.time ? a : b);
+  const isProposal = proposals.includes(next);
   const sections = [
-    { title: 'Đề nghị lịch xem', rows: data.viewingProposals.filter(belongs), proposal: true },
-    { title: 'Lịch xem phòng', rows: data.viewings.filter(belongs), proposal: false },
+    { title: 'Lịch xem phòng', rows: viewings, proposal: false },
+    { title: 'Đề nghị lịch xem', rows: proposals, proposal: true },
   ];
-  return sections.filter(section => section.rows.length).map(({ title, rows, proposal }) => <section className="chat-viewings" aria-label={title} key={title}>
-    <h3>{title}{proposal && ` · ${rows.filter(v => v.status === 'PENDING').length} chờ duyệt`}</h3>
-    {rows.map(v => {
-      const r = room(v.roomId), address = house(r?.houseId)?.address;
-      return <article className="chat-viewing-card" key={v.id} {...(proposal ? { 'data-proposal-id': v.id } : { 'data-viewing-id': v.id })}>
-        <div className="chat-viewing-heading"><strong><Icon name="calendar-days" />{proposal ? 'Đề nghị xem' : 'Lịch xem'} {r?.code || v.roomId}</strong><Badge status={v.status}>{proposal && ({ ACCEPTED: 'Đã chấp nhận', EXPIRED: 'Đã hết hạn' })[v.status]}</Badge></div>
-        <p className="chat-viewing-time">{dateLabel(v.date)} · {v.time} (UTC+7)</p>
-        {address && <p>{address}</p>}
-        {v.notes && <p>{v.notes}</p>}
-        {v.reason && <p>Lý do: {v.reason}</p>}
-        {!proposal && v.status === 'COMPLETED' && <Badge status={v.decision} />}
-        <div className="chat-viewing-actions">
-          {post?.public && <Button variant="small" onClick={() => navigate('detail', post.id)}>Xem phòng</Button>}
-          {proposal ? <ViewingProposalActions viewing={v} /> : <ViewingActions viewing={v} />}
-        </div>
-      </article>;
-    })}
-  </section>);
+  if (isProposal) sections.reverse();
+  const r = room(conversation.roomId), address = house(r?.houseId)?.address;
+  const roomCode = r?.code || conversation.roomId;
+  const proposalLabels = { PENDING: 'Chờ duyệt', ACCEPTED: 'Đã chấp nhận', EXPIRED: 'Đã hết hạn' };
+  return <div className="chat-viewing-bar">
+    <button type="button" className="chat-viewing-toggle" aria-expanded={expanded} aria-controls="chat-viewing-details"
+      onClick={() => setExpanded(open => !open)}>
+      <Icon name="pin" />
+      <span className="chat-viewing-summary">
+        <strong>{viewings.length ? 'Lịch xem phòng' : 'Đề nghị lịch xem'}{count > 1 && ` (${count})`}</strong>
+        <span>{roomCode} · {dateLabel(next.date)} · {next.time}</span>
+      </span>
+      <Badge status={next.status}>{isProposal && proposalLabels[next.status]}</Badge>
+      <span className="sr-only">{expanded ? 'Thu gọn lịch xem phòng' : 'Mở rộng lịch xem phòng'}</span>
+      <Icon name="chevron-down" className="chat-viewing-chevron" />
+    </button>
+    <div id="chat-viewing-details" className="chat-viewing-details" hidden={!expanded}>
+      {expanded && sections.filter(section => section.rows.length).map(({ title, rows, proposal }) =>
+        <section className="chat-viewings" aria-label={title} key={title}>
+          <h3>{title}{proposal && pending.length > 0 && ` · ${pending.length} chờ duyệt`}</h3>
+          {rows.map(v => <article className="chat-viewing-card" key={v.id} {...(proposal ? { 'data-proposal-id': v.id } : { 'data-viewing-id': v.id })}>
+            <div className="chat-viewing-heading"><strong><Icon name="calendar-days" />{proposal ? 'Đề nghị xem' : 'Lịch xem'} {roomCode}</strong><Badge status={v.status}>{proposal && proposalLabels[v.status]}</Badge></div>
+            <p className="chat-viewing-time">{dateLabel(v.date)} · {v.time} (UTC+7)</p>
+            {address && <p>{address}</p>}
+            {v.notes && <p>{v.notes}</p>}
+            {v.reason && <p>Lý do: {v.reason}</p>}
+            {!proposal && v.status === 'COMPLETED' && <Badge status={v.decision} />}
+            <div className="chat-viewing-actions">
+              {post?.public && <Button variant="small" onClick={() => navigate('detail', post.id)}>Xem phòng</Button>}
+              {proposal ? <ViewingProposalActions viewing={v} /> : <ViewingActions viewing={v} />}
+            </div>
+          </article>)}
+        </section>)}
+    </div>
+  </div>;
 }
 function SharedPost({ id, olderPost }) {
   const { data, room, navigate } = useApp();

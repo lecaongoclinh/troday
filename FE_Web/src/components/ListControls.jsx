@@ -80,14 +80,14 @@ export function TablePagination({ resultsRef }) {
   </nav>;
 }
 
-export default function ListControls({ busy = false }) {
+export default function ListControls({ busy = false, searchLabel = 'Tìm trong danh sách' }) {
   const { data, route, setListQuery, loading: fetching } = useApp();
   const loading = busy || fetching;
   const page = data.pagination;
   const recommendationPage = route.view === 'discover' && page?.endpoint === '/recommendations/rooms';
   if (!page || (!recommendationPage && page.endpoint !== primaryEndpoint(route))) return null;
   return <section className="server-list-controls" aria-label="Tìm kiếm và phân trang">
-    {route.view !== 'discover' && <ListSearch busy={busy} />}
+    {route.view !== 'discover' && <ListSearch busy={busy} label={searchLabel} />}
     <div className="list-paging">
       <span>{page.totalItems} kết quả · Trang {page.page} / {Math.max(1, page.totalPages)}</span>
       {!recommendationPage && <label>Số dòng <PageSize value={page.pageSize} disabled={loading} onChange={pageSize => setListQuery({ pageSize, page: 1 })} /></label>}

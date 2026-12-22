@@ -17,6 +17,7 @@ import type { RecordValue } from "../../api/types";
 import { isRecord, resourceEtag } from "../../api/types";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../contexts/AppContext";
+import { ResidentsScreen } from "./ResidentsScreen";
 import { useApi } from "../../hooks/useApi";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { endpoint, allowed } from "../../api/catalog";
@@ -140,7 +141,8 @@ export function FeatureScreen({
             ? { page, pageSize: read === 180 ? 10 : 20 }
             : {}),
     };
-    const state = useApi(feature === "files" || restoring ? null : read, {
+    const houseResidents = feature === "residents" && app.role === "landlord" && !!app.user;
+    const state = useApi(feature === "files" || houseResidents || restoring ? null : read, {
         query,
         all: feature === "verifications" || feature === "chats",
     });
@@ -413,10 +415,10 @@ export function FeatureScreen({
             ...options,
         });
     }
-    function footerFor(item: RecordValue) {
+    function footerFor(item: RecordValue, endpointId = read) {
         if ((read === 91 || read === 95) && viewingActionsAvailable(item, app.user?.id, app.role, read === 91))
             return <ViewingActions key={String(item.id)} viewing={item} proposal={read === 91} navigation={navigation} />;
-        const allowedActions = listActions(feature, read, item, app.user?.id, app.role)
+        const allowedActions = listActions(feature, endpointId, item, app.user?.id, app.role)
             .filter((action) =>
                 allowed(endpoint(action.id), app.user?.roles ?? [], app.role),
             );
@@ -468,6 +470,7 @@ export function FeatureScreen({
         if (read === 117) return "join";
         return config.kind;
     }
+    if (houseResidents) return <ResidentsScreen footerFor={footerFor} initialStatus={initialStatus} />;
     if (feature === "profile")
         return (
             <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
@@ -976,9 +979,6 @@ export function FeatureScreen({
                     title="Nhập chỉ số theo nhà"
                     onPress={() => navigation.navigate("InvoiceBatch")}
                 />
-            )}
-            {feature === "residents" && app.role === "landlord" && app.user && (
-                <Button secondary icon="download" title="Xuất danh sách" onPress={() => operation(116)} />
             )}
             {feature === "contracts" && app.role === "landlord" && app.user && (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

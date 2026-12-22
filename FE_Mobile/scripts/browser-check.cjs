@@ -124,7 +124,9 @@ async function main() {
             status: "AVAILABLE",
         },
     };
+    const extraHouses = [];
     const fixtureContract = {
+        houseId: 501, landlordId: 8,
         id: 601,
         contractNumber: "HD-DEMO-01",
         status: "PENDING_CONFIRMATION",
@@ -171,6 +173,7 @@ async function main() {
     const ownerAppointments = [
         { ...fixtureViewing, id: 704, startsAt: "2026-08-15T18:22:00+07:00", endsAt: "2026-08-15T19:22:00+07:00" },
         { ...fixtureViewing, id: 705, startsAt: "2026-08-16T18:22:00+07:00", endsAt: "2026-08-16T19:22:00+07:00" },
+        { ...fixtureViewing, id: 708, startsAt: "2099-08-17T18:22:00+07:00", endsAt: "2099-08-17T19:22:00+07:00" },
     ].map(item => ({ ...item, status: "SCHEDULED", rentalDecision: "WAITING", attendanceConfirmedAt: null }));
     ownerAppointments.push({ ...fixtureViewing, id: 707, roomId: 202, startsAt: "2026-08-17T18:22:00+07:00" });
     const contractTemplates = [
@@ -422,10 +425,18 @@ async function main() {
                         reason: "Bàn giao cho đại diện mới",
                     },
                 ]);
+            if (url.pathname === "/api/v1/residents") return respond(url.searchParams.get("houseId") === "501"
+                ? [{ ...fixtureInviteContract.members[0], contractId: 602, roomId: 201, moveInDate: "2026-12-05" }] : []);
+            if (url.pathname === "/api/v1/residents/export") {
+                res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8" });
+                return res.end("\uFEFFDANH SÁCH NGƯỜI ĐANG Ở\r\nNhà trọ,Nhà Hoa");
+            }
             if (url.pathname === "/api/v1/houses")
                 return respond([
+                    ...extraHouses,
                     {
                         id: 501,
+                        rooms: [{ id: 201, roomNumber: "A203" }],
                         name: "Nhà Hoa",
                         address: "Cầu Giấy, Hà Nội",
                         landlordId: 8,
@@ -1953,6 +1964,16 @@ async function main() {
             await click(byLabel("Lịch xem phòng"));
             const attendedLabel = "Xem lịch xem phòng 15/08/2026 18:22";
             const absentLabel = "Xem lịch xem phòng 16/08/2026 18:22";
+            const futureLabel = "Xem lịch xem phòng 17/08/2099 18:22";
+            for (const action of ["Đã đến xem", "Không đến"]) {
+                await waitFor(`Boolean(${viewingAction(futureLabel, action)})`);
+                await click(viewingAction(futureLabel, action));
+                await waitFor(`document.body.innerText.includes('Chưa đến lịch hẹn xem phòng.')`);
+                if (action === "Không đến") await screenshot("early-no-show-warning");
+                await click(byLabel("Đã hiểu"));
+                await waitFor(`!document.body.innerText.includes('Chưa đến lịch hẹn xem phòng.')`);
+            }
+            assert.equal(fixtureCalls.some(call => call.path.endsWith("/708/attendance")), false);
             await waitFor(`Boolean(${viewingAction(attendedLabel, "Đã đến xem")})`);
             await click(viewingAction(attendedLabel, "Đã đến xem"));
             await waitFor(`document.body.innerText.includes('Xác nhận đã xem phòng')`);
@@ -2082,6 +2103,44 @@ async function main() {
             assert.equal(uploadedPaper, "%PDF-1.4 mock contract");
             assert.ok(fixtureCalls.some(call => call.path === "/api/v1/files/302/complete"));
             checks.push("Paper contract flow uploads evidence through the authenticated relative API URL");
+            extraHouses.push({ id: 502, name: "Nhà An", address: "Hà Nội", landlordId: 8 });
+            fixtureJoins.push({ ...fixtureJoins[0], id: 2001, status: "PENDING_LANDLORD", applicantConsented: true });
+            await openUtility("Người ở");
+            await waitFor(`Boolean(${byLabel("Xuất danh sách")})`);
+            await waitFor('document.body.innerText.includes("Danh sách người ở") && document.body.innerText.includes("Yêu cầu vào ở")');
+            await waitFor('document.body.innerText.includes("Người thuê thử nghiệm")');
+            assert.equal(fixtureCalls.findLast(c => c.path === "/api/v1/residents").query.houseId, "501");
+            await page("Emulation.setFocusEmulationEnabled", { enabled: true });
+            const focusHouseSearch = () => evaluate(`document.querySelector('input[aria-label="Tìm nhà trọ"]').focus()`);
+            await focusHouseSearch();
+            await waitFor(`Boolean(${byLabel("Chọn Nhà An")}) && Boolean(${byLabel("Chọn Nhà Hoa")})`);
+            await screenshot("residents-house-search");
+            await input("Tìm nhà trọ", "Nha khong ton tai");
+            await waitFor('document.body.innerText.includes("Không tìm thấy nhà trọ phù hợp.")');
+            assert.ok(await evaluate('document.body.innerText.includes("Người thuê thử nghiệm")'));
+            await input("Tìm nhà trọ", "nha an");
+            await waitFor(`Boolean(${byLabel("Chọn Nhà An")}) && !(${byLabel("Chọn Nhà Hoa")})`);
+            await click(byLabel("Chọn Nhà An"));
+            await waitFor('document.body.innerText.includes("Nhà này chưa có người") && document.body.innerText.includes("Không có yêu cầu")');
+            assert.equal(fixtureCalls.findLast(c => c.path === "/api/v1/residents").query.houseId, "502");
+            await focusHouseSearch();
+            await input("Tìm nhà trọ", "cau giay");
+            await waitFor(`Boolean(${byLabel("Chọn Nhà Hoa")}) && !(${byLabel("Chọn Nhà An")})`);
+            await click(byLabel("Chọn Nhà Hoa"));
+            await waitFor('document.body.innerText.includes("Người thuê thử nghiệm") && document.body.innerText.includes("Người được mời 1")');
+            await screenshot("residents-export");
+            await page("Emulation.setFocusEmulationEnabled", { enabled: false });
+            await evaluate(`(() => {
+                const click = HTMLAnchorElement.prototype.click;
+                HTMLAnchorElement.prototype.click = function () {
+                    window.downloadName = this.download;
+                    HTMLAnchorElement.prototype.click = click;
+                };
+            })()`);
+            await click(byLabel("Xuất danh sách"));
+            await waitFor('window.downloadName === "troday-nguoi-o-nha-501.csv"');
+            assert.equal(fixtureCalls.findLast(c => c.path.endsWith("/residents/export")).query.houseId, "501");
+            checks.push("Resident CSV is scoped to the selected house");
             await loginAs("admin@example.test");
             await waitFor(
                 `document.body.innerText.includes('9 việc đang chờ xử lý')`,

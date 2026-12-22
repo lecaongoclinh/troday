@@ -1,0 +1,98 @@
+.resident-page { --edge: clamp(14px, 1.4vw, 22px); --secondary: #546d68; }
+.resident-toolbar, .resident-house, .resident-heading, .resident-request-head, .resident-person,
+.resident-request-date, .resident-history > summary, .resident-pager, .resident-list-footer {
+  display: flex; align-items: center; gap: 10px;
+}
+.resident-toolbar { margin-bottom: 22px; gap: 20px; }
+.resident-page > h1 { margin: 0 0 14px; font-size: 27px; letter-spacing: -.8px; }
+.resident-toolbar .button { margin-left: auto; min-height: 44px; font-size: 12px; }
+.resident-house { position: relative; flex: 1; min-width: 0; max-width: 620px; background: white; border: 1px solid #dce6e1; border-radius: 11px; padding-left: 12px; gap: 8px; }
+.resident-house:focus-within { border-color: #84a490; box-shadow: 0 0 0 3px #145c5010; }
+.resident-house label { display: flex; align-items: center; gap: 7px; color: var(--teal); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.resident-house input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; box-shadow: none; color: var(--ink); font-size: 13px; background: white; height: 44px; text-overflow: ellipsis; }
+.resident-house button { padding: 0; width: 38px; height: 40px; display: grid; place-items: center; border: none; background: transparent; color: var(--teal); cursor: pointer; }
+.resident-house input[aria-expanded="true"] + button svg { transform: rotate(180deg); }
+.resident-house-options { position: absolute; z-index: 5; inset: calc(100% + 6px) -1px auto; max-height: min(340px, 42dvh); overflow-y: auto; overscroll-behavior: contain; background: white; border: 1px solid #dce6e1; border-radius: 12px; padding: 5px; box-shadow: 0 8px 24px #153b301a; }
+.resident-house-options > div { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.resident-house-options [role="option"] { cursor: pointer; }
+.resident-house-options [aria-selected="true"] { box-shadow: inset 3px 0 var(--teal); color: var(--teal); background: #f5f9f7; }
+.resident-house-options [role="option"]:hover, .resident-house-options .highlighted { background: var(--teal-soft); }
+.resident-house-options small { display: block; margin-top: 3px; color: var(--secondary); font-size: 12px; }
+.resident-house-options span { display: inline-block; margin-left: 8px; background: #fff3df; color: #924a04; font-size: 11px; padding: 2px 7px; border-radius: 12px; }
+.resident-columns { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(306px, 1fr); align-items: start; gap: 18px; }
+.resident-panel { min-width: 0; background: white; border-radius: 17px; border: 1px solid #dfe9e3; overflow-wrap: anywhere; }
+.resident-list { container-type: inline-size; }
+.resident-heading { flex-wrap: wrap; padding: 18px var(--edge) 14px; }
+.resident-heading h2 { margin: 0; font-size: 17px; letter-spacing: -.4px; }
+.resident-heading > svg { background: var(--teal-soft); color: var(--teal); width: 34px; height: 34px; padding: 8px; border-radius: 11px; }
+.resident-heading > span { background: #eff5f2; color: var(--teal); font-size: 12px; font-weight: 500; padding: 1px 9px; border-radius: 12px; }
+.resident-search { position: relative; margin-left: auto; }
+.resident-search svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); width: 16px; color: var(--secondary); }
+.resident-search input { width: 100%; border: 1px solid #dce6e1; background: white; padding: 0 10px 0 35px; font-size: 12px; border-radius: 10px; height: 38px; }
+.resident-tabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 var(--edge) 13px; }
+.resident-tabs button { border: none; border-radius: 9px; padding: 8px 10px; font-size: 12px; background: none; color: var(--secondary); cursor: pointer; }
+.resident-tabs button:hover, .resident-tabs button[aria-pressed="true"] { background: var(--teal-soft); color: var(--teal); }
+.resident-tabs button[aria-pressed="true"] { font-weight: 600; }
+.resident-page .pill { font-size: 10px; padding: 3px 7px; }
+.resident-page .button.small { min-height: 35px; font-size: 11px; }
+.resident-row, .resident-history, .resident-list-footer, .resident-list .resident-empty { border-top: 1px solid var(--line); }
+.resident-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(110px, 1fr) 128px; align-items: center; gap: 8px 13px; padding: 16px var(--edge); }
+.resident-actions .button { width: 100%; }
+.resident-person .avatar { width: 36px; height: 36px; flex-shrink: 0; font-size: 12px; background: var(--teal-soft); color: var(--teal); }
+.resident-row small { display: block; font-size: 11px; color: var(--secondary); margin-top: 3px; }
+.resident-identity { grid-column: 1/-1; margin-left: 46px; font-size: 11px; color: var(--secondary); }
+.resident-identity summary { display: inline list-item; cursor: pointer; color: var(--teal); margin-right: 8px; }
+.resident-empty { margin: 0; padding: 16px var(--edge) 24px; color: var(--secondary); }
+.resident-joins .resident-heading > svg, .resident-joins .resident-heading > span { background: #fff3df; color: #924a04; }
+.resident-joins .resident-heading > span { margin-left: auto; font-size: 10px; padding: 4px 8px; }
+.resident-request { margin: 0 var(--edge) 13px; padding: 15px; border: 1px solid #f1e4cc; background: #fffcf6; border-radius: 13px; font-size: 12px; }
+.resident-request-head { justify-content: space-between; margin-bottom: 5px; }
+.resident-request-head strong { font-size: 14px; }
+.resident-request-head .pill { flex-shrink: 0; }
+.resident-request-date { margin-top: 9px; color: var(--secondary); gap: 6px; }
+.resident-request-date svg, .resident-history svg { width: 16px; height: 16px; }
+.resident-message summary { cursor: pointer; color: var(--teal); margin-top: 6px; }
+.resident-request p { margin: 6px 0 0; color: var(--secondary); }
+.resident-request .table-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.resident-request .button { flex: 1 0 auto; }
+.resident-history > summary { justify-content: space-between; list-style: none; cursor: pointer; padding: 13px var(--edge); font-weight: 500; color: var(--teal); }
+.resident-history > summary::-webkit-details-marker { display: none; }
+.resident-history[open] > summary svg { transform: rotate(180deg); }
+.resident-history .resident-request { border-color: var(--line); background: #fafcfb; }
+.resident-pager, .resident-list-footer { flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px var(--edge); color: var(--secondary); font-size: 11px; }
+.resident-list-footer .resident-pager { padding: 0; }
+.resident-list-footer select { border: 1px solid var(--line); border-radius: 7px; background: white; padding: 5px; }
+@container (max-width: 640px) {
+  .resident-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .resident-row .resident-actions { justify-self: end; }
+  .resident-search { width: 100%; }
+  .resident-dates { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .resident-identity { margin: 0; }
+}
+@container (max-width: 410px) {
+  .resident-tabs { justify-content: space-between; gap: 2px; }
+  .resident-tabs button { padding: 8px 4px; font-size: 10px; }
+  .resident-row { gap: 9px; font-size: 12px; }
+  .resident-person { gap: 6px; }
+  .resident-person .avatar { width: 29px; height: 29px; font-size: 10px; }
+  .resident-row .button.small { padding-inline: 6px; font-size: 10px; }
+}
+@media (max-width: 950px) {
+  .resident-columns { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .resident-joins { grid-row: 1; }
+  .resident-heading { padding-block: 12px; gap: 7px; }
+  .resident-heading h2 { font-size: 15px; }
+  .resident-heading > svg { width: 30px; height: 30px; padding: 6px; }
+  .resident-request { padding: 10px 12px; margin-bottom: 10px; }
+  .resident-history > summary { padding-block: 9px; }
+  .resident-request-date { margin-top: 5px; }
+  .resident-toolbar { gap: 10px; margin-bottom: 14px; }
+  .resident-page > h1 { margin-bottom: 10px; font-size: 21px; }
+}
+@media (max-width: 650px) {
+  .resident-toolbar { flex-wrap: wrap; }
+  .resident-toolbar .button { width: 100%; min-height: 38px; font-size: 11px; padding: 7px 10px; }
+  .resident-house { flex-basis: 100%; }
+  .resident-house input { height: 40px; font-size: 12px; }
+  .resident-page { --edge: 12px; }
+}

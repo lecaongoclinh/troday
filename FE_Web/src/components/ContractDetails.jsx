@@ -1,5 +1,5 @@
 import { useApp } from '../context/AppContext';
-import { dateLabel, money, visibleContracts } from '../data/selectors';
+import { contractLocation, dateLabel, money, visibleContracts } from '../data/selectors';
 import { Badge, Button, Empty, Icon } from './ui';
 
 export function ServiceTerms({ terms }) {
@@ -35,7 +35,7 @@ export default function ContractDetails({ id }) {
           <div className="invoice-detail">
             <div><span>Bên cho thuê</span><strong>{person(contract.ownerId).name}</strong></div>
             <div><span>Đại diện bên thuê</span><strong>{contract.tenantId ? person(contract.tenantId).name : 'Chưa có thông tin đại diện'}</strong></div>
-            <div><span>Phòng thuê</span><strong>{room(contract.roomId)?.code} · {house(room(contract.roomId)?.houseId)?.name}</strong></div>
+            <div><span>Phòng thuê</span><strong>{contractLocation(contract, room, house)}</strong></div>
             <div><span>Thời hạn</span><strong>{dateLabel(contract.start)} — {dateLabel(contract.end)}</strong></div>
             <div><span>Tiền phòng / tháng</span><strong>{money(contract.rent)}</strong></div>
             <div><span>Tiền đặt cọc</span><strong>{money(contract.deposit)}</strong></div>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { attendanceWarning } from '../../../shared/api/viewing.ts';
 import { useApp } from '../context/AppContext';
 import { PostContent } from '../components/PostContent';
 import { SearchChoice } from '../components/SearchChoice';
@@ -173,17 +174,23 @@ export function ViewingProposalActions({ viewing: v }) {
 export function ViewingActions({ viewing: v }) {
   const { role, me, patch, openDialog } = useApp();
   if (role === 'landlord' ? v.ownerId !== me : v.tenantId !== me) return null;
-  return <>{v.status === 'SCHEDULED' && <>{role === 'landlord' && <><Button variant="small primary" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'COMPLETED', title: 'Xác nhận đã xem phòng' })}>Đã đến xem</Button><Button variant="small" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'NO_SHOW', title: 'Ghi nhận không đến' })}>Không đến</Button></>}<Button variant="small" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'CANCELLED', title: 'Hủy lịch xem', reason: true })}>Hủy lịch</Button></>}
+  function confirmAttendance(outcome) {
+    const warning = attendanceWarning(outcome, v);
+    if (warning) return openDialog('viewing-warning', warning);
+    openDialog('decision', {
+      collection: 'viewings', id: v.id,
+      status: outcome === 'ATTENDED' ? 'COMPLETED' : 'NO_SHOW',
+      title: outcome === 'ATTENDED' ? 'Xác nhận đã xem phòng' : 'Ghi nhận không đến',
+    });
+  }
+  return <>{v.status === 'SCHEDULED' && <>
+    {role === 'landlord' && <>
+      <Button variant="small primary" onClick={() => confirmAttendance('ATTENDED')}>Đã đến xem</Button>
+      <Button variant="small" onClick={() => confirmAttendance('NO_SHOW')}>Không đến</Button>
+    </>}
+    <Button variant="small" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'CANCELLED', title: 'Hủy lịch xem', reason: true })}>Hủy lịch</Button>
+  </>}
     {v.status === 'COMPLETED' && v.decision === 'WAITING' && role === 'tenant' && <><Button variant="small primary" onClick={() => patch('viewings', v.id, { decision: 'AGREED' })}>Đồng ý thuê</Button><Button variant="small" onClick={() => patch('viewings', v.id, { decision: 'DECLINED' })}>Không thuê</Button></>}
     {v.status === 'COMPLETED' && v.decision === 'AGREED' && role === 'tenant' && <Button variant="small" onClick={() => patch('viewings', v.id, { decision: 'WITHDRAWN' })}>Rút quyết định thuê</Button>}
     {v.status === 'COMPLETED' && v.decision === 'AGREED' && role === 'landlord' && <Button variant="small primary" onClick={() => openDialog('contract', { viewingId: v.id, roomId: v.roomId })}>Lập hợp đồng</Button>}</>;
-}
-
-export function Viewings() {
-  const { data, route, role, me, room, person, openDialog, setListQuery } = useApp();
-  const tab = route.listQuery.status || 'all';
-  const visible = list => list.filter(v => role === 'landlord' ? v.ownerId === me : v.tenantId === me);
-  const proposals = visible(data.viewingProposals);
-  const rows = visible(data.viewings);
-  return <><PageHeader title="Lịch xem phòng" description="Một cuộc hẹn nhỏ, một khởi đầu mới.">{role === 'landlord' && <Button variant="primary" icon="plus" onClick={() => openDialog('viewing')}>Tạo lịch xem</Button>}</PageHeader>{proposals.length > 0 && <Section title="Đề nghị lịch xem"><Table rows={proposals} columns={[{ label: 'Phòng', render: v => room(v.roomId)?.code }, { label: 'Lịch đề nghị', render: v => `${v.time} · ${dateLabel(v.date)}` }, { label: 'Người thuê', render: v => person(v.tenantId).name }, { label: 'Trạng thái', render: v => <Badge status={v.status} /> }, { actions: true, render: v => <div className="table-actions"><ViewingProposalActions viewing={v} /></div> }]} /></Section>}<div className="filter-bar"><Tabs value={tab} onChange={value => setListQuery({ status: value === 'all' ? '' : value })} items={ [['all', 'Tất cả'], ['SCHEDULED', 'Sắp tới'], ['COMPLETED', 'Đã xem'], ['CANCELLED', 'Đã hủy']] } /></div><Table rows={rows} columns={[{ label: 'Phòng', render: v => <><strong>{room(v.roomId)?.code}</strong><span className="cell-sub">{room(v.roomId)?.title}</span></> }, { label: 'Thời gian', render: v => <><strong>{v.time}</strong><span className="cell-sub">{dateLabel(v.date)}</span></> }, { label: role === 'landlord' ? 'Người thuê' : 'Chủ trọ', render: v => person(role === 'landlord' ? v.tenantId : v.ownerId).name }, { label: 'Trạng thái', render: v => <><Badge status={v.status} />{v.status === 'COMPLETED' && <span className="cell-sub"><Badge status={v.decision} /></span>}{v.reason && <span className="cell-sub">{v.reason}</span>}</> }, { actions: true, render: v => <div className="table-actions"><ViewingActions viewing={v} /></div> }]} /></>;
 }

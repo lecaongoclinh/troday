@@ -391,7 +391,7 @@ export function OperationScreen({
                 ),
             };
             if (e.id === "API-116") {
-                await downloadResidents(client);
+                await downloadResidents(client, String(body.houseId));
                 notify("Đã chuẩn bị tệp danh sách người ở.");
                 navigation.goBack();
                 return;
@@ -815,6 +815,7 @@ export function OperationScreen({
                 title={
                     attempt.current.uncertain
                         ? "Thử lại cùng nội dung"
+                        : e.id === "API-116" ? "Tải tệp CSV"
                         : acceptingViewing ? "Xác nhận lịch hẹn"
                         : invitingRoommate ? "Đồng ý và gửi lời mời"
                         : newContract ? "Gửi hợp đồng xác nhận"

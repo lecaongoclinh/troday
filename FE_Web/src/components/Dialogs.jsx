@@ -94,6 +94,12 @@ function DialogContent() {
   const save = (collection, item, values) => upsert(collection, { ...item, ...values });
   const houses = ownHouses(data, me), rooms = ownRooms(data, me);
   switch (d.type) {
+    case 'viewing-warning': return <div className="viewing-warning">
+      <Icon name="calendar-days" />
+      <h2 id="app-dialog-title">{d.message}</h2>
+      <p>{d.hint}</p>
+      <Button variant="primary" onClick={closeDialog}>Đã hiểu</Button>
+    </div>;
     case 'help': return <Frame title="Chào bạn, trọDay đây!"><p>Tìm phòng, lưu tin yêu thích, hẹn xem và kết nối bạn ở ghép. Đăng nhập để sử dụng các chức năng của tài khoản.</p></Frame>;
     case 'menu': return <Frame title="Không gian của bạn"><div className="mobile-menu-grid">{NAV[role].map(([view, label, icon]) => <Button key={view} icon={icon} onClick={() => navigate(view)}>{label}</Button>)}</div><div className="form-actions"><Button onClick={app.session ? logout : () => navigate('login')}>{app.session ? 'Đăng xuất' : 'Đăng nhập / Đăng ký'}</Button></div></Frame>;
     case 'notifications': return <Frame title="Thông báo"><Notifications /></Frame>;

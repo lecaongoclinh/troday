@@ -12,6 +12,7 @@ import {
     safeHttpUrl,
 } from "../api/client.ts";
 import { residentsCsv } from "../api/csv.ts";
+import { attendanceWarning } from "../api/viewing.ts";
 import { roomSearchDraft, roomSearchProfileBody } from "../api/room-search-profile.ts";
 import type { Endpoint } from "../api/types.ts";
 const catalog = JSON.parse(
@@ -434,6 +435,36 @@ test("invoice PATCH without items cannot trigger BE destructive replaceItems beh
         (err: ApiError) => err.code === "INVOICE_ITEMS_REQUIRED",
     );
     assert.equal(calls, 0);
+});
+test("attendance is available from the exact start of the viewing in Vietnam", () => {
+    const start = Date.parse("2026-12-25T03:00:00Z");
+    for (const value of ["2026-12-25T10:00:00", "2026-12-25T10:00:00+07:00", "2026-12-25T03:00:00Z"]) {
+        const viewing = { startsAt: value, endsAt: "2026-12-25T11:00:00" };
+        const end = start + 3600000;
+        for (const action of ["ATTENDED", "NO_SHOW"] as const) {
+            assert.equal(attendanceWarning(action, viewing, start - 1)?.message, "Chưa đến lịch hẹn xem phòng.");
+        }
+        assert.equal(attendanceWarning("ATTENDED", viewing, start), undefined);
+        assert.equal(attendanceWarning("NO_SHOW", viewing, start)?.message, "Lịch hẹn xem phòng chưa kết thúc.");
+        assert.equal(attendanceWarning("NO_SHOW", viewing, end - 1)?.message, "Lịch hẹn xem phòng chưa kết thúc.");
+        assert.equal(attendanceWarning("NO_SHOW", viewing, end), undefined);
+        assert.equal(attendanceWarning("ATTENDED", viewing, end), undefined);
+    }
+    assert.equal(attendanceWarning("ATTENDED", {}, start), undefined);
+});
+test("only viewing time conflicts are translated to attendance warnings", async () => {
+    for (const [outcome, detail, expected] of [
+        ["ATTENDED", "Attendance cannot precede the appointment", "Chưa đến lịch hẹn xem phòng."],
+        ["NO_SHOW", "No-show can only be recorded after the appointment ends", "Lịch hẹn xem phòng chưa kết thúc."],
+        ["NO_SHOW", "Only the owner may record viewing attendance", "Dữ liệu hoặc trạng thái đã thay đổi. Hãy tải lại trước khi tiếp tục."],
+    ]) {
+        const api = client(() => Response.json({ success: false, detail }, { status: 409 }));
+        api.token = "opaque";
+        await assert.rejects(
+            api.request(e(98), { params: { viewingId: "701" }, body: { outcome }, idempotencyKey: "attendance-test" }),
+            (err: ApiError) => err.status === 409 && err.message === expected,
+        );
+    }
 });
 test("appointment offset is converted to Vietnam wall time without changing the instant", async () => {
     let body: any;
