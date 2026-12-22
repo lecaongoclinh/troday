@@ -48,6 +48,12 @@ function DialogContent() {
   const save = (collection, item, values) => upsert(collection, { ...item, ...values });
   const houses = ownHouses(data, me), rooms = ownRooms(data, me);
   switch (d.type) {
+    case 'viewing-warning': return <div className="viewing-warning">
+      <Icon name="calendar-days" />
+      <h2 id="app-dialog-title">{d.message}</h2>
+      <p>{d.hint}</p>
+      <Button variant="primary" onClick={closeDialog}>Đã hiểu</Button>
+    </div>;
     case 'help': return <Frame title="Chào bạn, trọDay đây!"><p>Tìm phòng, lưu tin yêu thích, hẹn xem và kết nối bạn ở ghép. Đăng nhập để sử dụng các chức năng của tài khoản.</p></Frame>;
     case 'menu': return <Frame title="Không gian của bạn"><div className="mobile-menu-grid">{NAV[role].map(([view, label, icon]) => <Button key={view} icon={icon} onClick={() => navigate(view)}>{label}</Button>)}</div><div className="form-actions"><Button onClick={app.session ? logout : () => navigate('login')}>{app.session ? 'Đăng xuất' : 'Đăng nhập / Đăng ký'}</Button></div></Frame>;
     case 'notifications': return <Frame title="Thông báo"><div className="notification-list">{data.notifications.map(n => <div key={n.id} className={`notification-item ${n.read ? '' : 'unread'}`}><Icon name="bell" /><div><p>{n.text}</p>{!n.read && <Button onClick={() => app.patch('notifications', n.id, { read: true })}>Đánh dấu đã đọc</Button>}{n.resourceId && <Button variant="text-button" onClick={() => n.resourceType === 'OCCUPANT_JOIN_REQUEST' ? navigate('contracts') : navigate(({ CONVERSATION: 'chats', CONTRACT: 'contracts', INVOICE: 'invoices', VIEWING: 'viewings', ROOM_VIEWING: 'viewings' })[n.resourceType] || 'profile', n.resourceId)}>Xem nội dung</Button>}</div></div>)}{!data.notifications.length && <Empty title="Chưa có thông báo" />}</div><div className="form-actions"><Button onClick={() => run(() => execute(() => send('/me/notifications/read-all')))}>Đọc tất cả</Button></div></Frame>;

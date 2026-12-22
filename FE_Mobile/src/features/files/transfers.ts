@@ -3,21 +3,22 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import type { ApiClient } from "../../api/client";
 import { endpoint } from "../../api/catalog";
-import { residentsCsv } from "../../../../shared/api/csv.ts";
 
-export async function downloadResidents(client: ApiClient) {
-    const result = await client.request(endpoint(116), { response: "csv" });
-    const content = typeof result.data === "string" ? result.data : residentsCsv(result.data);
+export async function downloadResidents(client: ApiClient, houseId: string) {
+    const result = await client.request(endpoint(116), { response: "csv", query: { houseId } });
+    if (typeof result.data !== "string") throw new Error("Tệp danh sách người ở không hợp lệ.");
+    const content = "\uFEFF" + result.data.replace(/^\uFEFF/, "");
+    const filename = `troday-nguoi-o-nha-${houseId}.csv`;
     if (Platform.OS === "web") {
         const blob = new Blob([content], { type: "text/csv;charset=utf-8" }),
             url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = "troday-danh-sach-nguoi-o.csv";
+        anchor.download = filename;
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     } else {
-        const target = new File(Paths.cache, "troday-danh-sach-nguoi-o.csv");
+        const target = new File(Paths.cache, filename);
         target.create({ overwrite: true });
         target.write(content);
         if (await Sharing.isAvailableAsync())

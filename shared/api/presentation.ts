@@ -1,5 +1,6 @@
 import { displayFieldValue, label, labels, values } from "./labels.ts";
 import { isRecord } from "./types.ts";
+import { viewingTimeErrors } from "./viewing.ts";
 
 export function snapshotText(
     value: unknown,
@@ -96,6 +97,7 @@ export function endpointTitle(id: string, fallback: string): string {
 }
 
 const systemText: Record<string, string> = {
+    ...viewingTimeErrors,
     "Contract confirmation requested": "Yêu cầu xác nhận hợp đồng",
     "Contract representative changed": "Thay đổi đại diện hợp đồng",
     "House verification pending": "Hồ sơ quyền cho thuê chờ duyệt",

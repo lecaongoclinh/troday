@@ -8,6 +8,7 @@ import com.troday.api.exception.DomainException;
 import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ResidentQueries;
+import com.troday.api.repository.projection.ResidentExport;
 
 import jakarta.transaction.Transactional;
 
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -64,10 +66,6 @@ public class ResidentService {
                         .map(this::memberData)
                         .toList(),
                 r);
-    }
-
-    public Object export(OperationContext r) {
-        return residents(r);
     }
 
     public Map<String, Object> joinList(OperationContext r) {
@@ -341,38 +339,58 @@ public class ResidentService {
     }
 
     public byte[] exportCsv(OperationContext r) {
-        Long owner = r.actor().requireUserId();
-        StringBuilder csv = new StringBuilder("\uFEFFMã,Hợp đồng,Phòng,Họ tên,Ngày vào ở\r\n");
-        for (RoomTenant m : members.findAll()) {
-            Contract c = contracts.findById(m.getContractId()).orElse(null);
-            if (c == null
-                    || !Objects.equals(c.getLandlordId(), owner)
-                    || !"ACTIVE".equals(m.getStatus())) continue;
-            if (r.parameter("houseId") != null
-                    && !r.parameter("houseId").equals(String.valueOf(c.getHouseId()))) continue;
-            if (r.parameter("roomId") != null
-                    && !r.parameter("roomId").equals(String.valueOf(m.getRoomId()))) continue;
-            String q = Objects.toString(r.parameter("q"), "").toLowerCase(Locale.ROOT);
-            if (!m.getFullName().toLowerCase(Locale.ROOT).contains(q)) continue;
-            csv.append(csvCell(m.getId()))
-                    .append(',')
-                    .append(csvCell(m.getContractId()))
-                    .append(',')
-                    .append(csvCell(m.getRoomId()))
-                    .append(',')
-                    .append(csvCell(m.getFullName()))
-                    .append(',')
-                    .append(csvCell(m.getMoveInDate()))
-                    .append("\r\n");
+        long owner = r.actor().requireUserId();
+        long houseId = exportId(r.parameter("houseId"), "nhà trọ");
+        Long roomId = r.parameter("roomId") == null ? null : exportId(r.parameter("roomId"), "phòng");
+        ResidentExport house = queries.findExportHouse(owner, houseId)
+                .orElseThrow(() -> notFound("Không tìm thấy nhà trọ của bạn."));
+        List<ResidentExport.Occupant> occupants = queries.findActiveOccupantsForExport(
+                owner, houseId, roomId, Objects.toString(r.parameter("q"), "").strip());
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        csvRow(csv, "DANH SÁCH NGƯỜI ĐANG Ở");
+        csvRow(csv, "Nhà trọ", house.houseName());
+        csvRow(csv, "Địa chỉ", house.address());
+        csvRow(csv, "Ngày xuất", LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")), "Tổng số người", occupants.size());
+        csvRow(csv, (Object[]) CSV_COLUMNS);
+        int index = 0;
+        for (ResidentExport.Occupant m : occupants) {
+            String gender = switch (Objects.toString(m.gender(), "")) {
+                case "MALE" -> "Nam";
+                case "FEMALE" -> "Nữ";
+                case "OTHER" -> "Khác";
+                default -> Objects.toString(m.gender(), "");
+            };
+            csvRow(csv, ++index, m.contractNumber(), m.roomNumber(), m.fullName(),
+                    m.representative() ? "Đại diện hợp đồng" : "Thành viên", m.moveInDate(),
+                    m.phone(), m.email(), m.dateOfBirth(), gender, m.contractEnd());
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private String csvCell(Object value) {
-        String s = Objects.toString(value, "");
-        if (!s.stripLeading().isEmpty() && "=+@-".indexOf(s.stripLeading().charAt(0)) >= 0)
-            s = "'" + s;
-        return "\"" + s.replace("\"", "\"\"") + "\"";
+    private long exportId(String value, String label) {
+        try {
+            long id = Long.parseLong(value);
+            if (id > 0) return id;
+        } catch (NumberFormatException ignored) {
+        }
+        throw bad("Vui lòng chọn " + label + " hợp lệ.");
+    }
+
+    private static final DateTimeFormatter CSV_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final String[] CSV_COLUMNS = {
+        "STT", "Mã hợp đồng", "Phòng", "Họ và tên người ở", "Vai trò", "Ngày vào ở",
+        "Số điện thoại", "Email", "Ngày sinh", "Giới tính", "Ngày hết hạn hợp đồng"
+    };
+
+    private void csvRow(StringBuilder csv, Object... values) {
+        StringJoiner row = new StringJoiner(",");
+        for (int i = 0; i < CSV_COLUMNS.length; i++) {
+            Object value = i < values.length ? values[i] : null;
+            String text = value instanceof LocalDate date ? date.format(CSV_DATE) : Objects.toString(value, "");
+            if (text.stripLeading().matches("(?s)^[=+@-].*")) text = "'" + text;
+            row.add("\"" + text.replace("\"", "\"\"") + "\"");
+        }
+        csv.append(row).append("\r\n");
     }
 
     private Contract access(OperationContext r, Long cid) {

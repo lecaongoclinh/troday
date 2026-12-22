@@ -24,7 +24,6 @@ import {
     childSchema,
 } from "../../../shared/api/validation.ts";
 import { money, dateTime } from "../../../shared/api/format.ts";
-import { residentsCsv } from "../../../shared/api/csv.ts";
 import {
     Badge,
     Button,
@@ -900,6 +899,7 @@ function Operation({ operation }) {
         try {
             const response = await app.client.request(spec, {
                 params,
+                ...(spec.id === "API-116" && { query: { houseId: body.houseId }, response: "csv" }),
                 body: spec.method === "GET" ? undefined : body,
             });
             setResult(response.data);
@@ -915,7 +915,7 @@ function Operation({ operation }) {
                         ),
                     );
             if (spec.id === "API-116") {
-                downloadCsv(residentsCsv(response.data));
+                downloadCsv(response.data, body.houseId);
                 app.closeDialog();
                 app.notify("Đã xuất danh sách cư dân.");
             } else if (spec.id === "API-022")
@@ -970,7 +970,7 @@ function Operation({ operation }) {
         setErrors(next);
         if (Object.keys(next).length) return;
         if (spec.method === "GET") {
-            void execute();
+            void execute(checked.body);
             return;
         }
         setConfirm(checked.body);
@@ -1309,13 +1309,14 @@ function ReferenceField({ field, value, update, scope }) {
         </>
     );
 }
-function downloadCsv(content) {
+function downloadCsv(content, houseId) {
+    if (typeof content !== "string") throw new Error("Tệp danh sách người ở không hợp lệ.");
     const url = URL.createObjectURL(
-        new Blob([content], { type: "text/csv;charset=utf-8" }),
+        new Blob(["\uFEFF", content.replace(/^\uFEFF/, "")], { type: "text/csv;charset=utf-8" }),
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "residents.csv";
+    a.download = `troday-nguoi-o-nha-${houseId}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

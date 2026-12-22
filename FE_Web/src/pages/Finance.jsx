@@ -1,21 +1,8 @@
 import { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import OccupantJoinRequests from '../components/OccupantJoinRequests';
-import { exportResidents, isOnListPage } from '../data/api';
+import { isOnListPage } from '../data/api';
 import { dateLabel, money, totalInvoice } from '../data/selectors';
-import { Avatar, Badge, Button, PageHeader, Table, Tabs } from '../components/ui';
-
-export function Residents() {
-  const { data, route, me, room, openDialog, run, setListQuery } = useApp();
-  const filter = route.listQuery.status || 'all';
-  const contracts = data.contracts.filter(c => c.ownerId === me);
-  const residents = data.residents.map(m => ({ ...m, representative: !!m.tenantId && m.tenantId === contracts.find(c => c.id === m.contractId)?.tenantId }));
-  const exportCSV = () => run(async () => {
-    const url = URL.createObjectURL(await exportResidents());
-    const a = document.createElement('a'); a.href = url; a.download = 'troday-danh-sach-nguoi-o.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'Đã xuất danh sách người ở.');
-  return <><PageHeader title="Người ở" description="Quản lý cư trú và những người đang gọi nơi đây là nhà."><Button icon="download" onClick={exportCSV}>Xuất danh sách</Button></PageHeader><div className="filter-bar"><Tabs value={filter} onChange={value => setListQuery({ status: value === 'all' ? '' : value })} items={ [['ACTIVE', 'Đang ở'], ['PLANNED', 'Chờ vào ở'], ['LEFT', 'Đã rời phòng'], ['all', 'Tất cả']] } /></div><Table rows={residents} columns={[{ label: 'Người ở', render: m => <div className="room-row"><Avatar id={m.tenantId} /><div><strong>{m.name}</strong><span className="cell-sub">{m.representative ? 'Đại diện hợp đồng' : 'Thành viên'}</span></div></div> }, { label: 'Phòng', render: m => room(m.roomId)?.code }, { label: 'Giấy tờ', key: 'identity' }, { label: 'Ngày vào ở', render: m => dateLabel(m.moveIn) }, { label: 'Trạng thái', render: m => <Badge status={m.status} /> }, { actions: true, render: m => m.status === 'ACTIVE' ? <Button variant="small" onClick={() => openDialog('move-out', { id: m.id, contractId: m.contractId })}>Ghi nhận rời phòng</Button> : m.status === 'PLANNED' ? <Button variant="small primary" onClick={() => openDialog('move-in', { id: m.contractId })}>Xác nhận vào ở</Button> : null }]} /><OccupantJoinRequests /></>;
-}
+import { Badge, Button, PageHeader, Table, Tabs } from '../components/ui';
 
 export function Invoices() {
   const { data, route, role, me, room, contract, openDialog, setListQuery } = useApp();

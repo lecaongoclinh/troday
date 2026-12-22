@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { primaryEndpoint } from '../data/api';
 import { Button } from './ui';
 
-export default function ListControls({ busy = false }) {
+export default function ListControls({ busy = false, searchLabel = 'Tìm trong danh sách' }) {
   const { data, route, setListQuery, loading: fetching } = useApp();
   const loading = busy || fetching;
   const [query, setQuery] = useState(route.listQuery?.q || '');
@@ -13,7 +13,7 @@ export default function ListControls({ busy = false }) {
   if (!page || (!recommendationPage && page.endpoint !== primaryEndpoint(route))) return null;
   return <section className="server-list-controls" aria-label="Tìm kiếm và phân trang">
     {route.view !== 'discover' && <form onSubmit={e => { e.preventDefault(); setListQuery({ q: query.trim(), page: 1 }); }}>
-      <input aria-label="Tìm trong danh sách" placeholder="Tìm trong danh sách…" value={query} onChange={e => setQuery(e.target.value)} />
+      <input aria-label={searchLabel} placeholder={searchLabel + "…"} value={query} onChange={e => setQuery(e.target.value)} />
       <Button type="submit" disabled={loading}>Tìm kiếm</Button>
     </form>}
     <div className="list-paging">

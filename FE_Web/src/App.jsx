@@ -5,9 +5,11 @@ import ListControls from './components/ListControls';
 import Discover from './pages/Discover';
 import Dashboard from './pages/Dashboard';
 import Auth from './pages/Auth';
-import { RoomDetail, Properties, Services, Listings, Viewings } from './pages/Rentals';
+import { RoomDetail, Properties, Services, Listings } from './pages/Rentals';
+import Viewings from './pages/Viewings';
 import Contracts from './pages/Contracts';
-import { Residents, Invoices } from './pages/Finance';
+import { Invoices } from './pages/Finance';
+import Residents from './pages/Residents';
 import { Chats, Roommates, Profile } from './pages/Community';
 import { Verifications, Moderation, PostReviewDetail, Templates, Reports, Users, Audit } from './pages/Admin';
 import { Button, Empty } from './components/ui';
@@ -17,5 +19,5 @@ export default function App() {
   const { route, toast, session, booting, loading, loadError, data, reload } = useApp();
   const Screen = route.view === 'detail' && route.role === 'admin' ? PostReviewDetail : screens[route.view] || Discover;
   const needsLogin = !session && !['discover', 'detail'].includes(route.view);
-  return <>{booting ? <Empty title="Đang kiểm tra phiên đăng nhập…" /> : AUTH_VIEWS.includes(route.view) || needsLogin ? <Auth key={needsLogin ? 'login' : route.view} /> : <Layout>{loadError || data.errors.length ? <div className="flow-banner" role="alert"><p>{loadError || `Chưa tải được một phần dữ liệu. ${data.errors[0].message}`}</p><Button onClick={() => reload()}>Thử tải lại</Button></div> : null}{route.view !== 'discover' && <ListControls />}{loading && <p role="status" className="muted">Đang tải dữ liệu…</p>}<div aria-busy={loading}><Screen key={`${session?.user.id || 'guest'}:${route.role}:${route.view}`} favorites={route.view === 'favorites'} /></div></Layout>}<Dialogs /><div className={`toast ${toast ? 'show' : ''}`} role="status" aria-live="polite">{toast}</div></>;
+  return <>{booting ? <Empty title="Đang kiểm tra phiên đăng nhập…" /> : AUTH_VIEWS.includes(route.view) || needsLogin ? <Auth key={needsLogin ? 'login' : route.view} /> : <Layout>{loadError || data.errors.length ? <div className="flow-banner" role="alert"><p>{loadError || `Chưa tải được một phần dữ liệu. ${data.errors[0].message}`}</p><Button onClick={() => reload()}>Thử tải lại</Button></div> : null}{!['discover', 'contracts'].includes(route.view) && <ListControls />}{loading && <p role="status" className="muted">Đang tải dữ liệu…</p>}<div aria-busy={loading}><Screen key={`${session?.user.id || 'guest'}:${route.role}:${route.view}`} favorites={route.view === 'favorites'} /></div></Layout>}<Dialogs /><div className={`toast ${toast ? 'show' : ''}`} role="status" aria-live="polite">{toast}</div></>;
 }

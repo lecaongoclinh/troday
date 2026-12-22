@@ -279,10 +279,11 @@ export function managementModel(
             ...base,
             icon: "user",
             title: personName(item) ?? "Thành viên hợp đồng",
-            subtitle:
-                item.representative || item.isRepresentative
-                    ? "Đại diện hợp đồng"
-                    : "Người ở trong phòng",
+            subtitle: [
+                item.roomCode ? "Phòng " + item.roomCode : undefined,
+                item.contractNumber,
+                item.representative || item.isRepresentative ? "Đại diện hợp đồng" : "Người ở trong phòng",
+            ].filter(Boolean).join(" · "),
             statusText: status === "ACTIVE" ? "Đang ở" : undefined,
             lines: item.moveInDate
                 ? [["Vào ở từ", dateLabel(item.moveInDate)]]

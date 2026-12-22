@@ -43,6 +43,44 @@ public class ResidentQueries {
                         "m.contract_id"));
     }
 
+    public Optional<ResidentExport> findExportHouse(long ownerId, long houseId) {
+        return jdbc.query(
+                        "SELECT name, address FROM rental_houses WHERE landlord_id=? AND id=?",
+                        (rs, index) -> new ResidentExport(rs.getString("name"), rs.getString("address")),
+                        ownerId, houseId)
+                .stream().findFirst();
+    }
+
+    public List<ResidentExport.Occupant> findActiveOccupantsForExport(
+            long ownerId, long houseId, Long roomId, String search) {
+        return jdbc.query(
+                """
+                SELECT c.contract_number, r.room_number, m.full_name,
+                       c.representative_room_tenant_id=m.id AS representative,
+                       m.move_in_date, COALESCE(NULLIF(TRIM(m.phone_number), ''), u.phone_number) AS phone,
+                       u.email, m.date_of_birth, m.gender, c.end_date
+                FROM contracts c
+                JOIN rooms r ON r.id=c.room_id AND r.house_id=c.house_id
+                JOIN room_tenants m ON m.contract_id=c.id AND m.room_id=r.id
+                LEFT JOIN users u ON u.id=m.tenant_id
+                WHERE c.landlord_id=? AND c.house_id=? AND m.status='ACTIVE'
+                  AND (? IS NULL OR r.id=?) AND LOCATE(?, m.full_name)>0
+                ORDER BY r.room_number, c.contract_number, representative DESC, m.full_name, m.id
+                """,
+                (rs, index) -> new ResidentExport.Occupant(
+                        rs.getString("contract_number"),
+                        rs.getString("room_number"),
+                        rs.getString("full_name"),
+                        rs.getBoolean("representative"),
+                        rs.getObject("move_in_date", LocalDate.class),
+                        rs.getString("phone"),
+                        rs.getString("email"),
+                        rs.getObject("date_of_birth", LocalDate.class),
+                        rs.getString("gender"),
+                        rs.getObject("end_date", LocalDate.class)),
+                ownerId, houseId, roomId, roomId, search);
+    }
+
     public boolean existsRoomTenantsForCreateJoin(Long tenantId, Long contractId) {
         return support.exists(
                 "SELECT id FROM room_tenants WHERE tenant_id=? AND (status='ACTIVE' OR"

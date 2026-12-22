@@ -1,3 +1,4 @@
+import { residentHouses } from '../../../shared/api/residents.ts';
 import { displayFieldValue } from '../../../shared/api/labels.ts';
 import { localizeNotification, snapshotText, userFacingError } from '../../../shared/api/presentation.ts';
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
@@ -56,7 +57,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
 export const send = (path, body = {}, method = 'POST') => request(path, { method, body });
 export function userRoles(user) { return (user?.roles || [user?.role]).filter(Boolean).map(r => r.toLowerCase()).filter(r => ['tenant', 'landlord', 'admin'].includes(r)); }
 export function emptyData() {
-  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
+  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residentHouses: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
 }
 export function personData(u) {
   const name = u.fullName || `Người dùng #${u.id}`;
@@ -82,9 +83,9 @@ export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.te
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
 
-export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', properties: '/houses', listings: '/landlord/posts', viewings: '/viewings', contracts: '/contracts', residents: '/residents', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
+export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', properties: '/houses', listings: '/landlord/posts', contracts: '/contracts', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
 export function defaultListQuery(view) {
-  return { page: 1, pageSize: 20, q: '', status: ({ residents: 'ACTIVE', moderation: 'PENDING_REVIEW' })[view] || '' };
+  return { page: 1, pageSize: 20, q: '', status: ({ moderation: 'PENDING_REVIEW' })[view] || '' };
 }
 export async function requestListPage(path, query, options) {
   const url = new URL(path, 'http://local');
@@ -152,7 +153,7 @@ export async function loadData(user, route, signal) {
     const params = new URLSearchParams(route.exploreQuery);
     data.discoveryMode = params.has('useSavedSearch') ? 'saved' : params.has('useProfile') ? 'profile' : null;
   }
-  if (!['profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) {
+  if (!['residents', 'profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) {
     const path = route.view === 'discover' ? primaryEndpoint(route) : '/posts';
     const rows = list(await get(`${path}${route.view === 'discover' && route.exploreQuery ? `?${route.exploreQuery}` : ''}`));
     data.searchPostIds = rows.map(p => id(p.id));
@@ -190,13 +191,12 @@ export async function loadData(user, route, signal) {
       ['/roommate-requests', value => { data.roommateInvites = list(value.items).map(i => ({ ...i, id: id(i.id), senderId: id(i.senderId), receiverId: id(i.receiverId), note: i.message, status: i.endedAt ? 'ENDED' : i.status })); }, { items: [] }],
     );
     if (role === 'landlord') common.push(
-      ['/residents', rows => { data.residents = list(rows).map(memberData); }],
       ['/houses', rows => list(rows).forEach(h => { merge(data.houses, houseData(h, me)); (h.rooms || []).forEach(r => merge(data.rooms, roomData(r))); })],
       ['/landlord/posts', rows => list(rows).forEach(addPost)],
       ['/landlord/dashboard', value => { data.dashboard = value; }, {}],
     );
     if (['landlord', 'admin'].includes(role)) common.push(['/contract-templates', rows => { data.templates = list(rows).map(t => ({ ...t, id: id(t.id) })); }]);
-    const needed = ({ discover: ['/me/favorites', '/me/notifications'], profile: ['/me/notifications','/me/sessions','/me/identity-verifications','/me/landlord-verifications'], users: ['/admin/users','/me/notifications'], audit: ['/admin/moderation-actions','/admin/users','/me/notifications'], reports: ['/admin/reports','/me/notifications'], templates: ['/contract-templates','/me/notifications'], moderation: ['/admin/posts','/me/notifications'], verifications: ['/admin/identity-verifications','/admin/landlord-verifications','/admin/house-verifications','/me/notifications'] })[route.view];
+    const needed = ({ residents: ['/houses', '/contracts', '/occupant-join-requests', '/me/notifications'], discover: ['/me/favorites', '/me/notifications'], profile: ['/me/notifications','/me/sessions','/me/identity-verifications','/me/landlord-verifications'], users: ['/admin/users','/me/notifications'], audit: ['/admin/moderation-actions','/admin/users','/me/notifications'], reports: ['/admin/reports','/me/notifications'], templates: ['/contract-templates','/me/notifications'], moderation: ['/admin/posts','/me/notifications'], verifications: ['/admin/identity-verifications','/admin/landlord-verifications','/admin/house-verifications','/me/notifications'] })[route.view];
     const requests = common.filter(([path]) => !needed || needed.includes(path)).map(async ([path, apply, fallback, optional]) => apply(await get(path, fallback, optional)));
     if (role === 'tenant' || role === 'landlord') {
       requests.push(get('/me/notification-counts', null, true).then(counts => {
@@ -204,6 +204,10 @@ export async function loadData(user, route, signal) {
       }));
     }
     await Promise.all(requests);
+    if (route.view === 'residents') {
+      data.residentHouses = residentHouses(data.houses, data.contracts, data.joinRequests, me);
+      return data;
+    }
     if (role === 'tenant' && route.view === 'contracts' && !data.contracts.some(c => c.status === 'ACTIVE' && c.tenantId === me)) {
       try {
         const active = list(await allPages('/contracts?status=ACTIVE', { signal }));
@@ -341,8 +345,18 @@ export async function openFile(fileId) {
   const response = await fetch(url); if (!response.ok) throw new Error('Không đọc được tệp.');
   const blob = URL.createObjectURL(await response.blob()); const link = document.createElement('a');link.href = blob;link.target = '_blank';link.rel = 'noopener';link.click();setTimeout(() => URL.revokeObjectURL(blob), 60000);
 }
-export async function exportResidents(query = '') {
-  const response = await fetch(`${base}/residents/export${query ? `?${query}` : ''}`, { headers: { Authorization: `Bearer ${storedSession()?.accessToken}` } });
-  if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) throw new Error('Không xuất được danh sách cư dân.');
-  return response.blob();
+export async function exportResidents(houseId) {
+  if (!houseId) throw new Error('Vui lòng chọn nhà trọ.');
+  const response = await fetch(`${base}/residents/export?${new URLSearchParams({ houseId })}`, {
+    headers: { Accept: 'text/csv', Authorization: `Bearer ${storedSession()?.accessToken}` },
+  });
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) {
+    throw new Error('Không xuất được danh sách người ở. Vui lòng kiểm tra nhà trọ đã chọn.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `troday-nguoi-o-nha-${houseId}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

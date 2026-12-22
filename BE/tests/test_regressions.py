@@ -5,6 +5,8 @@ TRODAY_TEST_MYSQL=<mysql executable>; TRODAY_TEST_DB_PORT=33572
 TRODAY_ALLOW_TEST_WRITES=1 python -X utf8 -m unittest discover -s tests -v
 """
 import base64
+import csv
+import io
 import datetime as dt
 from decimal import Decimal
 import hashlib
@@ -73,8 +75,24 @@ class Regressions(unittest.TestCase):
         contracts=rows(data('/contracts',self.tenant['accessToken']))
         self.assertTrue(contracts)
         self.assertEqual(200,call('/contracts/'+str(contracts[0]['id']),self.tenant['accessToken'])[0])
-        status,content,headers=call('/residents/export',self.owner['accessToken'])
+        token=self.owner['accessToken']
+        self.assertEqual(422,call('/residents/export',token)[0])
+        houses=rows(data('/houses',token))
+        self.assertTrue(houses)
+        house=houses[0]
+        path='/residents/export?houseId='+str(house['id'])
+        self.assertEqual(404,call(path,self.tenant['accessToken'])[0])
+        status,content,headers=call(path,token)
         self.assertEqual(200,status);self.assertIn('text/csv',headers['Content-Type']);self.assertTrue(content.startswith(b'\xef\xbb\xbf'))
+        table=list(csv.reader(io.StringIO(content.decode('utf-8-sig'))))
+        self.assertEqual('DANH SÁCH NGƯỜI ĐANG Ở',table[0][0])
+        self.assertEqual(house['name'],table[1][1])
+        self.assertEqual(house['address'],table[2][1])
+        self.assertEqual(['STT','Mã hợp đồng','Phòng','Họ và tên người ở'],table[4][:4])
+        self.assertTrue(all(len(row)==11 for row in table))
+        self.assertEqual([str(i+1) for i in range(len(table)-5)], [row[0] for row in table[5:]])
+        expected=sql("SELECT COUNT(*) FROM room_tenants m JOIN contracts c ON c.id=m.contract_id WHERE m.status='ACTIVE' AND c.house_id="+str(int(house['id'])))
+        self.assertEqual(int(expected),len(table)-5)
 
     def test_03_roles_idempotency_and_house_version(self):
         areas = data('/roommate-areas', self.owner['accessToken'])

@@ -180,6 +180,14 @@ test("legacy English system notifications are localized without changing user co
 
 test("English server errors and technical validation fields have readable Vietnamese presentation", () => {
     assert.equal(
+        userFacingError("No-show can only be recorded after the appointment ends", "Dữ liệu đã thay đổi."),
+        "Lịch hẹn xem phòng chưa kết thúc.",
+    );
+    assert.equal(
+        userFacingError("Attendance cannot precede the appointment", "Dữ liệu đã thay đổi."),
+        "Chưa đến lịch hẹn xem phòng.",
+    );
+    assert.equal(
         userFacingError(
             "Room already has an open contract",
             "Phòng không còn đủ điều kiện.",
