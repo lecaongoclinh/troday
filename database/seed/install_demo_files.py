@@ -19,6 +19,11 @@ def storage_keys():
     keys.update(f"{prefix}HS-{number}.pdf" for number in (38, 43, 44, 45, 47, 49))
     keys.update(f"{prefix}demo-{name}.pdf" for name in ("an-nhien", "vuon-nang", "bo-tre"))
     keys.update(f"{prefix}HD-AN-A{room}.pdf" for room in (101, 102, 103, 201, 202, 203, 304))
+    prefix = "du-lieu-khoi-tao/bon-nha/"
+    for code, first in (("ML", 50), ("BM", 70), ("ST", 90), ("GM", 110)):
+        keys.add(f"{prefix}{code}.pdf")
+        keys.update(f"{prefix}HD-{code}-{room}.pdf" for room in (101, 102, 103, 201, 202, 203, 204))
+        keys.update(f"{prefix}HS-{first + offset}.pdf" for offset in (0, 2, 10, 15))
     return sorted(keys)
 
 

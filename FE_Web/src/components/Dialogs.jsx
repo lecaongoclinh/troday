@@ -10,6 +10,7 @@ import RoommateProfileForm from './RoommateProfileForm';
 import Notifications from './Notifications';
 import AreaPicker from './AreaPicker';
 import ListingRoomPicker from './ListingRoomPicker';
+import { SearchChoice } from './SearchChoice';
 import { PostEditor } from './PostContent';
 import { listingHouses, listingSelection, suggestedListingTitle } from '../../../shared/api/listing-rooms.ts';
 import { invoiceServiceTotal, parseInvoicePreview, roomRentLine, serviceInvoiceLine } from '../../../shared/api/invoice-preview.ts';
@@ -244,7 +245,8 @@ function DialogContent() {
 }
 
 function ViewingEditor() {
-  const { data, dialog: d, role, me, room, person, execute } = useApp();
+  const { data, dialog: d, role, me, house, room, person, execute } = useApp();
+  const [selection, setSelection] = useState({ houseId: '', roomId: '', conversationId: '' });
   const requestKey = useRef(crypto.randomUUID());
   const landlord = role === 'landlord';
   const posts = publicPosts(data).filter(p => room(p.roomId)?.status === 'AVAILABLE');
@@ -257,12 +259,41 @@ function ViewingEditor() {
   const candidates = d.conversationId
     ? conversations.filter(c => c.id === d.conversationId)
     : landlord ? conversations : [];
+  const picking = landlord && !d.conversationId && !post;
+  const roomLabel = rid => [house(room(rid).houseId)?.name, 'Phòng ' + room(rid).code].filter(Boolean).join(' · ');
+  const eligibleRooms = new Set(candidates.map(c => c.roomId));
+  const houses = picking ? listingHouses(ownHouses(data, me).map(h => ({
+    ...h, rooms: data.rooms.filter(r => r.houseId === h.id && eligibleRooms.has(r.id)),
+  }))).filter(h => h.rooms.length) : [];
+  const { house: selectedHouse, room: selectedRoom } = listingSelection(houses, selection.houseId, selection.roomId);
+  const viewers = new Map();
+  for (const c of candidates) {
+    if (c.roomId !== selectedRoom?.id) continue;
+    const tenantId = c.users.find(u => u !== me);
+    if (!viewers.has(tenantId)) viewers.set(tenantId, {
+      id: c.id, label: person(tenantId).name, detail: 'Mã người dùng #' + tenantId,
+    });
+  }
+  const choices = [...viewers.values()];
+  const viewer = choices.find(item => item.id === selection.conversationId);
+
+  if (picking && !houses.length) return <Unavailable title="Tạo lịch xem phòng">Chưa có người nhắn tin về phòng trống đang đăng cho thuê. Bạn có thể tạo lịch sau khi người thuê liên hệ qua tin đăng.</Unavailable>;
   if (!post && !candidates.length) return <Unavailable title="Hẹn xem phòng">Phòng trong bài đăng hoặc hội thoại cần còn trống để hẹn xem.</Unavailable>;
-  const roomLabel = rid => `${room(rid).code} · ${room(rid).title}`;
   return <Editor title={landlord ? 'Tạo lịch xem phòng' : 'Đề nghị lịch xem phòng'} initial={{ contextId: candidates[0]?.id, date: day(1), time: '17:00', duration: 60 }}
-    beforeFields={post && <div className="viewing-room-summary"><Icon name="building-2" /><div><strong>{post.title}</strong><small>{roomLabel(post.roomId)}</small></div></div>}
+    submitDisabled={picking && !viewer}
+    beforeFields={picking ? <div className="form-grid viewing-picker">
+      <SearchChoice label="Nhà trọ" placeholder="Tìm theo tên hoặc địa chỉ" choices={houses} selected={selectedHouse}
+        onSelect={houseId => { if (houseId !== selection.houseId) setSelection({ houseId, roomId: '', conversationId: '' }); }} />
+      <SearchChoice key={'room-' + selectedHouse?.id} label="Phòng" placeholder={selectedHouse ? 'Tìm theo mã phòng' : 'Chọn nhà trọ trước'}
+        choices={selectedHouse?.rooms || []} selected={selectedRoom} disabled={!selectedHouse}
+        onSelect={roomId => { if (roomId !== selection.roomId) setSelection({ ...selection, roomId, conversationId: '' }); }} />
+      <SearchChoice key={'viewer-' + selectedRoom?.id} label="Người xem" placeholder={selectedRoom ? 'Tìm theo tên người xem' : 'Chọn phòng trước'}
+        choices={choices} selected={viewer} disabled={!selectedRoom}
+        onSelect={conversationId => setSelection({ ...selection, conversationId })} />
+      <small>Chỉ hiển thị phòng trống đang đăng cho thuê và người đã nhắn tin về phòng đó.</small>
+    </div> : post && <div className="viewing-room-summary"><Icon name="building-2" /><div><strong>{post.title}</strong><small>{roomLabel(post.roomId)}</small></div></div>}
     fields={[
-      ...(!post ? [select('contextId', d.conversationId ? 'Phòng đã trao đổi' : 'Phòng và người trao đổi', options(candidates, c => `${roomLabel(c.roomId)} · ${person(c.users.find(u => u !== me)).name}`), { full: true })] : []),
+      ...(d.conversationId ? [select('contextId', 'Phòng đã trao đổi', options(candidates, c => `${roomLabel(c.roomId)} · ${person(c.users.find(u => u !== me)).name}`), { full: true })] : []),
       text('date', 'Ngày xem', { type: 'date', min: day() }),
       text('time', 'Giờ hẹn', { type: 'time' }),
       select('duration', 'Thời lượng', [30, 60, 90, 120].map(n => [n, `${n} phút`])),
@@ -270,7 +301,7 @@ function ViewingEditor() {
     ]} onSubmit={v => {
     if (Date.parse(`${v.date}T${v.time}:00+07:00`) <= Date.now()) throw new Error('Chọn thời gian hẹn trong tương lai.');
     return execute(async () => {
-      const c = post ? await send('/conversations/room-inquiries', { postId: post.id }) : candidates.find(x => x.id === v.contextId);
+      const c = post ? await send('/conversations/room-inquiries', { postId: post.id }) : candidates.find(x => x.id === (picking ? viewer?.id : v.contextId));
       const users = c?.users || c?.participants?.map(p => id(p.userId));
       if (users?.length !== 2 || !users.includes(me) || (post && id(c.roomId) !== post.roomId)) throw new Error('Không tìm được hội thoại phù hợp với phòng này.');
       return send(landlord ? '/viewings' : '/viewing-proposals', { conversationId: c.id, roomId: post?.roomId || c.roomId, ...(landlord ? { tenantId: users.find(u => u !== me) } : { clientRequestKey: requestKey.current }), startsAt: `${v.date}T${v.time}:00+07:00`, durationMinutes: Number(v.duration), notes: v.notes });

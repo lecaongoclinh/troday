@@ -2,7 +2,7 @@
 -- Nạp trên cơ sở dữ liệu local/test mới, sau BE/schema.sql hoặc BE/schema_v2.sql (chọn một).
 -- Xem BE/README.md để biết cách nạp, nguồn dữ liệu và phạm vi dữ liệu tự sinh.
 -- Tài khoản dùng miền .example, mật khẩu kiểm thử 123456. Chạy một lần, tránh mysql --force.
--- 60 tin gốc từ bản crawl, khu An Nhiên là dữ liệu mô phỏng. Chủ trọ, người thuê và giao dịch là hư cấu.
+-- 60 tin gốc từ bản crawl, An Nhiên và bốn nhà bổ sung là dữ liệu mô phỏng. Chủ trọ, người thuê và giao dịch là hư cấu.
 -- Hồ sơ ở ghép tham chiếu 36 dòng của cive202/Lifestyle_Preferences_Dataset (roommate_dataset.csv).
 -- Khi nạp, các mốc tương đối được tính theo ngày Việt Nam. Giữ nguyên khóa ngoại và trigger.
 
@@ -5713,6 +5713,532 @@ FROM seed_an_leases l JOIN seed_an_people p ON p.n=l.person WHERE l.code='A201';
 DROP TEMPORARY TABLE seed_an_bills,seed_an_leases,seed_an_people;
 SET SESSION sql_safe_updates=@an_safe;
 -- END AN NHIEN DEMO
+
+-- BEGIN FOUR HOUSES DEMO
+-- Nạp một lần sau An Nhiên. Chỉ thêm dữ liệu mới. Không dựa vào ID tự tăng của bộ cũ.
+-- Mỗi nhà có 20 tài khoản mẫu, phòng 101–203 cho thuê, 204 chờ nhận, 301–402 để xem và 403 bảo trì.
+SET @fh_safe=@@SESSION.sql_safe_updates, @fh_now=UTC_TIMESTAMP(6);
+SET SESSION sql_safe_updates=0;
+SET @fh_today=DATE(@fh_now + INTERVAL 7 HOUR);
+SET @fh_month=DATE_SUB(@fh_today,INTERVAL DAYOFMONTH(@fh_today)-1 DAY);
+SET @fh_admin=(SELECT a.id FROM admins a JOIN users u ON u.id=a.id WHERE u.email='admin@troday.example');
+SET @fh_pdf='fbf2d2c659e2922c168a8019ba3def8a9d34f2f72917567dab6f166664b339fd';
+
+CREATE TEMPORARY TABLE fh_houses (
+    code CHAR(2) PRIMARY KEY, first_tenant INT, owner_no CHAR(2), name VARCHAR(100), address VARCHAR(180),
+    province CHAR(2), ward CHAR(5), area_label VARCHAR(50), base_price INT, water INT, internet INT,
+    owner_id BIGINT NOT NULL DEFAULT 0, house_id BIGINT NOT NULL DEFAULT 0
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_houses(code,first_tenant,owner_no,name,address,province,ward,area_label,base_price,water,internet) VALUES
+ ('ML',50,'01','Nhà trọ Mộc Lan','16/4 Nguyễn Gia Trí, phường Bình Thạnh, TP. Hồ Chí Minh','79','26929','Bình Thạnh',3500000,18000,90000),
+ ('BM',70,'01','Nhà trọ Ban Mai','28/9 Tân Hương, phường Tân Phú, TP. Hồ Chí Minh','79','27031','Tân Phú',3000000,16000,80000),
+ ('ST',90,'03','Nhà trọ Sân Trong','42/5 Trần Thái Tông, phường Cầu Giấy, Hà Nội','01','00166','Cầu Giấy',3800000,20000,100000),
+ ('GM',110,'05','Nhà trọ Gió Mát','32/7 Hải Phòng, phường Hải Châu, Đà Nẵng','48','20242','Hải Châu',2700000,14000,70000);
+UPDATE fh_houses h JOIN users u ON u.email=CONCAT('landlord',h.owner_no,'@troday.example') SET h.owner_id=u.id;
+INSERT INTO rental_houses(landlord_id,name,address,province_code,locality_code,area_label,creation_key,created_at)
+SELECT owner_id,name,address,province,ward,area_label,CONCAT('demo-four-',code),@fh_month - INTERVAL 12 MONTH FROM fh_houses;
+UPDATE fh_houses h JOIN rental_houses r ON r.creation_key=CONCAT('demo-four-',h.code) AND r.landlord_id=h.owner_id SET h.house_id=r.id;
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status)
+SELECT owner_id,CONCAT('du-lieu-khoi-tao/bon-nha/',code,'.pdf'),CONCAT('So-huu-',code,'.pdf'),
+    'application/pdf',647,@fh_pdf,'LANDLORD_PROOF','ACTIVE' FROM fh_houses;
+INSERT INTO rental_house_verifications(house_id,applicant_landlord_id,house_version,house_snapshot,right_type,scope_description,valid_from,submitted_at)
+SELECT r.id,r.landlord_id,r.verification_version,JSON_OBJECT('name',r.name,'address',r.address,'provinceCode',r.province_code,
+    'localityCode',r.locality_code,'latitude',r.latitude,'longitude',r.longitude),'OWNER',
+    CONCAT('Quản lý và cho thuê các phòng tại ',r.name,'.'),DATE(r.created_at),r.created_at
+FROM rental_houses r JOIN fh_houses h ON h.house_id=r.id;
+INSERT INTO house_verification_documents(verification_id,file_id,document_type)
+SELECT v.id,f.id,'OWNER_PROOF' FROM rental_house_verifications v JOIN fh_houses h ON h.house_id=v.house_id
+JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/bon-nha/',h.code,'.pdf');
+UPDATE rental_house_verifications v JOIN fh_houses h ON h.house_id=v.house_id
+SET v.status='APPROVED',v.reviewed_by_id=@fh_admin,v.reviewed_at=v.submitted_at + INTERVAL 2 DAY,
+    v.evidence_checked_at=v.submitted_at + INTERVAL 2 DAY;
+
+-- Thứ tự trong mỗi nhóm là vai trò trong kịch bản. Số liên hệ 000… chỉ phục vụ xuất danh sách.
+CREATE TEMPORARY TABLE fh_people (
+    n INT PRIMARY KEY, house_code CHAR(2), slot INT, full_name VARCHAR(100), gender VARCHAR(10),
+    occupation VARCHAR(100), bio VARCHAR(255), user_id BIGINT, UNIQUE(house_code,slot)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_people(n,full_name,gender) VALUES
+ (50,'Nguyễn Ngọc Mai','FEMALE'),
+ (51,'Vũ Anh Dũng','MALE'),
+ (52,'Trần Lệ Quyên','FEMALE'),
+ (53,'Phan Khắc Hải','MALE'),
+ (54,'Ngô Bích Vân','FEMALE'),
+ (55,'Lê Hải Đăng','MALE'),
+ (56,'Đoàn Nhã Uyên','FEMALE'),
+ (57,'Đỗ Hoài An','FEMALE'),
+ (58,'La Thanh Tâm','FEMALE'),
+ (59,'Cao Anh Khoa','MALE'),
+ (60,'Hồ Khánh Linh','FEMALE'),
+ (61,'Bùi Duy Nam','MALE'),
+ (62,'Trịnh Minh Châu','FEMALE'),
+ (63,'Lưu Quốc Huy','MALE'),
+ (64,'Võ Ngọc Diệp','FEMALE'),
+ (65,'Lâm Hà Vi','FEMALE'),
+ (66,'Huỳnh Thanh Lam','FEMALE'),
+ (67,'Phạm Minh Quân','MALE'),
+ (68,'Lý Thu Hương','FEMALE'),
+ (69,'Tạ Trọng Nhân','MALE'),
+ (70,'Hoàng Thúy Nga','FEMALE'),
+ (71,'Lê Duy Hòa','MALE'),
+ (72,'Lưu Mỹ Duyên','FEMALE'),
+ (73,'Dương Hữu Toàn','MALE'),
+ (74,'Trương Lan Anh','FEMALE'),
+ (75,'Mai Trọng Hiếu','MALE'),
+ (76,'Nguyễn Trúc Ly','FEMALE'),
+ (77,'Tô Gia Hân','FEMALE'),
+ (78,'Vũ Yến Nhi','FEMALE'),
+ (79,'Tăng Phúc An','MALE'),
+ (80,'Đỗ Minh Thư','FEMALE'),
+ (81,'Bùi Trung Kiên','MALE'),
+ (82,'Đặng Bích Trâm','FEMALE'),
+ (83,'Hà Minh Khôi','MALE'),
+ (84,'Phạm Thu Trang','FEMALE'),
+ (85,'Nguyễn Thanh Tuyền','FEMALE'),
+ (86,'Trần Bảo Ngọc','FEMALE'),
+ (87,'Trịnh Xuân Tài','MALE'),
+ (88,'Võ Diễm My','FEMALE'),
+ (89,'Ngô Nhật Hào','MALE'),
+ (90,'Đinh Thảo Nhi','FEMALE'),
+ (91,'Nguyễn Tiến Lộc','MALE'),
+ (92,'Ngô Hồng Nhung','FEMALE'),
+ (93,'Bùi Mạnh Cường','MALE'),
+ (94,'Lê Mai Phương','FEMALE'),
+ (95,'Phan Hoàng Long','MALE'),
+ (96,'Cao Thanh Thảo','FEMALE'),
+ (97,'Trần Diệu Linh','FEMALE'),
+ (98,'Lý Hoài Thu','FEMALE'),
+ (99,'Dương Trọng Nghĩa','MALE'),
+ (100,'Phùng Hải Yến','FEMALE'),
+ (101,'Tạ Văn Tùng','MALE'),
+ (102,'Đoàn Mỹ Hạnh','FEMALE'),
+ (103,'Đào Nam Phong','MALE'),
+ (104,'Hà Minh Nguyệt','FEMALE'),
+ (105,'Trần Ngọc Ánh','FEMALE'),
+ (106,'Lê Hồng Vân','FEMALE'),
+ (107,'Nguyễn Bảo Long','MALE'),
+ (108,'Trịnh Tố Uyên','FEMALE'),
+ (109,'Mai Khánh Duy','MALE'),
+ (110,'Phan Bảo Trân','FEMALE'),
+ (111,'Lâm Quốc Tuấn','MALE'),
+ (112,'Trần Ngọc Hà','FEMALE'),
+ (113,'Đặng Hoàng Vũ','MALE'),
+ (114,'Hồ Thùy Chi','FEMALE'),
+ (115,'Mai Công Minh','MALE'),
+ (116,'Lê Mỹ Lệ','FEMALE'),
+ (117,'Nguyễn Kim Oanh','FEMALE'),
+ (118,'Cao Hải Anh','FEMALE'),
+ (119,'Võ Thành Đạt','MALE'),
+ (120,'Đỗ Minh Ngọc','FEMALE'),
+ (121,'Đinh Hoài Nam','MALE'),
+ (122,'Thái Ngọc Dung','FEMALE'),
+ (123,'Nguyễn Hữu An','MALE'),
+ (124,'Tôn Phương Thảo','FEMALE'),
+ (125,'Bùi Thu Vân','FEMALE'),
+ (126,'Tạ Thanh Huyền','FEMALE'),
+ (127,'Ngô Việt Hoàng','MALE'),
+ (128,'Trương Mai Lan','FEMALE'),
+ (129,'Lê Đức Trí','MALE');
+UPDATE fh_people p JOIN fh_houses h ON p.n BETWEEN h.first_tenant AND h.first_tenant+19
+SET p.house_code=h.code,p.slot=p.n-h.first_tenant+1;
+UPDATE fh_people SET
+    occupation=ELT(slot,'Điều dưỡng','Kỹ sư điện','Chuyên viên nhân sự','Kỹ thuật viên âm thanh','Giáo viên mầm non',
+        'Nhân viên giao nhận','Kế toán','Dược sĩ','Sinh viên y khoa','Sinh viên cơ khí','Thiết kế đồ họa',
+        'Kỹ sư phần mềm','Biên dịch viên','Nhân viên kho','Sinh viên kinh tế','Sinh viên ngoại ngữ',
+        'Nhân viên thư viện','Kỹ thuật viên ô tô','Giáo viên mỹ thuật','Nhân viên bán hàng'),
+    bio=ELT(slot,'Làm theo ca, cần phòng yên tĩnh ban ngày.','Đi công trình trong tuần, cuối tuần thường về nhà.',
+        'Muốn chia tiền thuê và cùng nấu bữa tối.','Tôi dùng tai nghe khi làm việc và giữ yên lặng sau 22 giờ.',
+        'Đi bộ đến trường, muốn gia hạn thêm một học kỳ.','Cần chỗ gửi xe máy có mái che.',
+        'Vừa ký hợp đồng, đang sắp xếp ngày nhận chìa khóa.','Cùng bạn chia lịch giặt và dọn phòng.',
+        'Thường học ở thư viện, về nhà trước 22 giờ.','Thích đạp xe, cần chỗ để xe an toàn.',
+        'Làm việc tại nhà nên cần góc đặt màn hình và cửa sổ.','Cần đường truyền ổn định để họp trực tuyến.',
+        'Ưu tiên khu bếp tách chỗ ngủ và tủ lạnh riêng.','Muốn xem đường vào nhà trước khi chuyển đồ.',
+        'Tìm bạn cùng thuê gần trường, có thể nấu tối.','Muốn ở ghép với bạn nữ ngăn nắp, không hút thuốc.',
+        'Thích đọc sách, dùng bếp chung và dọn sạch sau khi nấu.','Đang tìm phòng gần xưởng để đi làm ca sáng.',
+        'Cần bàn rộng để vẽ và tận dụng ánh sáng tự nhiên.','Làm ca chiều, ưu tiên nhà có lối đi riêng.');
+INSERT INTO users(email,phone_number,password_hash,full_name,role,created_at)
+SELECT CONCAT('tenant',n,'@troday.example'),CONCAT('000',LPAD(n,7,'0')),SHA2('123456',256),full_name,'TENANT',
+    @fh_month - INTERVAL 11 MONTH FROM fh_people ORDER BY n;
+UPDATE fh_people p JOIN users u ON u.email=CONCAT('tenant',p.n,'@troday.example') SET p.user_id=u.id;
+INSERT INTO tenants(id) SELECT user_id FROM fh_people;
+INSERT INTO personal_profiles(user_id,gender,occupation,bio)
+SELECT user_id,gender,occupation,bio FROM fh_people;
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status)
+SELECT user_id,CONCAT('du-lieu-khoi-tao/bon-nha/HS-',n,'.pdf'),CONCAT('Ho-so-',n,'.pdf'),
+    'application/pdf',647,@fh_pdf,'IDENTITY','ACTIVE' FROM fh_people WHERE slot IN (1,3,11,16);
+INSERT INTO tenant_identity_verifications(tenant_id,identity_number,identity_file_id,status,reviewed_by_id,reviewed_at)
+SELECT p.user_id,CONCAT('DEMO-NT-',p.n),f.id,IF(p.slot=11,'PENDING','APPROVED'),
+    IF(p.slot=11,NULL,@fh_admin),IF(p.slot=11,NULL,@fh_now)
+FROM fh_people p JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/bon-nha/HS-',p.n,'.pdf');
+
+-- Giá và cấu hình dịch vụ riêng cho từng nhà, phòng 203 được miễn Internet.
+CREATE TEMPORARY TABLE fh_types (
+    num CHAR(3) PRIMARY KEY, slot INT, area INT, extra INT, capacity INT, note VARCHAR(250)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_types VALUES
+ ('101',1,31,600000,3,'Tầng trệt, hai cửa sổ hướng sân sau, bếp chữ L.'),
+ ('102',2,30,500000,3,'Cửa rộng, kệ để giày và bếp cạnh cửa sổ.'),
+ ('103',3,26,200000,2,'Hai bàn học, khu bếp có quạt hút.'),
+ ('201',4,32,700000,3,'Hai giường đơn, tủ đồ và sân phơi riêng.'),
+ ('202',5,23,0,2,'Cửa sổ nhìn ra cây xanh, gần thang bộ.'),
+ ('203',6,21,-200000,1,'Phòng đơn cuối hành lang, giá đã gồm Internet.'),
+ ('204',7,24,100000,2,'Đã kiểm kê nội thất, chờ bàn giao chìa khóa.'),
+ ('301',NULL,26,300000,2,'Ban công đón nắng sáng, góc làm việc sát cửa kính.'),
+ ('302',NULL,24,0,2,'Bếp tách chỗ ngủ, có kệ bát và quạt hút mùi.'),
+ ('303',NULL,31,600000,3,'Gác lửng, ba tủ đồ và chỗ để xe trong sân.'),
+ ('304',NULL,22,-100000,1,'Cuối hành lang, phù hợp người làm việc theo ca.'),
+ ('401',NULL,28,400000,2,'Sát vườn sân thượng, có máy giặt dùng chung.'),
+ ('402',NULL,29,500000,2,'Hai cửa sổ đối diện, có sẵn bàn ăn và tủ lạnh.'),
+ ('403',NULL,25,200000,2,'Đang chống thấm trần, tạm dừng cho thuê.');
+INSERT INTO rooms(house_id,room_number,area,rent_price,deposit_amount,max_occupants,allow_additional_occupants,status,notes)
+SELECT h.house_id,t.num,t.area,h.base_price+t.extra,h.base_price+t.extra,t.capacity,t.capacity>1,
+    IF(t.num='403','MAINTENANCE','AVAILABLE'),t.note FROM fh_houses h CROSS JOIN fh_types t ORDER BY h.house_id,t.num;
+INSERT INTO house_services(house_id,name,unit,default_unit_price,default_calculation_method,is_active)
+SELECT h.house_id,s.name,s.unit,CASE s.name WHEN 'Tiền nước' THEN h.water WHEN 'Internet' THEN h.internet ELSE s.price END,s.method,1
+FROM fh_houses h CROSS JOIN (
+    SELECT 'Tiền điện' name,'kWh' unit,3500 price,'METERED' method UNION ALL
+    SELECT 'Tiền nước','m³',0,'METERED' UNION ALL SELECT 'Internet','phòng/tháng',0,'PER_ROOM' UNION ALL
+    SELECT 'Vệ sinh','người/tháng',25000,'PER_PERSON'
+) s ORDER BY h.house_id,s.name;
+INSERT INTO room_services(room_id,house_id,house_service_id,unit_price_override,is_active)
+SELECT r.id,h.house_id,s.id,IF(r.room_number='203' AND s.name='Internet',0,NULL),1
+FROM fh_houses h JOIN rooms r ON r.house_id=h.house_id JOIN house_services s ON s.house_id=h.house_id ORDER BY r.id,s.id;
+
+CREATE TEMPORARY TABLE fh_leases (
+    ref VARCHAR(20) PRIMARY KEY, house_code CHAR(2), owner_id BIGINT, house_id BIGINT, room_id BIGINT,
+    num CHAR(3), slot INT, starts DATE, ends DATE, rent INT, rep BIGINT, member_id BIGINT, contract_id BIGINT, rev_id BIGINT
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_leases(ref,house_code,owner_id,house_id,room_id,num,slot,starts,ends,rent,rep)
+SELECT CONCAT('HD-',h.code,'-',t.num),h.code,h.owner_id,h.house_id,r.id,t.num,t.slot,
+    IF(t.slot=7,DATE(@fh_today),DATE(@fh_month) - INTERVAL (10-t.slot) MONTH),
+    CASE t.slot WHEN 5 THEN @fh_today + INTERVAL 20 DAY WHEN 7 THEN @fh_today + INTERVAL 6 MONTH - INTERVAL 1 DAY
+         ELSE @fh_month + INTERVAL (2+t.slot) MONTH - INTERVAL 1 DAY END,r.rent_price,p.user_id
+FROM fh_houses h JOIN rooms r ON r.house_id=h.house_id JOIN fh_types t ON t.num=r.room_number
+JOIN fh_people p ON p.house_code=h.code AND p.slot=t.slot;
+INSERT INTO files(owner_user_id,storage_key,original_name,mime_type,size_bytes,sha256,purpose,status)
+SELECT owner_id,CONCAT('du-lieu-khoi-tao/bon-nha/',ref,'.pdf'),CONCAT(ref,'.pdf'),
+    'application/pdf',647,@fh_pdf,'CONTRACT','ACTIVE' FROM fh_leases;
+INSERT INTO contracts(contract_number,room_id,house_id,landlord_id,paper_document_file_id,source,start_date,end_date,rent_amount,deposit_amount,created_at)
+SELECT l.ref,l.room_id,l.house_id,l.owner_id,f.id,'PAPER_IMPORT',l.starts,l.ends,l.rent,l.rent,l.starts - INTERVAL 3 DAY
+FROM fh_leases l JOIN files f ON f.storage_key=CONCAT('du-lieu-khoi-tao/bon-nha/',l.ref,'.pdf') ORDER BY l.ref;
+UPDATE fh_leases l JOIN contracts c ON c.contract_number=l.ref SET l.contract_id=c.id;
+INSERT INTO room_tenants(contract_id,room_id,tenant_id,full_name,phone_number,identity_number,date_of_birth,gender,
+    permanent_address,intake_source,status,planned_move_in_date,created_at)
+SELECT l.contract_id,l.room_id,p.user_id,p.full_name,u.phone_number,CONCAT('DEMO-NT-',p.n),
+    DATE_ADD('1996-02-12',INTERVAL (p.n*53 MOD 3000) DAY),p.gender,
+    CONCAT('Số ',p.n,', đường Hoa Cau, ',ELT(1+MOD(p.n,4),'Cần Thơ','Đồng Nai','Ninh Bình','Huế')),
+    'PAPER_IMPORT','PLANNED',l.starts,l.starts - INTERVAL 3 DAY
+FROM fh_leases l JOIN fh_people p ON p.house_code=l.house_code AND
+    (p.slot=l.slot OR (l.slot=1 AND p.slot=8) OR (l.slot=2 AND p.slot=9) OR (l.slot=4 AND p.slot=10))
+JOIN users u ON u.id=p.user_id;
+UPDATE fh_leases l JOIN room_tenants t ON t.contract_id=l.contract_id AND t.tenant_id=l.rep SET l.member_id=t.id;
+INSERT INTO contract_revisions(contract_id,revision_number,created_by_id,kind,status,start_date,end_date,effective_from,
+    rent_amount,deposit_amount,content,members_snapshot,service_terms_snapshot,representative_room_tenant_id,document_file_id,created_at)
+SELECT l.contract_id,1,l.owner_id,'PAPER_IMPORT','IMPORTED',l.starts,l.ends,l.starts,l.rent,l.rent,
+    CONCAT('Phòng ',l.num,', ',h.name,', ',h.address,'. Người đại diện là ',p.full_name,
+       '. Tiền thuê ',l.rent,' đồng mỗi tháng, cọc một tháng. Điện 3.500 đ/kWh, nước ',h.water,
+       ' đ/m³, Internet ',IF(l.num='203',0,h.internet),' đ/phòng, vệ sinh 25.000 đ/người/tháng. ',
+       'Chốt chỉ số công tơ cùng người thuê. Khi trả phòng hai bên kiểm kê tài sản và đối chiếu cọc.'),
+    (SELECT JSON_ARRAYAGG(JSON_OBJECT('id',t.id,'tenantId',t.tenant_id,'fullName',t.full_name,'representative',t.id=l.member_id))
+     FROM room_tenants t WHERE t.contract_id=l.contract_id),
+    (SELECT JSON_ARRAYAGG(JSON_OBJECT('roomServiceId',s.room_service_id,'houseServiceId',s.house_service_id,
+        'name',s.name,'unit',s.unit,'calculationMethod',s.calculation_method,'unitPrice',CAST(s.unit_price AS CHAR)))
+     FROM active_room_services s WHERE s.room_id=l.room_id),l.member_id,c.paper_document_file_id,c.created_at
+FROM fh_leases l JOIN fh_houses h ON h.code=l.house_code JOIN fh_people p ON p.user_id=l.rep JOIN contracts c ON c.id=l.contract_id;
+UPDATE fh_leases l JOIN contract_revisions v ON v.contract_id=l.contract_id SET l.rev_id=v.id;
+UPDATE contracts c JOIN fh_leases l ON c.id=l.contract_id
+SET c.representative_room_tenant_id=l.member_id,c.current_revision_id=l.rev_id,c.status='CONFIRMED';
+UPDATE room_tenants t JOIN fh_leases l ON l.contract_id=t.contract_id
+SET t.status='ACTIVE',t.move_in_date=l.starts,t.move_in_confirmed_by_id=l.owner_id,t.move_in_confirmed_at=l.starts WHERE l.slot<7;
+UPDATE contracts c JOIN fh_leases l ON c.id=l.contract_id SET c.status='ACTIVE',c.activated_at=l.starts WHERE l.slot<7;
+UPDATE rooms r JOIN fh_leases l ON r.id=l.room_id SET r.status=IF(l.slot=7,'RESERVED','OCCUPIED');
+INSERT INTO contract_change_requests(contract_id,requested_by_id,representative_room_tenant_id,base_revision_id,type,
+    requested_effective_date,proposal_snapshot,message)
+SELECT contract_id,rep,member_id,rev_id,'RENEWAL',ends + INTERVAL 1 DAY,
+    JSON_OBJECT('reason','Gia hạn thêm một học kỳ để tiện đi dạy.','newEndDate',DATE_FORMAT(ends + INTERVAL 6 MONTH,'%Y-%m-%d')),
+    'Tôi muốn thuê thêm sáu tháng để tiện đi dạy. Chủ nhà có thể giữ nguyên giá và ngày thanh toán không?'
+FROM fh_leases WHERE slot=5;
+INSERT INTO reviews(reviewer_id,room_id,contract_id,room_tenant_id,rating,content)
+SELECT l.rep,l.room_id,l.contract_id,l.member_id,IF(l.slot=1,5,4),
+    CONCAT(h.name,IF(l.slot=1,' có sân thoáng, cửa sổ phòng nhìn ra sau nên tôi ngủ được sau ca đêm.',
+        ' có chỗ để xe tiện, giá đã gồm Internet. Giờ cao điểm mạng hơi chậm.'))
+FROM fh_leases l JOIN fh_houses h ON h.house_id=l.house_id WHERE l.slot IN (1,6);
+
+-- Sáu kỳ gần đây. 203 chưa có hóa đơn tháng này để thử lập hàng loạt.
+-- Chỉ số đầu kỳ lấy từ tổng lượng dùng các kỳ trước của đúng hợp đồng.
+CREATE TEMPORARY TABLE fh_bills (
+    contract_id BIGINT, period_start DATE, age_months INT, people INT, state VARCHAR(16),
+    kwh INT, water INT, kwh_start INT, water_start INT, invoice_id BIGINT, PRIMARY KEY(contract_id,period_start)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_bills(contract_id,period_start,age_months,people,state,kwh,water,kwh_start,water_start)
+SELECT b.*, 310+b.people*53+SUM(kwh) OVER w-kwh, 53+b.people*7+SUM(water) OVER w-water
+FROM (
+    SELECT l.contract_id,DATE(@fh_month) - INTERVAL a.m MONTH AS period_start,a.m AS age_months,
+        t.people,CASE WHEN a.m=1 AND l.slot=3 THEN 'OVERDUE' WHEN a.m>0 THEN 'PAID'
+            WHEN l.slot IN (2,5) THEN 'DRAFT' ELSE 'UNPAID' END AS state,
+        25+22*t.people+MOD(p.n*7+a.m*13,39) AS kwh,2*t.people+MOD(p.n+a.m,4)+1 AS water
+    FROM fh_leases l JOIN fh_people p ON p.user_id=l.rep
+    JOIN (SELECT contract_id,COUNT(*) people FROM room_tenants WHERE status='ACTIVE' GROUP BY contract_id) t
+        ON t.contract_id=l.contract_id
+    CROSS JOIN (SELECT 0 m UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5) a
+    WHERE DATE(@fh_month) - INTERVAL a.m MONTH >= l.starts AND (l.slot<>6 OR a.m>0)
+) b
+WINDOW w AS (PARTITION BY b.contract_id ORDER BY b.period_start);
+INSERT INTO invoices(contract_id,room_id,contract_revision_id,payer_room_tenant_id,payer_snapshot,billing_period,
+    due_date,occupant_count_at_billing,created_by_id,created_at)
+SELECT l.contract_id,l.room_id,l.rev_id,t.id,JSON_OBJECT('fullName',t.full_name,'tenantId',t.tenant_id,'roomTenantId',t.id),
+    b.period_start,IF(b.age_months=0,@fh_today + INTERVAL 7 DAY,b.period_start + INTERVAL 10 DAY),
+    b.people,l.owner_id,IF(b.age_months=0,TIMESTAMP(@fh_now),b.period_start + INTERVAL 1 DAY)
+FROM fh_bills b JOIN fh_leases l ON l.contract_id=b.contract_id JOIN room_tenants t ON t.id=l.member_id
+ORDER BY b.period_start,l.ref;
+UPDATE fh_bills b JOIN invoices i ON i.contract_id=b.contract_id AND i.billing_period=b.period_start SET b.invoice_id=i.id;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,name_snapshot,unit_snapshot,quantity,unit_price_snapshot,amount)
+SELECT b.invoice_id,l.room_id,0,'RENT','Tiền thuê tháng','tháng',1,l.rent,l.rent
+FROM fh_bills b JOIN fh_leases l ON l.contract_id=b.contract_id;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,room_service_id,name_snapshot,unit_snapshot,
+    calculation_method_snapshot,previous_reading,current_reading,quantity,unit_price_snapshot,amount)
+SELECT invoice_id,room_id,pos,'SERVICE',service_id,service_name,unit,method,first_reading,first_reading+qty,qty,price,qty*price
+FROM (
+    SELECT b.invoice_id,l.room_id,s.*,
+        CASE s.unit WHEN 'kWh' THEN b.kwh_start WHEN 'm³' THEN b.water_start END AS first_reading,
+        CASE s.method WHEN 'PER_ROOM' THEN 1 WHEN 'PER_PERSON' THEN b.people
+            WHEN 'METERED' THEN IF(s.unit='kWh',b.kwh,b.water) END AS qty
+    FROM fh_bills b JOIN fh_leases l ON l.contract_id=b.contract_id JOIN contract_revisions v ON v.id=l.rev_id
+    JOIN JSON_TABLE(v.service_terms_snapshot,'$[*]' COLUMNS(
+        pos FOR ORDINALITY,service_id BIGINT PATH '$.roomServiceId',service_name VARCHAR(100) PATH '$.name',
+        unit VARCHAR(30) PATH '$.unit',method VARCHAR(40) PATH '$.calculationMethod',price DECIMAL(15,2) PATH '$.unitPrice'
+    )) s ON TRUE
+) prices;
+INSERT INTO invoice_items(invoice_id,room_id,position,item_type,name_snapshot,unit_snapshot,quantity,unit_price_snapshot,amount)
+SELECT b.invoice_id,l.room_id,5,IF(l.slot=1,'DISCOUNT','OTHER'),
+    IF(l.slot=1,'Hỗ trợ chi phí trong ngày bảo trì bơm nước','Cấp thêm thẻ cổng theo yêu cầu'),
+    'lần',1,IF(l.slot=1,80000,50000),IF(l.slot=1,80000,50000)
+FROM fh_bills b JOIN fh_leases l ON l.contract_id=b.contract_id WHERE b.age_months=0 AND l.slot IN (1,2);
+UPDATE invoices i JOIN fh_bills b ON b.invoice_id=i.id SET i.status='UNPAID' WHERE b.state<>'DRAFT';
+UPDATE invoices i JOIN fh_bills b ON b.invoice_id=i.id
+SET i.status='PAID',i.paid_by_id=i.created_by_id,i.paid_at=b.period_start + INTERVAL (4+MOD(b.kwh,6)) DAY WHERE b.state='PAID';
+UPDATE invoices i JOIN fh_bills b ON b.invoice_id=i.id SET i.status='OVERDUE' WHERE b.state='OVERDUE';
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT l.rep,'INVOICE_ISSUED',CONCAT('Hóa đơn phòng ',l.num,' tháng ',DATE_FORMAT(b.period_start,'%m/%Y')),
+    CONCAT('Tổng cộng ',CAST(t.total_amount AS UNSIGNED),' đồng. Vui lòng kiểm tra chỉ số điện, nước trước khi thanh toán.'),
+    'INVOICE',b.invoice_id,CONCAT('bon-nha:bill:',l.ref)
+FROM fh_bills b JOIN fh_leases l ON l.contract_id=b.contract_id JOIN invoice_totals t ON t.invoice_id=b.invoice_id WHERE b.state='UNPAID';
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT l.owner_id,'CONTRACT_CHANGE_REQUESTED',CONCAT('Gia hạn ',l.ref),r.message,
+    'CONTRACT_CHANGE_REQUEST',r.id,CONCAT('bon-nha:renew:',l.ref)
+FROM fh_leases l JOIN contract_change_requests r ON r.contract_id=l.contract_id;
+
+-- Mỗi nhà có bốn tin đang mở, một tin chờ duyệt và một bản nháp.
+-- Dùng lại bộ ảnh minh họa từ các tin gốc, ghép theo tên nhà và tỉnh, giữ thứ tự ảnh.
+CREATE TEMPORARY TABLE fh_posts (
+    house_code CHAR(2), num CHAR(3), source_name VARCHAR(130), room_id BIGINT, post_id BIGINT,
+    PRIMARY KEY(house_code,num)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_posts(house_code,num,source_name) VALUES
+ ('ML','301','Bùi Đình Túy'),('ML','302','Ung Văn Khiêm'),('ML','303','Nguyễn Cửu Vân'),
+ ('ML','304','Điện Biên Phủ'),('ML','401','Phú Mỹ'),('ML','402','Hiệp Bình Phước'),
+ ('BM','301','Tân Phú'),('BM','302','Lương Thế Vinh'),('BM','303','Trường Chinh'),
+ ('BM','304','Lê Văn Sỹ'),('BM','401','Nguyễn Thái Bình'),('BM','402','Trần Quốc Hoàn'),
+ ('ST','301','Xuân Phương'),('ST','302','Trần Cung'),('ST','303','Cầu Diễn'),
+ ('ST','304','Tư Đình'),('ST','401','Láng Hạ'),('ST','402','Âu Cơ'),
+ ('GM','301','Hàn Thuyên'),('GM','302','An Trung Đông'),('GM','303','Võ Chí Công'),
+ ('GM','304','Kiều Phụng'),('GM','401','An Khê'),('GM','402','Lâm Hoành');
+UPDATE fh_posts f JOIN fh_houses h ON h.code=f.house_code JOIN rooms r ON r.house_id=h.house_id AND r.room_number=f.num
+SET f.room_id=r.id;
+INSERT INTO posts(landlord_id,house_id,room_id,title,content,status,availability_status,availability_confirmed_at,
+    availability_expires_at,published_at,reviewed_at,reviewed_by_id,created_at)
+SELECT h.owner_id,h.house_id,f.room_id,
+    CONCAT(CASE f.num WHEN '301' THEN 'Phòng ban công đón nắng' WHEN '302' THEN 'Phòng có bếp riêng'
+       WHEN '303' THEN 'Phòng gác lửng cho nhóm ba người' WHEN '304' THEN 'Phòng đơn yên tĩnh'
+       WHEN '401' THEN 'Phòng cạnh vườn sân thượng' ELSE 'Studio hai cửa sổ' END,
+       ' ',CAST(r.area AS UNSIGNED),' m² tại ',h.name,', ',h.area_label),
+    CONCAT('Phòng ',f.num,' tại ',h.address,'. ',r.note,' Nhận tối đa ',r.capacity,
+        ' người. Giá ',CAST(h.base_price+r.extra AS UNSIGNED),' đồng/tháng, cọc một tháng. Điện 3.500 đ/kWh, nước ',
+        h.water,' đ/m³, Internet ',h.internet,' đ/phòng, vệ sinh 25.000 đ/người/tháng. ',
+        'Có WC riêng, chỗ để xe và Wi-Fi. Xin hẹn trước khi đến xem. Ảnh minh họa.'),
+    CASE f.num WHEN '401' THEN 'PENDING_REVIEW' WHEN '402' THEN 'DRAFT' ELSE 'APPROVED' END,
+    IF(f.num<'400','OPEN','STALE'),IF(f.num<'400',@fh_now,NULL),IF(f.num<'400',@fh_now + INTERVAL 30 DAY,NULL),
+    IF(f.num<'400',@fh_now - INTERVAL 14 DAY,NULL),IF(f.num<'400',@fh_now - INTERVAL 14 DAY,NULL),
+    IF(f.num<'400',@fh_admin,NULL),@fh_now - INTERVAL 15 DAY
+FROM fh_posts f JOIN fh_houses h ON h.code=f.house_code JOIN fh_types r ON r.num=f.num;
+UPDATE fh_posts f JOIN posts p ON p.room_id=f.room_id SET f.post_id=p.id;
+INSERT INTO post_amenities(post_id,amenity)
+SELECT f.post_id,a.amenity FROM fh_posts f CROSS JOIN (
+    SELECT 'WC riêng' amenity UNION ALL SELECT 'Wifi' UNION ALL SELECT 'Chỗ để xe'
+) a;
+INSERT INTO post_amenities(post_id,amenity)
+SELECT post_id,CASE num WHEN '301' THEN 'Ban công' WHEN '302' THEN 'Bếp' WHEN '303' THEN 'Gác lửng'
+    WHEN '401' THEN 'Máy giặt' ELSE 'Tủ lạnh' END FROM fh_posts WHERE num<>'304';
+INSERT INTO post_images(post_id,external_url,position)
+SELECT f.post_id,i.external_url,i.position
+FROM fh_posts f JOIN fh_houses h ON h.code=f.house_code
+JOIN post_images i ON i.post_id=(
+    SELECT MIN(p.id) FROM rental_houses src JOIN posts p ON p.house_id=src.id
+    WHERE src.name=CONCAT('Nhà trọ ',f.source_name) AND src.province_code=h.province
+) WHERE i.external_url IS NOT NULL ORDER BY f.post_id,i.position;
+INSERT INTO favorite_posts(user_id,post_id)
+SELECT p.user_id,f.post_id FROM fh_people p JOIN fh_posts f ON f.house_code=p.house_code
+WHERE p.slot BETWEEN 11 AND 20 AND f.num IN ('301','302','303','304') AND MOD(f.num+p.slot,2)=0;
+INSERT INTO room_saved_searches(tenant_id,details)
+SELECT p.user_id,JSON_OBJECT('q',h.area_label,'minArea',22,'maxRent',h.base_price+600000,'provinceCode',h.province,'amenities','Wifi')
+FROM fh_people p JOIN fh_houses h ON h.code=p.house_code WHERE p.slot BETWEEN 11 AND 20;
+INSERT INTO room_search_profiles(tenant_id,details)
+SELECT p.user_id,JSON_OBJECT('title',CONCAT('Phòng gần ',h.area_label),'areaLabel',h.area_label,'provinceCode',h.province,
+    'minArea',IF(p.slot=14,20,22),'maxRent',h.base_price+600000,'minCapacity',IF(p.slot=14,1,2),
+    'amenities',JSON_ARRAY('Wifi','WC riêng'),'description',p.bio)
+FROM fh_people p JOIN fh_houses h ON h.code=p.house_code WHERE p.slot BETWEEN 11 AND 20;
+
+-- Mỗi cuộc trò chuyện gắn với một tin và hai người. Các giờ dưới đây là UTC.
+CREATE TEMPORARY TABLE fh_visits (
+    slot INT, num CHAR(3), day_offset INT, hour_utc INT, state VARCHAR(20), decision VARCHAR(15),
+    question VARCHAR(250), reply VARCHAR(250), notes VARCHAR(150)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+INSERT INTO fh_visits VALUES
+ (11,'301',2,2,'PENDING','WAITING','Mình muốn mang thước đo góc làm việc cạnh cửa kính. Có thể hẹn xem phòng không ạ?',
+    'Được nhé, bạn gửi đề nghị giờ xem để mình kiểm tra lịch.','Đo chiều rộng cửa và góc làm việc.'),
+ (12,'302',3,3,'SCHEDULED','WAITING','Phòng có thể đi dây mạng vào bàn làm việc không ạ?',
+    'Có ổ mạng cạnh kệ bếp. Mình đã chốt giờ, bạn mang máy đến thử nhé.','Kiểm tra mạng dây và vị trí bàn.'),
+ (13,'302',-2,8,'COMPLETED','AGREED','Sau khi xem bếp mình thấy phòng rất phù hợp. Mình đồng ý thuê và muốn nhận hợp đồng.',
+    'Mình đã nhận xác nhận và sẽ chuẩn bị hợp đồng để bạn kiểm tra.','Đã xem bếp, quạt hút và đường nước.'),
+ (14,'304',-3,2,'NO_SHOW','WAITING','Mình hẹn xem lối chuyển đồ vào phòng đơn nhé.',
+    'Hôm trước mình đợi ở cổng nhưng chưa gặp bạn. Bạn có thể đề nghị giờ khác.','Khách không có mặt khi kết thúc lịch.'),
+ (15,'303',-2,3,'COMPLETED','WAITING','Mình cần hỏi thêm ý kiến hai bạn về gác lửng sau buổi xem.',
+    'Bạn cứ trao đổi với nhóm rồi cập nhật quyết định thuê nhé.','Nhóm bạn cần cân nhắc cách chia chỗ ngủ.'),
+ (17,'301',-4,7,'COMPLETED','DECLINED','Cảm ơn chủ nhà đã cho mình xem. Mình cần bếp tách riêng nên xin phép không thuê.',
+    'Cảm ơn bạn đã báo. Phòng 302 có khu bếp riêng, bạn có thể xem thêm.','Khách muốn bếp riêng.'),
+ (18,'304',4,9,'CANCELLED','WAITING','Xưởng vừa đổi lịch làm, mình xin hủy buổi xem đã hẹn.',
+    'Mình đã ghi nhận. Khi sắp xếp được thời gian bạn nhắn lại nhé.','Đổi ca làm việc.'),
+ (19,'301',5,1,'SCHEDULED','WAITING','Mình muốn xem ban công buổi sáng để chọn chỗ đặt giá vẽ.',
+    'Mình đã xác nhận buổi sáng. Hẹn bạn ở cổng nhà.','Kiểm tra ánh sáng tự nhiên.'),
+ (20,'304',6,2,'PENDING','WAITING','Mình làm ca chiều, xin xem lối vào và khu để xe vào buổi sáng.',
+    'Bạn chọn giờ buổi sáng trên lịch giúp mình nhé.','Xem chỗ để xe và khóa cổng.');
+CREATE TEMPORARY TABLE fh_chats (
+    tenant_id BIGINT PRIMARY KEY, owner_id BIGINT, house_id BIGINT, room_id BIGINT, post_id BIGINT,
+    slot INT, starts DATETIME, opened DATETIME, chat_id BIGINT, visit_id BIGINT, proposal_id BIGINT
+);
+INSERT INTO fh_chats(tenant_id,owner_id,house_id,room_id,post_id,slot,starts,opened)
+SELECT p.user_id,h.owner_id,h.house_id,f.room_id,f.post_id,p.slot,
+    TIMESTAMP(@fh_today) + INTERVAL v.day_offset DAY + INTERVAL (v.hour_utc+IF(h.code='BM',1,0)) HOUR,
+    @fh_now - INTERVAL (p.slot+5) HOUR - INTERVAL IF(v.day_offset<0,ABS(v.day_offset)+1,0) DAY
+FROM fh_people p JOIN fh_houses h ON h.code=p.house_code JOIN fh_visits v ON v.slot=p.slot
+JOIN fh_posts f ON f.house_code=h.code AND f.num=v.num;
+INSERT INTO conversations(type,room_id,post_id,created_at)
+SELECT 'ROOM_INQUIRY',room_id,post_id,opened FROM fh_chats;
+UPDATE fh_chats x JOIN conversations c ON c.post_id=x.post_id AND c.created_at=x.opened SET x.chat_id=c.id;
+INSERT INTO api_room_inquiries(post_id,tenant_id,landlord_id,conversation_id)
+SELECT post_id,tenant_id,owner_id,chat_id FROM fh_chats;
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at,last_read_at)
+SELECT chat_id,tenant_id,opened,opened FROM fh_chats;
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at,last_read_at)
+SELECT chat_id,owner_id,opened,@fh_now FROM fh_chats;
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,content,sent_at)
+SELECT x.chat_id,x.tenant_id,UUID(),CONCAT('Phòng ',v.num,' tại ',h.name,': ',v.question),
+    CASE WHEN v.day_offset<0 THEN x.starts + INTERVAL 1 HOUR WHEN v.state='CANCELLED' THEN x.opened + INTERVAL 1 HOUR ELSE x.opened END
+FROM fh_chats x JOIN fh_visits v ON v.slot=x.slot JOIN fh_houses h ON h.house_id=x.house_id;
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,content,sent_at)
+SELECT x.chat_id,x.owner_id,UUID(),v.reply,IF(v.day_offset<0,x.starts + INTERVAL 2 HOUR,x.opened + INTERVAL (CASE v.state WHEN 'SCHEDULED' THEN 25 WHEN 'CANCELLED' THEN 75 ELSE 12 END) MINUTE)
+FROM fh_chats x JOIN fh_visits v ON v.slot=x.slot;
+UPDATE conversations c JOIN fh_chats x ON x.chat_id=c.id JOIN chat_messages m ON m.conversation_id=c.id AND m.sender_id=x.owner_id
+SET c.last_message_id=m.id,c.last_message_at=m.sent_at;
+INSERT INTO api_conversation_read_cursors(conversation_id,user_id,last_message_id)
+SELECT x.chat_id,m.sender_id,m.id FROM fh_chats x JOIN chat_messages m ON m.conversation_id=x.chat_id;
+INSERT INTO room_viewing_proposals(room_id,house_id,conversation_id,tenant_id,landlord_id,client_request_key,starts_at,ends_at,notes,created_at)
+SELECT x.room_id,x.house_id,x.chat_id,x.tenant_id,x.owner_id,UUID(),x.starts,x.starts + INTERVAL 30 MINUTE,v.notes,x.opened + INTERVAL 15 MINUTE
+FROM fh_chats x JOIN fh_visits v ON v.slot=x.slot WHERE v.state IN ('SCHEDULED','PENDING');
+UPDATE fh_chats x JOIN room_viewing_proposals p ON p.conversation_id=x.chat_id SET x.proposal_id=p.id;
+INSERT INTO room_viewing_requests(room_id,house_id,conversation_id,tenant_id,created_by_id,starts_at,ends_at,notes,status,
+    attendance_confirmed_by_id,attendance_confirmed_at,rental_decision,rental_decided_by_id,rental_decided_at,
+    cancelled_at,cancelled_by_id,cancellation_reason,created_at)
+SELECT x.room_id,x.house_id,x.chat_id,x.tenant_id,x.owner_id,x.starts,x.starts + INTERVAL 30 MINUTE,v.notes,v.state,
+    IF(v.state='COMPLETED',x.owner_id,NULL),IF(v.state='COMPLETED',x.starts + INTERVAL 30 MINUTE,NULL),v.decision,
+    IF(v.decision<>'WAITING',x.tenant_id,NULL),IF(v.decision<>'WAITING',x.starts + INTERVAL 1 HOUR,NULL),
+    IF(v.state='CANCELLED',x.opened + INTERVAL 1 HOUR,NULL),IF(v.state='CANCELLED',x.tenant_id,NULL),IF(v.state='CANCELLED',v.notes,NULL),
+    x.opened + INTERVAL 20 MINUTE
+FROM fh_chats x JOIN fh_visits v ON v.slot=x.slot WHERE v.state<>'PENDING';
+UPDATE fh_chats x JOIN room_viewing_requests r ON r.conversation_id=x.chat_id SET x.visit_id=r.id;
+UPDATE room_viewing_proposals p JOIN fh_chats x ON x.proposal_id=p.id
+SET p.status='ACCEPTED',p.reviewed_by_id=x.owner_id,p.reviewed_at=x.opened + INTERVAL 20 MINUTE,p.scheduled_viewing_id=x.visit_id
+WHERE x.visit_id IS NOT NULL;
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT x.owner_id,'VIEWING_REQUESTED',CONCAT('Đề nghị xem ',h.name,' · ',v.num),v.notes,
+    'ROOM_VIEWING_PROPOSAL',x.proposal_id,CONCAT('bon-nha:visit:',h.code,':',x.slot)
+FROM fh_chats x JOIN fh_visits v ON v.slot=x.slot JOIN fh_houses h ON h.house_id=x.house_id WHERE v.state='PENDING';
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT x.tenant_id,'VIEWING_SCHEDULED',CONCAT('Đã hẹn xem ',h.name,' · ',v.num),v.reply,
+    'ROOM_VIEWING',x.visit_id,CONCAT('bon-nha:book:',h.code,':',x.slot)
+FROM fh_chats x JOIN fh_visits v ON v.slot=x.slot JOIN fh_houses h ON h.house_id=x.house_id WHERE v.state='SCHEDULED';
+INSERT INTO reports(reporter_id,reported_post_id,type,reason,status)
+SELECT x.tenant_id,x.post_id,'VIOLATION','Ảnh minh họa chưa thể hiện rõ lối ra ban công. Nhờ kiểm tra mô tả với chủ nhà.','PENDING'
+FROM fh_chats x WHERE x.slot=17;
+
+-- Ghép người đang thuê 103 với một bạn mới. Các hồ sơ khác tìm phòng cùng nhau.
+INSERT INTO roommate_profiles(tenant_id,housing_status,current_room_tenant_id,available_from,budget_min,budget_max,
+    preferred_location,preferred_area_code,preferred_gender,active)
+SELECT p.user_id,IF(p.slot=3,'IN_SYSTEM','NO_ACCOMMODATION'),l.member_id,@fh_today + INTERVAL 1 DAY,
+    h.base_price/2-200000,h.base_price/2+500000,CONCAT(h.area_label,', ',SUBSTRING_INDEX(h.address,', ',-1)),
+    h.ward,p.gender,TRUE
+FROM fh_people p JOIN fh_houses h ON h.code=p.house_code LEFT JOIN fh_leases l ON l.rep=p.user_id
+WHERE p.slot IN (3,11,12,15,16,17,18,19);
+INSERT INTO profile_lifestyles(profile_id,criterion_id,self_value,preferred_value,is_mandatory,importance)
+SELECT r.id,c.id,CAST(CASE c.code
+    WHEN 'SLEEP_SCHEDULE' THEN CASE WHEN p.slot IN (3,16,18) THEN '"Ngủ sớm"' WHEN p.slot IN (11,19) THEN '"Ngủ muộn"' ELSE '"Linh hoạt"' END
+    WHEN 'SMOKING' THEN '"Không hút"' WHEN 'CLEANLINESS' THEN IF(p.slot IN (16,17),'5','4')
+    WHEN 'NOISE_LEVEL' THEN IF(p.slot IN (3,11,16,19),'2','3')
+    WHEN 'GUESTS' THEN IF(p.slot IN (12,15),'"Thỉnh thoảng"','"Hiếm khi"')
+    WHEN 'PETS' THEN IF(p.slot=15,'true','false') END AS JSON),
+    CAST(CASE c.code WHEN 'SLEEP_SCHEDULE' THEN '"Linh hoạt"' WHEN 'SMOKING' THEN '"Không hút"'
+        WHEN 'CLEANLINESS' THEN '4' WHEN 'NOISE_LEVEL' THEN '2' WHEN 'GUESTS' THEN '"Thỉnh thoảng"'
+        WHEN 'PETS' THEN IF(p.slot=15,'true','false') END AS JSON),
+    c.code='SMOKING',IF(c.code IN ('SMOKING','CLEANLINESS'),5,3)
+FROM fh_people p JOIN roommate_profiles r ON r.tenant_id=p.user_id
+JOIN lifestyle_criteria c ON c.code IN ('SLEEP_SCHEDULE','SMOKING','CLEANLINESS','NOISE_LEVEL','GUESTS','PETS');
+INSERT INTO roommate_requests(sender_id,receiver_id,scenario,target_contract_id,status,message,created_at,responded_at)
+SELECT p.user_id,u.id,IF(p.slot=3,'JOIN_SYSTEM_ROOM','SEARCH_TOGETHER'),l.contract_id,
+    IF(p.slot IN (3,11),'ACCEPTED','PENDING'),
+    CASE p.slot WHEN 3 THEN CONCAT('Phòng 103 ở ',h.name,' có hai bàn học. Bạn qua xem rồi mình chia đôi tiền phòng nhé?')
+        WHEN 11 THEN 'Mình thấy bạn cũng cần chỗ làm việc có ánh sáng. Cùng tìm phòng hai người nhé?'
+        WHEN 12 THEN 'Mình có thể chia chi phí mạng và chỗ gửi xe. Bạn muốn tìm phòng chung không?'
+        ELSE 'Bạn muốn tìm phòng có bếp riêng, thay nhau đi chợ và nấu cơm không?' END,
+    @fh_now - INTERVAL 8 DAY,IF(p.slot IN (3,11),@fh_now - INTERVAL 7 DAY,NULL)
+FROM fh_people p JOIN fh_houses h ON h.code=p.house_code LEFT JOIN fh_leases l ON l.rep=p.user_id
+JOIN users u ON u.email=CONCAT('tenant',h.first_tenant+CASE p.slot WHEN 3 THEN 15 WHEN 11 THEN 18 WHEN 12 THEN 17 WHEN 15 THEN 16 END,'@troday.example')
+WHERE p.slot IN (3,11,12,15);
+INSERT INTO conversations(type,roommate_request_id,created_at)
+SELECT 'ROOMMATE',r.id,r.responded_at FROM roommate_requests r JOIN fh_people p ON p.user_id=r.sender_id WHERE r.status='ACCEPTED';
+INSERT INTO conversation_participants(conversation_id,user_id,joined_at)
+SELECT c.id,u.id,c.created_at FROM conversations c JOIN roommate_requests r ON r.id=c.roommate_request_id
+JOIN fh_people p ON p.user_id=r.sender_id JOIN users u ON u.id IN (r.sender_id,r.receiver_id);
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,content,sent_at)
+SELECT c.id,r.receiver_id,UUID(),
+    IF(p.slot=3,'Mình đã xem phòng, thống nhất chia tiền thuê và dọn bếp luân phiên. Bạn gửi yêu cầu cho chủ nhà nhé.',
+       'Chúng mình cùng xem giờ nắng ở ban công nhé. Mình mang thước đo chỗ đặt bàn.'),
+    @fh_now - INTERVAL 4 DAY
+FROM conversations c JOIN roommate_requests r ON r.id=c.roommate_request_id JOIN fh_people p ON p.user_id=r.sender_id;
+INSERT INTO chat_messages(conversation_id,sender_id,client_message_key,message_type,shared_post_id,sent_at)
+SELECT c.id,r.sender_id,UUID(),'POST_SHARE',f.post_id,@fh_now - INTERVAL 3 DAY
+FROM conversations c JOIN roommate_requests r ON r.id=c.roommate_request_id JOIN fh_people p ON p.user_id=r.sender_id
+JOIN fh_posts f ON f.house_code=p.house_code AND f.num='301' WHERE p.slot=11;
+UPDATE conversations c JOIN roommate_requests r ON r.id=c.roommate_request_id JOIN fh_people p ON p.user_id=r.sender_id
+JOIN chat_messages m ON m.conversation_id=c.id AND m.message_type=IF(p.slot=3,'TEXT','POST_SHARE')
+SET c.last_message_id=m.id,c.last_message_at=m.sent_at;
+INSERT INTO occupant_join_requests(contract_id,source_roommate_request_id,applicant_id,requested_by_id,representative_room_tenant_id,
+    planned_move_in_date,status,representative_consented_by_id,representative_consented_at,applicant_consented_by_id,applicant_consented_at,message,created_at)
+SELECT l.contract_id,r.id,r.receiver_id,r.sender_id,l.member_id,@fh_today + INTERVAL 1 DAY,'PENDING_LANDLORD',
+    r.sender_id,@fh_now - INTERVAL 3 DAY,r.receiver_id,@fh_now - INTERVAL 1 DAY,
+    CONCAT('Xin thêm ',u.full_name,' vào phòng 103. Hai bên đã gặp trực tiếp và thống nhất chia đôi tiền thuê.'),@fh_now - INTERVAL 3 DAY
+FROM fh_leases l JOIN roommate_requests r ON r.target_contract_id=l.contract_id JOIN users u ON u.id=r.receiver_id;
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT l.owner_id,'OCCUPANT_JOIN_REQUESTED',CONCAT('Thêm thành viên vào ',l.ref),j.message,
+    'OCCUPANT_JOIN_REQUEST',j.id,CONCAT('bon-nha:join:',l.ref)
+FROM fh_leases l JOIN occupant_join_requests j ON j.contract_id=l.contract_id;
+INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
+SELECT r.receiver_id,'ROOMMATE_REQUESTED',CONCAT(p.full_name,' muốn tìm phòng cùng bạn'),r.message,
+    'ROOMMATE_REQUEST',r.id,CONCAT('bon-nha:pair:',p.n)
+FROM roommate_requests r JOIN fh_people p ON p.user_id=r.sender_id WHERE r.status='PENDING';
+
+DROP TEMPORARY TABLE fh_chats,fh_visits,fh_posts,fh_bills,fh_leases,fh_types,fh_people,fh_houses;
+SET SESSION sql_safe_updates=@fh_safe;
+-- END FOUR HOUSES DEMO
 
 -- api_request_replays, post_embeddings và roommate_pair_feedback được tạo từ hoạt động ứng dụng.
 -- Migration tùy chọn V001 tạo api_idempotency; bảng này nhận dữ liệu từ yêu cầu API thực tế.

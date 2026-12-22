@@ -888,6 +888,48 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   fixture.proposals.splice(1);
   fixture.viewings.splice(2);
 
+  // Same room code in two houses, two contacts for one room, and a different contact next door.
+  fixture.houses.push({ id: 18, name: 'Nhà trọ Mộc Lan', address: '12 Nguyễn Gia Trí, Bình Thạnh' });
+  fixture.rooms.push({ ...fixture.rooms[0], id: 181, houseId: 18 }, { ...fixture.rooms[0], id: 182, houseId: 18, code: 'P201' });
+  fixture.posts.push({ ...samplePost, id: 281, houseId: 18, roomId: 181 }, { ...samplePost, id: 282, houseId: 18, roomId: 182 });
+  const inquiry = (id, roomId, userId, fullName) => ({
+    id, type: 'ROOM_INQUIRY', roomId, postId: roomId + 100, participants: [{ userId: 2 }, { userId, fullName }]
+  });
+  fixture.conversations.push(inquiry(581, 181, 14, 'Đỗ Bích Ngọc'), inquiry(582, 181, 15, 'Ngô Hải An'), inquiry(583, 182, 16, 'Trần Gia Hân'));
+  await navigate('viewings');
+  await click('Tạo lịch xem');
+  await waitFor('document.querySelectorAll(".viewing-picker input").length === 3');
+  const pickViewing = async (index, query, expected) => {
+    const input = '.viewing-picker .listing-choice:nth-child(' + index + ') input';
+    await evaluate(`document.querySelector("${input}").focus()`);
+    await setInput(input, query);
+    await waitFor('!!document.querySelector(".viewing-picker [role=option]")');
+    assert.deepEqual(await evaluate('[...document.querySelectorAll(".viewing-picker [role=option] strong")].map(el => el.textContent).sort()'), expected.sort());
+    await evaluate('document.querySelector(".viewing-picker [role=option]").click()');
+  };
+  const viewingInputs = () => evaluate('[...document.querySelectorAll(".viewing-picker input")].map(i => i.disabled ? null : i.value)');
+  assert.deepEqual(await viewingInputs(), ['', null, null]);
+  await pickViewing(1, 'moc lan', ['Nhà trọ Mộc Lan']);
+  await pickViewing(2, '101', ['P101']);
+  await pickViewing(3, 'ngo hai', ['Ngô Hải An']);
+  await pickViewing(2, '201', ['P201']);
+  assert.deepEqual(await viewingInputs(), ['Nhà trọ Mộc Lan', 'P201', '']);
+  assert.ok(await evaluate('document.querySelector("dialog button[type=submit]").disabled'));
+  await pickViewing(3, 'han', ['Trần Gia Hân']);
+  await pickViewing(1, 'kiem thu', ['Nhà từ API']);
+  assert.deepEqual(await viewingInputs(), ['Nhà từ API', '', null]);
+  await pickViewing(1, 'moc lan', ['Nhà trọ Mộc Lan']);
+  await pickViewing(2, '101', ['P101']);
+  await pickViewing(3, 'ngoc', ['Đỗ Bích Ngọc']);
+  await shot('viewing-picker');
+  await submit();
+  const booking = fixture.calls.findLast(c => c.method === 'POST' && c.route === '/viewings').body;
+  assert.deepEqual([booking.roomId, booking.tenantId, booking.conversationId].map(String), ['181', '14', '581']);
+  fixture.conversations.splice(-3);
+  fixture.posts.splice(-2);
+  fixture.rooms.splice(-2);
+  fixture.houses.pop();
+
   const otherHouses = Array.from({ length: 19 }, (_, index) => ({
     id: 100 + index, name: 'Nhà trọ An Phú', address: `${index + 1} Đường An Phú, Thủ Đức, Hồ Chí Minh`
   }));
@@ -987,24 +1029,44 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await selectValue(serviceHouse, nextHouse);
   await waitFor('document.querySelector(".service-grid").innerText.includes("Chưa có phòng")');
   assert.equal(await evaluate(`document.querySelector("${serviceHouse}").title`), 'Nhà tạo qua API – Địa chỉ kiểm thử');
+  const cardSamples = [
+    { ...samplePost, id: 275, title: 'Căn hộ có ban công gần trường, phòng thoáng với cửa sổ lớn và bếp riêng', status: 'HIDDEN', photoUrl: '/assets/r3.webp' },
+    { ...samplePost, id: 276, title: 'Phòng hai người có gác lửng', status: 'REJECTED', rejectionReason: 'Vui lòng ghi rõ phụ phí.', photoUrl: '/assets/r4.webp' },
+    { ...samplePost, id: 277, title: 'Studio có góc làm việc', images: ['/assets/r5.webp', '/assets/r6.webp'], photoUrl: '/assets/r5.webp' },
+  ];
+  fixture.posts.push(...cardSamples);
   await navigate('listings');
   await waitFor('!!document.querySelector(".listing-results .table-pagination")');
   assert.equal(await evaluate('document.querySelectorAll("main .server-list-controls").length'), 0);
   assert.ok(await evaluate(`(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect();
     return rect('.listing-filters').bottom <= rect('.listing-search-bar').top &&
-      rect('.listing-search-bar').bottom <= rect('.listing-results table').top &&
-      rect('.listing-results table').bottom <= rect('.table-pagination').top + 1;
+      rect('.listing-search-bar').bottom <= rect('.listing-grid').top &&
+      rect('.listing-grid').bottom <= rect('.table-pagination').top + 1;
   })()`));
   assert.equal(await evaluate('document.querySelectorAll(".page-numbers button:disabled").length'), 2);
+  const cardActions = postId => evaluate(`[...document.querySelectorAll('.listing-card[data-post-id="${postId}"] .listing-actions button')].map(b => b.getAttribute("aria-label"))`);
+  assert.deepEqual(await cardActions(201), ['Xem tin', 'Sửa tin', 'Ẩn tin đăng']);
+  assert.deepEqual(await cardActions(203), ['Xem tin', 'Sửa tin']);
+  assert.deepEqual(await cardActions(275), ['Xem tin', 'Sửa tin', 'Khôi phục tin']);
+  assert.deepEqual(await cardActions(276), ['Xem tin', 'Sửa tin']);
+  assert.equal(await evaluate('document.querySelector(".listing-photo-count").textContent'), '2 ảnh');
+  assert.ok(await evaluate('document.querySelector(".listing-reason").textContent.includes("Vui lòng ghi rõ phụ phí.")'));
+  await waitFor('[...document.querySelectorAll(".listing-card img")].every(i => i.naturalWidth > 0)');
   await shot('listings-search');
+  for (const action of ['Ẩn tin đăng', 'Khôi phục tin']) {
+    await evaluate(`document.querySelector('.listing-actions [aria-label="${action}"]').click()`);
+    await waitFor(`document.querySelector("dialog h2")?.textContent === ${JSON.stringify(action)}`);
+    await click('Hủy', 'dialog');
+  }
+  fixture.posts.splice(-cardSamples.length);
   await selectValue('select[name=houseId]', '11');
   await waitFor('!__troday.getState().loading && __troday.getState().listQuery.houseId === "11"');
   await selectValue('select[name=roomId]', '101');
   await setInput('input[name=createdFrom]', '2026-11-10');
   await waitFor('!__troday.getState().loading && __troday.getState().listQuery.createdFrom === "2026-11-10"');
   assert.deepEqual(fixture.calls.filter(c => c.route === '/landlord/posts').at(-1).query, { page: '1', pageSize: '20', houseId: '11', roomId: '101', createdFrom: '2026-11-10' });
-  assert.equal(await evaluate('document.querySelectorAll("main tbody tr").length'), 1);
+  assert.equal(await evaluate('document.querySelectorAll(".listing-card").length'), 1);
   const pagedListings = Array.from({ length: 93 }, (_, i) => ({
     ...fixture.posts[0], id: 8000 + i, title: `Phòng có ban công ${i + 1}`, status: 'APPROVED',
   }));
@@ -1030,7 +1092,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await page('Emulation.setDeviceMetricsOverride', { width: 320, height: 760, deviceScaleFactor: 1, mobile: true });
   await evaluate('document.querySelector(".table-pagination").scrollIntoView({block: "center"})');
   assert.ok(await evaluate('document.querySelector(".table-pagination").scrollWidth <= document.querySelector(".table-pagination").clientWidth'));
-  assert.ok(await evaluate('document.querySelector(".listing-results .table-scroll").scrollWidth <= document.querySelector(".listing-results .table-scroll").clientWidth'));
+  assert.ok(await evaluate('document.querySelector(".listing-grid").scrollWidth <= document.querySelector(".listing-grid").clientWidth'));
   await shot('listing-pagination-mobile');
   await evaluate('document.querySelector(".page-numbers button:last-child").click()');
   await waitFor('!__troday.getState().loading && document.querySelector(".page-numbers [aria-current]")?.textContent === "6"');
@@ -1106,13 +1168,13 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(createdPost.content.replaceAll('&nbsp;', ' '), '<p><strong>Nội dung kiểm thử</strong></p>');
   assert.equal(createdPost.roomId, '101');
   assert.ok(!Object.hasOwn(createdPost, 'houseId'));
-  await click('Sửa', 'main tbody');
+  await evaluate('document.querySelector(`.listing-card [aria-label="Sửa tin"]`).click()');
   await waitFor('document.querySelector("dialog h2")?.textContent === "Chỉnh sửa tin đăng"');
-  assert.equal(await evaluate('document.querySelector("dialog input[name=title]").value'), await evaluate('document.querySelector("main tbody tr strong").textContent'));
+  assert.equal(await evaluate('document.querySelector("dialog input[name=title]").value'), await evaluate('document.querySelector(".listing-card .property-title button").textContent'));
   assert.equal(await evaluate('document.querySelectorAll("dialog [role=combobox]").length'), 0);
   await waitFor('document.querySelector("dialog .ql-editor")?.textContent === "Nội dung từ máy chủ"');
   await click('Hủy', 'dialog');
-  await evaluate('[...document.querySelectorAll("main tbody tr")].find(row => row.innerText.includes("Tin tạo qua API")).querySelectorAll("button")[1].click()');
+  await evaluate('[...document.querySelectorAll(".listing-card")].find(row => row.innerText.includes("Tin tạo qua API")).querySelector(`.listing-actions [aria-label="Sửa tin"]`).click()');
   await waitFor('document.querySelector("dialog .ql-editor strong")?.textContent === "Nội dung kiểm thử"');
   await evaluate('document.querySelector("dialog .ql-editor").focus(); document.querySelector("dialog .ql-list[value=bullet]").click()');
   await waitFor('document.querySelector("dialog input[name=description]").value.startsWith("<ul>")');

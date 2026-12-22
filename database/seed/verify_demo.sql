@@ -8,16 +8,27 @@ UNION ALL SELECT 'Trigger',COUNT(*),36 FROM information_schema.triggers WHERE tr
 UNION ALL SELECT 'Procedure',COUNT(*),35 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE'
 UNION ALL SELECT 'Khóa ngoại',COUNT(*),148 FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()
 UNION ALL SELECT 'CHECK',COUNT(*),81 FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()
-UNION ALL SELECT 'Tài khoản',COUNT(*),56 FROM users
-UNION ALL SELECT 'Nhà',COUNT(*),63 FROM rental_houses
-UNION ALL SELECT 'Phòng',COUNT(*),70 FROM rooms
-UNION ALL SELECT 'Tin',COUNT(*),67 FROM posts
-UNION ALL SELECT 'Hồ sơ ở ghép',COUNT(*),40 FROM roommate_profiles
-UNION ALL SELECT 'Hợp đồng',COUNT(*),11 FROM contracts
-UNION ALL SELECT 'Phiên bản hợp đồng',COUNT(*),12 FROM contract_revisions
-UNION ALL SELECT 'Hóa đơn',COUNT(*),15 FROM invoices
-UNION ALL SELECT 'Dòng hóa đơn',COUNT(*),77 FROM invoice_items
-UNION ALL SELECT 'Tệp mẫu',COUNT(*),92 FROM files WHERE storage_key LIKE 'du-lieu-khoi-tao/%';
+UNION ALL SELECT 'Tài khoản',COUNT(*),136 FROM users
+UNION ALL SELECT 'Nhà',COUNT(*),67 FROM rental_houses
+UNION ALL SELECT 'Phòng',COUNT(*),126 FROM rooms
+UNION ALL SELECT 'Tin',COUNT(*),91 FROM posts
+UNION ALL SELECT 'Hồ sơ ở ghép',COUNT(*),72 FROM roommate_profiles
+UNION ALL SELECT 'Hợp đồng',COUNT(*),39 FROM contracts
+UNION ALL SELECT 'Phiên bản hợp đồng',COUNT(*),40 FROM contract_revisions
+UNION ALL SELECT 'Hóa đơn',COUNT(*),151 FROM invoices
+UNION ALL SELECT 'Dòng hóa đơn',COUNT(*),765 FROM invoice_items
+UNION ALL SELECT 'Ảnh tin đăng',COUNT(*),398 FROM post_images
+UNION ALL SELECT 'Người ở (gồm lịch sử)',COUNT(*),53 FROM room_tenants
+UNION ALL SELECT 'Yêu cầu vào ở',COUNT(*),7 FROM occupant_join_requests
+UNION ALL SELECT 'Yêu cầu thay đổi hợp đồng',COUNT(*),8 FROM contract_change_requests
+UNION ALL SELECT 'Đề nghị lịch xem',COUNT(*),23 FROM room_viewing_proposals
+UNION ALL SELECT 'Lịch xem',COUNT(*),35 FROM room_viewing_requests
+UNION ALL SELECT 'Hội thoại',COUNT(*),59 FROM conversations
+UNION ALL SELECT 'Tin nhắn',COUNT(*),112 FROM chat_messages
+UNION ALL SELECT 'Lời mời ở ghép',COUNT(*),26 FROM roommate_requests
+UNION ALL SELECT 'Đánh giá',COUNT(*),14 FROM reviews
+UNION ALL SELECT 'Báo cáo',COUNT(*),9 FROM reports
+UNION ALL SELECT 'Tệp mẫu',COUNT(*),140 FROM files WHERE storage_key LIKE 'du-lieu-khoi-tao/%';
 
 -- Mỗi dòng kiểm tra phải có so_loi bằng 0 khi vừa nạp xong.
 SELECT 'Hồ sơ mẫu thiếu mã khu vực' AS kiem_tra, COUNT(*) AS so_loi
@@ -58,7 +69,24 @@ FROM v5_current_residents t JOIN rooms r ON r.id=t.room_id WHERE r.status<>'OCCU
 UNION ALL
 SELECT 'Đại diện hiện tại lệch lịch sử',COUNT(*) FROM contracts c
 LEFT JOIN contract_representative_history h ON h.contract_id=c.id AND h.is_current
-WHERE c.status IN ('ACTIVE','CONFIRMED','PENDING_CONFIRMATION') AND NOT (c.representative_room_tenant_id <=> h.room_tenant_id);
+WHERE c.status IN ('ACTIVE','CONFIRMED','PENDING_CONFIRMATION') AND NOT (c.representative_room_tenant_id <=> h.room_tenant_id)
+UNION ALL
+SELECT 'Dòng hóa đơn sai số tiền',COUNT(*) FROM invoice_items
+WHERE amount<>ROUND(quantity*unit_price_snapshot,2)
+UNION ALL
+SELECT 'Thiếu ảnh tin bốn nhà',COUNT(*) FROM posts p JOIN rental_houses h ON h.id=p.house_id
+WHERE h.creation_key LIKE 'demo-four-%' AND NOT EXISTS (SELECT 1 FROM post_images i WHERE i.post_id=p.id)
+UNION ALL
+SELECT 'Đề nghị đã duyệt lệch lịch',COUNT(*) FROM room_viewing_proposals p
+LEFT JOIN room_viewing_requests v ON v.id=p.scheduled_viewing_id
+WHERE p.status='ACCEPTED' AND (v.id IS NULL OR v.room_id<>p.room_id OR v.tenant_id<>p.tenant_id
+    OR v.conversation_id<>p.conversation_id OR v.created_by_id<>p.landlord_id)
+UNION ALL
+SELECT 'Hội thoại lệch tin cuối',COUNT(*) FROM conversations c LEFT JOIN chat_messages m ON m.id=c.last_message_id
+WHERE c.last_message_id IS NOT NULL AND (m.id IS NULL OR m.conversation_id<>c.id OR m.sent_at<>c.last_message_at)
+UNION ALL
+SELECT 'Hồ sơ thiếu tiêu chí ở ghép',COUNT(*) FROM roommate_profiles p JOIN users u ON u.id=p.tenant_id
+WHERE u.email LIKE '%@troday.example' AND (SELECT COUNT(*) FROM profile_lifestyles l WHERE l.profile_id=p.id)<>6;
 
 -- So sánh hóa đơn đã hủy với bản thay thế ở A101 và hai kỳ giá ở A203.
 SELECT c.contract_number,i.billing_period,v.revision_number,i.status,t.rent_amount,t.service_amount,

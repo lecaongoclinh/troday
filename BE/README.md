@@ -48,9 +48,9 @@ python database/seed/install_demo_files.py
 
 **Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 35 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
 
-**Kết quả trên CSDL mới** gồm 56 tài khoản, 63 nhà, 70 phòng, 67 tin, 40 hồ sơ ở ghép, 11 hợp đồng, 12 phiên bản và 15 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
+**Kết quả trên CSDL mới** gồm 136 tài khoản, 67 nhà, 126 phòng, 91 tin với 398 ảnh, 72 hồ sơ ở ghép, 39 hợp đồng, 40 phiên bản và 151 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
 
-**Tệp đính kèm.** Lệnh Python 3 tạo 92 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
+**Tệp đính kèm.** Lệnh Python 3 tạo 140 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
 
 Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi phục Safe Updates. Nếu Workbench dừng trước `COMMIT`, chạy `ROLLBACK;` trong cùng kết nối và mở kết nối mới trước khi nạp lại. Không chạy lại toàn bộ tệp sau khi đã commit. Các tài khoản thử dùng mật khẩu `123456` và miền `.example`.
 
@@ -75,8 +75,31 @@ Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi
 | `tenant47@troday.example` | Lê Đình Khôi | Chờ xét hồ sơ chủ trọ |
 | `tenant48@troday.example` | Châu Minh Vũ | Đang bị khóa, dùng admin để kiểm tra mở khóa |
 | `tenant49@troday.example` | Nguyễn Ngọc Liên | Có hồ sơ chủ trọ bị từ chối và lý do để nộp lại |
+| `tenant50@troday.example` | Nguyễn Ngọc Mai | Mộc Lan 101, hai người ở, hóa đơn giảm 80.000 đ khi bảo trì bơm |
+| `tenant52@troday.example` | Trần Lệ Quyên | Mộc Lan 103, một kỳ quá hạn và yêu cầu thêm người chờ duyệt |
+| `tenant54@troday.example` | Ngô Bích Vân | Mộc Lan 202, hợp đồng sắp hết hạn, xin gia hạn 6 tháng |
+| `tenant56@troday.example` | Đoàn Nhã Uyên | Mộc Lan 204, chờ ghi nhận vào ở |
+| `tenant60@troday.example` | Hồ Khánh Linh | Đề nghị xem 301, ghép bạn và chia sẻ tin trong chat |
+| `tenant61@troday.example` | Bùi Duy Nam | Đã hẹn xem 302, có tin nhắn ghim trong hội thoại |
+| `tenant62@troday.example` | Trịnh Minh Châu | Đã đồng ý thuê 302, chủ trọ có thể lập hợp đồng |
+| `tenant64@troday.example` | Võ Ngọc Diệp | Đã xem 303, chờ quyết định thuê |
+| `tenant65@troday.example` | Lâm Hà Vi | Đã đồng ý ở cùng Quyên, chờ chủ nhà phê duyệt |
 
 Ở A303, thử xem đề nghị của Minh An và lịch của Trúc trước khi lập hợp đồng cho Yên. Khi gửi hợp đồng, hệ thống sẽ đóng đề nghị chờ và hủy lịch tương lai của cùng phòng.
+
+**Bốn nhà nhiều phòng** dùng cùng trình tự nghiệp vụ để các thành viên có thể thao tác riêng. Dùng hậu tố `@troday.example` với các tên đăng nhập sau.
+
+| Nhà (mã hợp đồng) | Chủ trọ | Người thuê |
+| --- | --- | --- |
+| Mộc Lan (HD-ML) · Bình Thạnh | landlord01 | tenant50–69 |
+| Ban Mai (HD-BM) · Tân Phú | landlord01 | tenant70–89 |
+| Sân Trong (HD-ST) · Cầu Giấy | landlord03 | tenant90–109 |
+| Gió Mát (HD-GM) · Hải Châu | landlord05 | tenant110–129 |
+
+1. Với `landlord01`, thử đổi giữa Mộc Lan và Ban Mai, lọc và xuất người ở theo nhà. Xem yêu cầu vào ở phòng 103, nhận phòng 204 và gia hạn 202.
+2. Chọn kỳ hiện tại khi vừa nạp mẫu. Phòng 102 có bản nháp cộng phí thẻ cổng. Phòng 203 chưa lập hóa đơn, có chỉ số kỳ trước và Internet miễn phí. Dùng phòng này thử lập hóa đơn hàng loạt.
+3. Xem tin 301–304, tin 401 chờ duyệt và bản nháp 402. Kiểm tra đề nghị, lịch xem, trường hợp khách không đến và hủy lịch. Lập hợp đồng 302 sau khi thử lịch xem của phòng này vì hợp đồng mới sẽ đóng lịch còn chờ.
+4. Dùng `admin` để duyệt tin 401, xem hồ sơ xác minh và xử lý báo cáo. Các số liên hệ đầu 000, mã DEMO và PDF là giả lập. Ảnh minh họa dùng lại URL của tin gốc, cần Internet.
 
 Chạy trong thư mục `BE`. Dùng UTC cho JVM để thời điểm xác nhận của Java khớp với giờ UTC trong MySQL, tránh lệch 7 giờ trên máy dùng giờ Việt Nam. Trong IDE, thêm `-Duser.timezone=UTC` vào VM options.
 
