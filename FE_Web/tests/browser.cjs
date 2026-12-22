@@ -567,6 +567,11 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('chats', '501');
   await waitFor('document.querySelectorAll("[data-chat-message]").length === 30');
   const shellHeight = await evaluate('document.querySelector(".chat-shell").getBoundingClientRect().height');
+  assert.equal(await evaluate('document.querySelector(".chat-room-current strong").textContent'), 'Nhà từ API');
+  assert.equal(await evaluate('document.querySelector(".chat-room-current small").textContent'), '10 Đường Kiểm Thử, Hà Nội');
+  assert.equal(await evaluate('document.querySelector(".chat-composer button.chat-room-current")'), null);
+  assert.equal(await evaluate('document.querySelectorAll(".chat-shell > aside").length'), 1);
+  assert.ok(await evaluate('Math.abs(document.querySelector(".chat-pane").getBoundingClientRect().right - document.querySelector(".chat-shell").getBoundingClientRect().right) < 2'));
   const toggleViewings = async expanded => {
     await evaluate('document.querySelector(".chat-viewing-toggle").click()');
     await waitFor(`document.querySelector(".chat-viewing-toggle").getAttribute("aria-expanded") === "${expanded}"`);
@@ -606,6 +611,33 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('detail', '201');
   await waitFor('document.querySelector(".detail-image")?.naturalWidth > 0');
   assert.equal(await evaluate('document.querySelector(".detail-image").getAttribute("src")'), '/assets/r1.webp');
+  assert.equal(await evaluate('document.querySelectorAll(".post-gallery .detail-image").length'), 1);
+  const samplePost = fixture.posts.find(p => p.id === 201);
+  samplePost.images = ['/assets/r1.webp', '/assets/r2.webp'];
+  await navigate('detail', '201');
+  await waitFor('document.querySelectorAll(".post-gallery .detail-image").length === 2 && [...document.querySelectorAll(".detail-image")].every(img => img.naturalWidth)');
+  assert.ok(await evaluate('document.querySelector(".post-gallery").getBoundingClientRect().height <= 300'));
+  await shot('listing-photos-pair');
+  await evaluate('document.querySelector(".post-gallery > button:nth-child(2)").click()');
+  await waitFor('document.querySelector(".post-viewer[open] img")?.getAttribute("src") === "/assets/r2.webp"');
+  await evaluate('document.querySelector(".post-viewer-stage button:last-child").click()');
+  await waitFor('document.querySelector(".post-viewer img")?.getAttribute("src") === "/assets/r1.webp"');
+  await evaluate('document.querySelector(".post-viewer").dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft",bubbles:true}))');
+  await waitFor('document.querySelector(".post-viewer img")?.getAttribute("src") === "/assets/r2.webp"');
+  await shot('listing-photo-viewer');
+  await evaluate('document.querySelector(".post-viewer-header button").click()');
+  await waitFor('!document.querySelector(".post-viewer")');
+  samplePost.images = Array.from({ length: 12 }, (_, i) => '/assets/r' + (i % 6 + 1) + '.webp?photo=' + i);
+  await navigate('detail', '201');
+  await waitFor('document.querySelectorAll(".post-gallery .detail-image").length === 12 && [...document.querySelectorAll(".detail-image")].every(img => img.naturalWidth)');
+  for (const width of [1440, 390, 320]) {
+    await page('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 650 });
+    await shot('listing-photos-' + width);
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".post-gallery .detail-image")].every(img => img.height > 0 && img.width > 0 && img.getBoundingClientRect().bottom <= document.querySelector(".post-gallery").getBoundingClientRect().bottom + 1)'));
+  }
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  delete samplePost.images;
+  await navigate('detail', '201');
   await click('Đề nghị lịch xem');
   await waitFor('document.querySelector(".viewing-room-summary")?.textContent.includes("Tin từ API 201")');
   assert.equal(await evaluate('!!document.querySelector("dialog select[name=contextId]")'), false);
@@ -636,7 +668,32 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await shot('chat-viewings-narrow');
   await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   assert.deepEqual(await evaluate('[...document.querySelectorAll(".contact-name")].map(name => name.textContent)'), ['Chủ trọ API']);
-  await evaluate('(() => { const room = document.querySelector("#chat-room-context"); room.value = "509"; room.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  const openRoomPicker = async () => {
+    await evaluate('document.querySelector("#chat-room-context").click()');
+    await waitFor('document.querySelectorAll("#chat-room-options [role=option]").length === 2');
+    assert.deepEqual(await evaluate('[...document.querySelectorAll("#chat-room-options small")].map(el => el.textContent)'),
+      ['10 Đường Kiểm Thử, Hà Nội', '10 Đường Kiểm Thử, Hà Nội']);
+    assert.ok(await evaluate('document.querySelector(".chat-room-menu").getBoundingClientRect().bottom < document.querySelector(".chat-compose-row").getBoundingClientRect().top'));
+  };
+  await page('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await openRoomPicker();
+  assert.match(await evaluate('document.querySelector("#chat-room-options [aria-selected=true]").textContent'), /Nhà từ API.*Phòng P101/);
+  await shot('chat-room-picker');
+  await evaluate('document.querySelector("#chat-room-options [aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}))');
+  await waitFor('!document.querySelector(".chat-room-menu")');
+  assert.equal(await evaluate('__troday.getState().id'), '501');
+  for (const width of [390, 320]) {
+    await page('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
+    await openRoomPicker();
+    await shot('chat-room-picker-' + width);
+    assert.ok(await evaluate('[...document.querySelectorAll(".chat-room-menu, .chat-room-current, .chat-composer")].every(el => el.scrollWidth <= el.clientWidth)'));
+    await evaluate('document.querySelector(".chat-compose-row textarea").focus()');
+    await waitFor('!document.querySelector(".chat-room-menu")');
+  }
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await openRoomPicker();
+  await evaluate('[...document.querySelectorAll("#chat-room-options [role=option]")].find(o => o.textContent.includes("Phòng P103")).click()');
+  await page('Emulation.setFocusEmulationEnabled', { enabled: false });
   await waitFor('__troday.getState().id === "509" && !__troday.getState().loading');
   assert.equal(await evaluate('document.querySelector(".chat-viewing-bar")'), null);
   await setInput('.chat-composer textarea', 'Tin nhắn cho phòng P103');
@@ -646,7 +703,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(await evaluate('[...document.querySelectorAll(".chat-room-event")].some(card => card.textContent.includes("Tin từ API 203") && card.parentElement.textContent.includes("Tin nhắn cho phòng P103"))'));
   assert.ok(await evaluate('document.querySelector(".chat-pane-body").textContent.includes("Chào bạn từ API")'));
   assert.equal(await evaluate('document.querySelectorAll(".chat-pane [data-proposal-id], .chat-pane [data-viewing-id]").length'), 0);
-  assert.ok(await evaluate('document.querySelector(".chat-context").textContent.includes("Tin từ API 203")'));
+  assert.equal(await evaluate('document.querySelector("#chat-room-context small").textContent'), '10 Đường Kiểm Thử, Hà Nội');
+  assert.equal(await evaluate('document.querySelector("#chat-room-context .chat-room-name span").textContent'), 'Phòng P103');
   await click('Đề nghị lịch xem');
   assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("dialog select[name=contextId] option")).map(o => o.value)'), ['509']);
   const inquiries = fixture.calls.filter(c => c.route === '/conversations/room-inquiries').length;

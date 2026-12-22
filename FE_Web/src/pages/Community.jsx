@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import ChatRoomPicker from '../components/ChatRoomPicker';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
 import { chatHistoryPage, chatMessagesPath, postData, request, roomData, send } from '../data/api';
@@ -10,7 +11,7 @@ import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } 
 import { ViewingActions, ViewingProposalActions } from './Rentals';
 
 export function Chats() {
-  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts, reload } = useApp();
+  const { data, route, role, me, person, room, house, navigate, execute, run, openDialog, drafts, setDrafts, reload } = useApp();
   const logRef = useRef();
   const olderRequest = useRef(null), anchor = useRef(null), touchStart = useRef(null);
   const followingLatest = useRef(true), openedThread = useRef(null);
@@ -31,10 +32,19 @@ export function Chats() {
   const roomInfo = c => {
     const roomContext = c.roomId ? room(c.roomId) : null;
     const post = data.posts.find(p => p.id === c.postId && p.roomId === c.roomId);
-    const title = [roomContext?.code, post?.title || roomContext?.title].filter(Boolean).join(' · ');
-    return { roomContext, post, title: title || (c.roomId ? `Phòng #${c.roomId}` : 'Phòng đã trao đổi') };
+    const code = roomContext?.code || c.roomCode || (c.roomId && '#' + c.roomId);
+    const home = house(roomContext?.houseId || post?.houseId);
+    const name = home?.name || post?.house?.name || c.houseName;
+    const address = home?.address || post?.house?.address || c.houseAddress || 'Chưa cập nhật địa chỉ';
+    const description = post?.title || (roomContext?.title !== code ? roomContext?.title : '');
+    const title = [name, code && 'Phòng ' + code, description].filter(Boolean).join(' · ');
+    return { roomContext, post, name: name || 'Nhà trọ', code, address, photo: post?.photo || roomContext?.photo,
+      title: title || 'Phòng đã trao đổi' };
   };
-  const { roomContext, post, title: roomTitle } = inquiry ? roomInfo(current) : {};
+  const rooms = conversations.map(c => c.type === 'ROOMMATE'
+    ? { id: c.id, name: 'Trao đổi ở ghép', roommate: true }
+    : { id: c.id, ...roomInfo(c) });
+  const { roomContext, post } = inquiry ? rooms.find(item => item.id === current.id) : {};
   const canView = post?.public && roomContext?.status === 'AVAILABLE';
   const peerRole = c => c.type === 'ROOMMATE' ? 'Bạn ở ghép' : role === 'landlord' ? 'Người thuê' : 'Chủ trọ';
   const historyKey = group?.key;
@@ -248,9 +258,9 @@ export function Chats() {
                   {olderError && <p role="alert">{olderError}</p>}</>}
             </div>}
             {timeline.map(({ conversation, messages }) => {
-              const info = roomInfo(conversation);
+              const info = rooms.find(item => item.id === conversation.id);
               const detail = info.post ? ['detail', info.post.id] : info.roomContext ? ['room-detail', info.roomContext.id] : null;
-              const photo = info.post?.photo || info.roomContext?.photo;
+              const photo = info.photo;
               const price = info.post?.price || info.roomContext?.price;
               return <div key={`${conversation.id}:${messages[0]?.id ?? 'empty'}`}>
                 {conversation.type === 'ROOM_INQUIRY' ? <button type="button" className="shared-post-card chat-room-event" disabled={!detail} onClick={() => { if (detail) navigate(...detail); }}>
@@ -278,12 +288,8 @@ export function Chats() {
           </> : <Empty title="Hội thoại cần kiểm tra quyền truy cập">Chưa thể hiển thị nội dung của cuộc trò chuyện này.</Empty>}
         </div>
         <form className="chat-composer" aria-label="Soạn tin nhắn" onSubmit={sendMessage}>
-          {conversations.length > 1 ? <div className="chat-room-picker">
-            <label htmlFor="chat-room-context">Trao đổi về</label>
-            <select id="chat-room-context" value={current.id} disabled={sending} onChange={e => navigate('chats', e.target.value)}>
-              {conversations.map(c => <option key={c.id} value={c.id}>{c.type === 'ROOMMATE' ? 'Ở ghép' : roomInfo(c).title}</option>)}
-            </select>
-          </div> : inquiry && <div className="chat-room-picker"><Icon name="building-2" /><span>Trao đổi về</span><strong>{roomTitle}</strong></div>}
+          {twoParty && <ChatRoomPicker key={current.id} items={rooms} currentId={current.id}
+            disabled={sending} onSelect={id => navigate('chats', id)} />}
           <div className="chat-compose-row">
             <textarea name="message" aria-label="Nhập tin nhắn" placeholder={emptyThread ? 'Viết lời nhắn của bạn…' : 'Nhập tin nhắn...'} rows={1} maxLength={2000}
               value={drafts[current.id] || ''} onChange={e => setDrafts(prev => ({ ...prev, [current.id]: e.target.value }))}
@@ -293,17 +299,6 @@ export function Chats() {
           <small className="composer-help">Enter để gửi · Shift + Enter để xuống dòng</small>
         </form>
       </section> : <Empty title="Chọn một cuộc trò chuyện" />}
-      {twoParty && <aside className="chat-context">
-        {conversations.some(c => c.type === 'ROOM_INQUIRY') ? <Section title="Phòng đã trao đổi">
-          <div className="chat-context-list">{conversations.filter(c => c.type === 'ROOM_INQUIRY').map(c => {
-            const info = roomInfo(c);
-            const photo = info.post?.photo || info.roomContext?.photo;
-            return <button type="button" key={c.id} className={`context-choice ${c.id === current.id ? 'active' : ''}`} aria-pressed={c.id === current.id} disabled={sending} onClick={() => navigate('chats', c.id)}>
-              {photo && <img src={asset(photo)} alt="" />}<span><strong>{info.title}</strong></span>
-            </button>;
-          })}</div>
-        </Section> : <Section title="Người đã kết nối"><div className="chat-peer-context"><Avatar id={peer} /><strong>{person(peer).name}</strong></div></Section>}
-      </aside>}
     </div>
   </>;
 }

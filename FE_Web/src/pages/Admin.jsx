@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import PostGallery from '../components/PostGallery';
 import { PostContent } from '../components/PostContent';
 import { asset, dateLabel, money } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, PageHeader, Section, Table, Tabs } from '../components/ui';
@@ -36,7 +37,7 @@ export function PostReviewDetail() {
     </PageHeader>
     <div className="detail-layout post-review-layout">
       <div>
-        <img className="detail-image" src={asset(post.photo)} alt={post.title || 'Ảnh tin đăng'} />
+        <PostGallery key={post.id} post={post} />
         <Section title="Nội dung tin đăng">
           <div className="flat-surface padded">
             <h2>{post.title || 'Chưa có tiêu đề'}</h2>
