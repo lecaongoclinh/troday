@@ -83,7 +83,7 @@ export default function Contracts() {
   const rows = contracts.filter(contract => isOnListPage(data, contract.id));
   const current = contracts.find(contract => contract.status === 'ACTIVE' && contract.tenantId === me)
     || contracts.find(contract => contract.status === 'ACTIVE' && contract.members.some(m => m.tenantId === me && m.status === 'ACTIVE'));
-  const currentHouse = house(current?.houseId || room(current?.roomId)?.houseId);
+  const currentAddress = current?.houseAddress || house(current?.houseId || room(current?.roomId)?.houseId)?.address;
   const changes = data.changeRequests.filter(change => rows.some(contract => contract.id === change.contractId));
   const linkedContractId = contracts.find(contract => contract.id === route.id)?.id;
 
@@ -102,10 +102,10 @@ export default function Contracts() {
     {role === 'tenant' && current && (
       <div className="rental-summary">
         <span className="quick-icon"><Icon name="home" /></span>
-        <div>
+        <div className="rental-location">
           <span className="eyebrow">Ngôi nhà hiện tại của bạn</span>
           <h2>{contractLocation(current, room, house)}</h2>
-          {currentHouse?.address && <p>{currentHouse.address}</p>}
+          {currentAddress && <p>{currentAddress}</p>}
         </div>
         <Badge status="ACTIVE" />
         {current.tenantId === me && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}

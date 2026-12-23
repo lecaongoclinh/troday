@@ -31,6 +31,8 @@ export const labels: Record<string, string> = {
     longitude: "Kinh độ",
     notes: "Ghi chú",
     houseId: "Nhà trọ",
+    houseName: "Tên nhà trọ",
+    houseAddress: "Địa chỉ nhà trọ",
     roomId: "Phòng",
     postId: "Tin đăng",
     code: "Mã",

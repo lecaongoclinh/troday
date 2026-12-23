@@ -35,6 +35,25 @@ public class ContractQueries {
                 Map.of("status", "c.status", "roomId", "c.room_id", "houseId", "c.house_id"));
     }
 
+    public record Location(String houseName, String roomCode, String houseAddress) {}
+
+    public Map<Long, Location> locationsForContracts(List<Long> contractIds) {
+        if (contractIds.isEmpty()) return Map.of();
+        String placeholders = String.join(",", Collections.nCopies(contractIds.size(), "?"));
+        Map<Long, Location> locations = new HashMap<>();
+        jdbc.query(
+                "SELECT c.id, h.name, r.room_number, h.address FROM contracts c"
+                        + " JOIN rental_houses h ON h.id = c.house_id"
+                        + " JOIN rooms r ON r.id = c.room_id AND r.house_id = h.id"
+                        + " WHERE c.id IN (" + placeholders + ")",
+                row -> {
+                    locations.put(row.getLong("id"), new Location(
+                            row.getString("name"), row.getString("room_number"), row.getString("address")));
+                },
+                contractIds.toArray());
+        return locations;
+    }
+
     public boolean existsContractTemplatesForCreate(Long contractTemplatesId) {
         return support.exists(
                 "SELECT id FROM contract_templates WHERE id=? AND active=TRUE",

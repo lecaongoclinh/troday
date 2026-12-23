@@ -48,9 +48,9 @@ python database/seed/install_demo_files.py
 
 **Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 35 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
 
-**Kết quả trên CSDL mới** gồm 136 tài khoản, 67 nhà, 126 phòng, 91 tin với 398 ảnh, 72 hồ sơ ở ghép, 39 hợp đồng, 40 phiên bản và 151 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
+**Kết quả trên CSDL mới** gồm 160 tài khoản, 68 nhà, 134 phòng, 94 tin với 407 ảnh, 88 hồ sơ tìm trọ, 87 hồ sơ ở ghép, 44 hợp đồng, 45 phiên bản và 166 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
 
-**Tệp đính kèm.** Lệnh Python 3 tạo 140 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
+**Tệp đính kèm.** Lệnh Python 3 tạo 154 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
 
 Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi phục Safe Updates. Nếu Workbench dừng trước `COMMIT`, chạy `ROLLBACK;` trong cùng kết nối và mở kết nối mới trước khi nạp lại. Không chạy lại toàn bộ tệp sau khi đã commit. Các tài khoản thử dùng mật khẩu `123456` và miền `.example`.
 
@@ -110,6 +110,23 @@ mvn spring-boot:run "-Dspring-boot.run.jvmArguments=-Duser.timezone=UTC"
 API sử dụng tiền tố `/api/v1`; với cấu hình mẫu, địa chỉ là `http://localhost:8081/api/v1`.
 
 Với database đã tạo trước tính năng chọn khu vực ở ghép, chạy [migration V002](../database/migrations/V002__roommate_preferred_area.sql) trên database trong `DB_URL` trước khi khởi động backend mới.
+
+### Demo đến ngày 30/12/2026
+
+Dùng địa chỉ có đuôi `@troday.example`. Bộ dữ liệu mới có sẵn trong `insert_data.sql`. Nếu đã có dữ liệu bốn nhà, xem [cách bổ sung một lần](../database/README.md#bổ-sung-tuần-demo-3012).
+
+| Tài khoản | Thao tác gợi ý |
+| --- | --- |
+| `tenant60`, `tenant62`, `tenant64` | Mở Khám phá → Tìm theo hồ sơ, so sánh phòng 301, 302 và 303 ở Mộc Lan. |
+| `tenant138` và `tenant142` | Xem kết nối ở ghép đã chấp nhận và tin 301 được chia sẻ trong cuộc trò chuyện. |
+| `tenant150` | Có lời mời gửi cho tenant60, lưu tin 301 và đề nghị xem vị trí kê bàn lúc 16 giờ ngày 30/12. |
+| `tenant151` | Hẹn xem gác lửng phòng 303 Mộc Lan lúc 18 giờ ngày 30/12. |
+| `tenant152`, `tenant153` | Đề nghị xem bếp phòng 302 Ban Mai lúc 19 giờ và lịch xem phòng 304 Sân Trong lúc 20 giờ ngày 30/12. |
+| `landlord01` | Mộc Lan có yêu cầu vào ở 503, gia hạn 504 và bàn giao 505. Phòng 501 có giảm trừ, 502 có hóa đơn nháp kèm phí cấp thẻ, 503 nợ kỳ trước. Dùng 203 hoặc 504 để tạo hóa đơn từ chỉ số kỳ trước. |
+| `tenant130` đến `tenant134` | Lần lượt là người đại diện các phòng 501–505. Dùng tenant132 và tenant137 để đối chiếu yêu cầu thêm người ở. |
+| `admin` | Xác minh nhà Sân Nắng và hồ sơ tenant150, xét tin 506, xem lý do từ chối tin 507, báo cáo và nhật ký. |
+
+Giờ trong bảng theo Việt Nam. Khi nạp từ 23 đến 30/12/2026, 16 khung giờ xem phòng trải từ 24 đến 30/12. Các buổi đã kết thúc trước lúc nạp được mô phỏng ở trạng thái đã xem. Ngoài đợt này, lịch mới trải trong bảy ngày sau ngày nạp. Thao tác trên ứng dụng có thể làm thay đổi trạng thái và kết quả gợi ý.
 
 ### Ghi chú dữ liệu khởi tạo
 

@@ -5897,7 +5897,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "Contract[] {id,number,status,room,dates,currentRepresentative}",
+      "output": "Contract[] {id,contractNumber,status,houseName,roomCode,houseAddress,startDate,endDate,representativeTenantId}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -5928,7 +5928,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "Contract,currentRevision,members,allowedActions",
+      "output": "Contract {houseName,roomCode,houseAddress,currentRevisionId,members}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -7881,7 +7881,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "contractId,billingPeriod,status",
+      "query": "contractId,billingPeriod,status,audience",
       "pagination": "page",
       "logic": "Owner theo landlord; tenant theo payer/participant có quyền. Người trả cũ vẫn được xem sau bàn giao; không chỉ lọc current representative.",
       "flowIds": [

@@ -37,6 +37,7 @@ export function useListPreviews(
         const visibleRows = kind === "chat-history" || kind === "conversation" ? rows ?? [] : (rows ?? []).slice(0, 20);
         for (const row of visibleRows) {
             if (!isRecord(row)) continue;
+            if (kind === "contract" && row.roomCode && row.houseName && row.houseAddress) continue;
             if (typeof row.roomId === "string" && !isRecord(row.room))
                 tasks.set(`room:${row.roomId}`, {
                     endpointId: 46,

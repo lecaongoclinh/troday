@@ -83,3 +83,113 @@
   .contract-filters .segmented { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .contract-filters .segmented button { padding: 7px 4px; }
 }
+
+/* Lập hợp đồng từ lịch xem và chỉnh sửa bản nháp. */
+.app-dialog.contract-form-dialog[open] {
+  width: min(1090px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html:has(.contract-form-dialog[open]) { overflow: hidden; }
+.contract-form-dialog .dialog-header { flex: none; padding: 14px 22px; }
+.contract-form-dialog .dialog-content { overflow: auto; padding: 0; }
+.contract-form-dialog .dialog-content:has(form),
+.contract-form-dialog form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.contract-form-dialog .form-fieldset { display: contents; }
+.contract-form-body {
+  padding: 18px 22px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 16px;
+}
+.contract-viewing {
+  padding: 12px 16px;
+  background: var(--teal-soft);
+  border-radius: 14px;
+  margin-bottom: 18px;
+}
+.contract-viewing .listing-choice > label { color: var(--teal); }
+.contract-viewing .listing-search input { font-size: 13px; font-weight: 600; padding-right: 38px; }
+.contract-viewing .listing-options { z-index: 4; }
+.contract-viewing-detail {
+  margin-top: 8px;
+  display: flex;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.contract-viewing-detail svg { flex: none; width: 16px; height: 16px; }
+.contract-viewing-detail strong { display: none; }
+.contract-form-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 22px;
+}
+.contract-form-columns section {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+.contract-form-columns section + section { border-left: 1px solid var(--line); padding-left: 22px; }
+.contract-form-columns h3 { font-size: 15px; font-weight: 650; margin: 0; }
+.contract-form-dialog .contract-form-columns .form-grid { margin: 0; gap: 12px; }
+.contract-form-dialog .field { min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; }
+.contract-form-dialog .field :is(input, select) { min-width: 0; width: 100%; text-overflow: ellipsis; font-size: 13px; }
+.contract-form-columns .contract-version { padding: 0; color: var(--teal); font-size: 12px; }
+.contract-form-columns .contract-terms { color: var(--ink); max-height: 25dvh; overflow: auto; }
+.contract-form-columns .post-editor.contract-editor :is(.ql-editor, textarea) {
+  min-height: clamp(160px, 32dvh, 340px);
+  max-height: max(200px, 43dvh);
+  font-size: 14px;
+  font-weight: 400;
+}
+.contract-prices { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.contract-prices .invoice-detail { padding: 12px 0 0; gap: 12px; font-size: 12px; overflow-wrap: anywhere; }
+.contract-prices .invoice-detail strong { margin-top: 2px; }
+.contract-prices p { margin: 10px 0 0; }
+.contract-form-dialog .form-fieldset > .form-error {
+  margin: 0 22px 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  flex: none;
+  max-height: 17dvh;
+}
+.contract-form-dialog .form-actions {
+  margin: 0;
+  flex: none;
+  padding: 12px 22px;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .contract-form-columns { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .contract-form-columns section + section { border-left: 0; padding: 16px 0 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 650px) {
+  .app-dialog.contract-form-dialog[open] { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .contract-form-dialog .dialog-header, .contract-form-dialog .form-actions { padding: 10px 12px; }
+  .contract-form-dialog .dialog-header h2 { font-size: 16px; }
+  .contract-form-body { padding: 12px; }
+  .contract-viewing { padding: 10px; }
+  .contract-viewing-detail strong { display: block; margin-bottom: 3px; }
+  .contract-form-dialog .form-actions .button { padding-inline: 12px; min-height: 40px; }
+}
+
+.contracts-page .rental-summary { justify-content: flex-start; gap: 14px; }
+.rental-summary .rental-location { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.rental-summary .rental-location p { font-size: 13px; line-height: 1.5; color: #49665e; }
+@media (max-width: 650px) {
+  .contracts-page .rental-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); padding: 16px; gap: 10px 12px; }
+  .contracts-page .rental-summary .quick-icon { align-self: start; }
+  .rental-summary .rental-location .eyebrow { font-size: 10px; letter-spacing: .05em; }
+  .contracts-page .rental-summary > .pill { grid-column: 2; margin: 0; justify-self: start; }
+  .contracts-page .rental-summary > button { grid-column: 1 / -1; white-space: normal; }
+}

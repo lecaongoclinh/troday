@@ -13,7 +13,11 @@ test("native adapter accepts live login, string IDs and pagination", { skip: !pr
   assert.equal(typeof login.data.user.id, "string");client.token = login.data.accessToken;
   const posts = await client.request<unknown[]>(endpoint(57), { query: { page: 1, pageSize: 1 } });
   assert.ok(Array.isArray(posts.data));assert.equal(posts.meta.pagination?.pageSize, 1);
-  const contracts = await client.request<unknown[]>(endpoint(101), { query: { page: 1, pageSize: 20 } });
+  const contracts = await client.request<Record<string, unknown>[]>(endpoint(101), { query: { page: 1, pageSize: 20 } });
   assert.ok(contracts.data.length);
+  const home = contracts.data.find(c => c.status === "ACTIVE");
+  assert.ok(home);
+  for (const key of ["houseName", "roomCode", "houseAddress"])
+    assert.ok(typeof home[key] === "string" && home[key].trim());
   await client.request(endpoint(19), { idempotencyKey: crypto.randomUUID() });
 });

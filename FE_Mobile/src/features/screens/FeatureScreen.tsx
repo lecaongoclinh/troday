@@ -40,6 +40,7 @@ import {
     ResourceCard,
 } from "../../components/DataView";
 import { money } from "../../utils/format";
+import { CurrentHomeCard } from "../../components/ResourceCards";
 import { DashboardOverview } from "../../components/DashboardOverview";
 import { InlineActions } from "../../components/ManagementCard";
 import { canInviteRoommate, inviteRoommateTitle, listActions } from "../resource-actions";
@@ -52,6 +53,7 @@ import { ViewingActions, viewingActionsAvailable } from "../../components/Viewin
 import { actionTitle, profileFormValues } from "../interaction";
 import { useListPreviews } from "../../hooks/useListPreviews";
 import {
+    currentHome,
     conversationName,
     roomName,
     messagePreview,
@@ -150,8 +152,11 @@ export function FeatureScreen({
     });
     useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     // An active stay can outlast the lease. Only invitations require an active contract.
-    const tenantContracts = useApi((feature === "roommates" || feature === "changes") && app.role === "tenant" ? 101 : null,
-        { query: feature === "changes" ? { status: "ACTIVE" } : undefined, all: true });
+    const showHome = feature === "contracts" && app.role === "tenant" && !!app.user;
+    const tenantContracts = useApi((feature === "roommates" || feature === "changes" || showHome) && app.role === "tenant" ? 101 : null,
+        { query: feature === "roommates" ? undefined : { status: "ACTIVE" }, all: true });
+    const home = showHome && (currentHome(tenantContracts.result?.data, app.user?.id)
+        ?? currentHome(state.result?.data, app.user?.id));
     const canInvite = Array.isArray(tenantContracts.result?.data) && tenantContracts.result.data.filter(isRecord)
         .some(item => canInviteRoommate(item, app.user?.id, app.role));
     const favorites = useApi(
@@ -674,7 +679,10 @@ export function FeatureScreen({
             refreshControl={
                 <RefreshControl
                     refreshing={state.loading && !!state.result}
-                    onRefresh={state.refresh}
+                    onRefresh={() => {
+                        state.refresh();
+                        if (showHome) tenantContracts.refresh();
+                    }}
                     tintColor={colors.teal}
                 />
             }
@@ -988,7 +996,8 @@ export function FeatureScreen({
                     <Button compact secondary title="Nhập hợp đồng giấy" onPress={() => operation(113)} />
                 </View>
             )}
-            {feature === "contracts" && app.role === "tenant" && app.user && (
+            {home && <CurrentHomeCard contract={home} />}
+            {showHome && (
                 <Button secondary title="Yêu cầu vào ở" onPress={() => navigation.navigate("Feature", { feature: "changes" })} />
             )}
             {feature === "roommates" && canInvite && (

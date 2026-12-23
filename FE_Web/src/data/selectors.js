@@ -14,8 +14,8 @@ export const ownHouses = (data, me) => data.houses.filter(h => h.ownerId === me)
 export const ownRooms = (data, me) => data.rooms.filter(r => ownHouses(data, me).some(h => h.id === r.houseId));
 export function contractLocation(contract, room, house) {
   const unit = room(contract.roomId);
-  const name = house(contract.houseId || unit?.houseId)?.name || contract.houseName || unit?.houseName;
-  const code = unit?.code || contract.roomCode || (contract.roomId && '#' + contract.roomId);
+  const name = contract.houseName || house(contract.houseId || unit?.houseId)?.name || unit?.houseName;
+  const code = contract.roomCode || unit?.code || (contract.roomId && '#' + contract.roomId);
   return [name, code && 'Phòng ' + code].filter(Boolean).join(' · ') || 'Chưa có thông tin phòng';
 }
 

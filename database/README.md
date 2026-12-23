@@ -23,9 +23,15 @@ Nếu máy local đã nạp **đúng bộ mẫu cũ** và chưa có `tenant37` �
 Bỏ qua bước này khi vừa nạp trọn `BE/insert_data.sql`. Chỉ áp dụng cho bản demo local đã có V009 và dữ liệu gốc. Kiểm tra các tài khoản `tenant50` đến `tenant129`, mã nhà `demo-four-*` và hợp đồng `HD-ML-*`, `HD-BM-*`, `HD-ST-*`, `HD-GM-*` chưa tồn tại. Sao lưu trước khi chạy.
 
 1. Trong cùng kết nối MySQL tới CSDL local đã chọn, chạy `SET NAMES utf8mb4; SET time_zone = '+00:00'; START TRANSACTION;`.
-2. Chạy riêng từ `-- BEGIN FOUR HOUSES DEMO` đến `-- END FOUR HOUSES DEMO` trong [insert_data.sql](../BE/insert_data.sql). Dừng khi có lỗi. Khối này thêm 80 tài khoản, 4 nhà, 56 phòng, 24 tin, 28 hợp đồng và 136 hóa đơn.
+2. Để có đủ dữ liệu kiểm tra, chạy từ `-- BEGIN FOUR HOUSES DEMO` đến hết `-- END DEMO DEC30` trong [insert_data.sql](../BE/insert_data.sql). Dừng khi có lỗi. Hai khối thêm 104 tài khoản, 5 nhà, 64 phòng, 27 tin, 33 hợp đồng và 151 hóa đơn.
 3. Chạy [verify_demo.sql](seed/verify_demo.sql) trong cùng kết nối. Số lượng có thể khác trên máy có giao dịch riêng. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Nếu kiểm tra đạt, chạy `COMMIT;` và đóng kết nối.
 4. Từ thư mục gốc chạy `python database/seed/install_demo_files.py` để bổ sung PDF. Xem các [kịch bản theo tài khoản](../BE/README.md#chạy-local).
+
+### Bổ sung tuần demo 30/12
+
+- CSDL mới đã có phần này khi nạp `BE/insert_data.sql`. Bỏ qua nếu đã có `tenant150@troday.example` và hợp đồng `HD-ML-501`.
+- Với bản demo cũ đã có bốn nhà Mộc Lan, Ban Mai, Sân Trong và Gió Mát, sao lưu trước. Chạy [demo_dec30.sql](seed/demo_dec30.sql) đúng một lần bằng MySQL ở chế độ batch trên CSDL demo đã chọn. Tệp tự mở và chốt giao dịch, tương ứng khối `BEGIN DEMO DEC30` trong bộ nạp mới. Không dùng `--force`. Nếu có lỗi, đóng kết nối để hủy giao dịch.
+- Từ thư mục gốc, chạy `python database/seed/install_demo_files.py` để tạo các PDF minh họa rồi đối chiếu [verify_demo.sql](seed/verify_demo.sql). Trên CSDL đã sử dụng, tổng số dòng có thể khác. Xem [kịch bản theo tài khoản](../BE/README.md#demo-đến-ngày-30122026).
 
 ## Lịch sử V5
 

@@ -151,6 +151,7 @@ async function main() {
         ],
     };
     const fixtureInviteContract = {
+        houseName: "Nhà trọ An Nhiên", houseAddress: "18/6 Thành Thái, TP. Hồ Chí Minh", roomCode: "A203",
         ...fixtureContract, id: 602, status: "ACTIVE", contractNumber: "HD-MOI-VAO-O", endDate: "2099-12-31",
         members: fixtureContract.members.map(member => ({ ...member, status: "ACTIVE" })),
     };
@@ -1750,6 +1751,13 @@ async function main() {
             await click(byLabel("Tiện ích", "tab"));
             await click(byLabel("Mở Hợp đồng"));
             await waitFor(`document.body.innerText.includes('HD-DEMO-01')`);
+            const hasCurrentHome = `document.body.innerText.includes("Ngôi nhà hiện tại của bạn") &&
+                document.body.innerText.includes("Nhà trọ An Nhiên · Phòng A203") &&
+                document.body.innerText.includes("18/6 Thành Thái, TP. Hồ Chí Minh")`;
+            await waitFor(hasCurrentHome);
+            await click(byLabel("Chờ xác nhận", "tab"));
+            await waitFor(`!Boolean(${byLabel("Xem HD-MOI-VAO-O")}) && Boolean(${byLabel("Xem HD-DEMO-01")})`);
+            await waitFor(hasCurrentHome);
             await screenshot("contract-list-redesign");
             await click(byLabel("Xem HD-DEMO-01"));
             await waitFor(`!!(${byLabel("Xác nhận phiên bản hợp đồng")})`);
@@ -1998,21 +2006,33 @@ async function main() {
             }
             checks.push("Landlords confirm viewing attendance directly from the list and detail");
             await click(viewingAction(viewingLabel, "Lập hợp đồng"));
-            const contractTerms = 'document.querySelector(\'textarea[aria-label="Điều khoản"]\')?.value';
+            const termsEditor = `document.querySelector('.ql-editor[aria-label="Điều khoản"]')`;
+            const contractTerms = `${termsEditor}?.textContent`;
             await waitFor(`document.body.innerText.includes("3.800.000 đ") && (${contractTerms}) === "Điều khoản mẫu thuê phòng"`);
             assert.ok(await evaluate(`/^HD-[0-9]+$/.test(document.querySelector('input[aria-label="Số hợp đồng"]')?.value)`));
             assert.equal(await evaluate(`Boolean(document.querySelector('input[aria-label="Tiền phòng / tháng (đ)"]'))`), false);
             await click(byLabel("Đổi lịch đủ điều kiện"));
             await click(byLabel("Chọn Lịch #707 · Phòng #202 · Người thuê #7"));
             await waitFor(`document.body.innerText.includes("4.200.000 đ") && document.body.innerText.includes("Theo giá phòng B205")`);
-            await input("Điều khoản", "Điều khoản chủ trọ đã chỉnh");
+            await waitFor(`(${termsEditor})?.isContentEditable && !document.querySelector('[role="dialog"] [aria-label="Chọn Lịch #707 · Phòng #202 · Người thuê #7"]')`);
+            await evaluate(`(() => {
+                const editor = ${termsEditor};
+                editor.scrollIntoView({ block: "center" });
+                editor.focus();
+                const range = document.createRange();
+                range.selectNodeContents(editor.querySelector('p'));
+                window.getSelection().removeAllRanges();
+                window.getSelection().addRange(range);
+                document.execCommand('insertText', false, 'Điều khoản chủ trọ đã chỉnh');
+            })()`);
+            await waitFor(`(${contractTerms}) === "Điều khoản chủ trọ đã chỉnh"`);
             await click(byLabel("Đổi mẫu hợp đồng"));
             await click(byLabel("Chọn Mẫu khác · Phiên bản mẫu 1"));
             assert.equal(await evaluate(contractTerms), "Điều khoản chủ trọ đã chỉnh");
             await click(byLabel("Xem nội dung mẫu"));
             await waitFor(`document.body.innerText.includes("Điều khoản của mẫu khác")`);
             await click(byLabel("Thay điều khoản bằng nội dung mẫu"));
-            assert.equal(await evaluate(contractTerms), "Điều khoản của mẫu khác");
+            await waitFor(`(${contractTerms}) === "Điều khoản của mẫu khác"`);
             await input("Tiền đặt cọc (đ)", "1000000");
             await input("Ngày bắt đầu", "2099-01-01");
             await input("Ngày kết thúc", "2099-01-01");

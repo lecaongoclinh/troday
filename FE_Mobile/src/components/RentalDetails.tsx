@@ -6,6 +6,7 @@ import { colors, fonts, ui } from "../theme";
 import { money, dateTime } from "../utils/format";
 import { displayFieldValue } from "../features/forms/labels";
 import {
+  contractLocation,
   dateLabel,
   personName,
   record,
@@ -128,12 +129,14 @@ export function RentalDetails({
   actions?: React.ReactNode;
 }) {
   const number = text(data.contractNumber, data.number);
-  const room = roomName(data);
+  const location = kind === "contract" ? contractLocation(data) : undefined;
+  const room = location?.title || roomName(data);
   const specialKeys = new Set([
     "room",
     "house",
     "members",
     "contractNumber",
+    ...(location ? ["roomCode", "houseName", "houseAddress", "address"] : []),
     "number",
     "status",
     "source",
@@ -181,7 +184,8 @@ export function RentalDetails({
                 ? "Thông tin thuê phòng"
                 : timeLabel(data.startsAt))}
           </Text>
-          {((room && number) || text(record(data.house).address)) && (
+          {location?.address && <Text style={ui.muted}>{location.address}</Text>}
+          {((room && number) || (!location && text(record(data.house).address))) && (
             <Text style={ui.muted}>
               {room && number ? number : String(record(data.house).address)}
             </Text>
