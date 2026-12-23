@@ -600,6 +600,7 @@ export function OperationScreen({
                             {roomDetail.error && <ErrorState error={roomDetail.error} retry={roomDetail.refresh} />}
                             <NewContractFields viewings={eligibleViewings} templates={templates} viewingId={viewingId}
                                 template={template} terms={contractTerms} rent={contractRent}
+                                appliedTemplateId={appliedTemplateId ?? defaultTemplateId}
                                 roomCode={typeof contractRoom?.code === "string" ? contractRoom.code : undefined}
                                 values={values} errors={errors} disabled={busy || attempt.current.uncertain || waitingForTemplates}
                                 needsTemplate={needsTemplate} onTemplate={chooseContractTemplate} onChange={setFormField}

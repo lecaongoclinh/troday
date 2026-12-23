@@ -113,7 +113,17 @@ Với database đã tạo trước tính năng chọn khu vực ở ghép, chạ
 
 ### Ghi chú dữ liệu khởi tạo
 
-- **Tin phòng.** Dùng lại 60 tin đã crawl từ Phongtro123 và ThuePhongTro, gồm 20 tin mỗi thành phố tại TP. Hồ Chí Minh, Hà Nội và Đà Nẵng. Giữ giá và diện tích theo bản crawl, địa chỉ, tiện ích và 280 liên kết ảnh. Mỗi cụm tin trong SQL có URL nguồn. Tên nhà được đặt theo địa điểm. Tiền cọc, sức chứa, phí dịch vụ, tài khoản chủ trọ và tình trạng khai thác là dữ liệu xây dựng cho kiểm thử. Giá và ảnh có thể thay đổi ở trang nguồn.
+- **Tin phòng.** Dùng lại 60 tin đã crawl từ Phongtro123 và ThuePhongTro, gồm 20 tin mỗi thành phố tại TP. Hồ Chí Minh, Hà Nội và Đà Nẵng. Giữ giá và diện tích theo bản crawl, địa chỉ, tiện ích và 280 liên kết ảnh. Mỗi cụm tin trong SQL có URL nguồn. Mục “Mô tả thêm” tóm tắt đường đi, khu vực xung quanh, giờ giấc hoặc điều kiện thuê từ bản crawl. Các tin mô phỏng bổ sung dùng tình huống riêng. Khi thêm tin mẫu, giữ giá, tiền cọc, diện tích, sức chứa, tiện ích và dịch vụ ở các trường riêng. Tên nhà được đặt theo địa điểm. Tiền cọc, sức chứa, phí dịch vụ, tài khoản chủ trọ và tình trạng khai thác là dữ liệu xây dựng cho kiểm thử. Giá và ảnh có thể thay đổi ở trang nguồn.
+- **Gợi ý phòng.** Có 72 hồ sơ tìm trọ với phần mô tả riêng. Khi dịch vụ AI đang chạy và đã lập chỉ mục tin còn trống, đăng nhập bằng từng tài khoản dưới đây, vào **Khám phá → Tìm theo hồ sơ**. Ba hồ sơ có cùng điều kiện lọc tại Bình Thạnh. Mở **Sửa hồ sơ tìm trọ** để đối chiếu nhu cầu với phòng được gợi ý.
+
+  | Tài khoản | Nhu cầu nổi bật | Phòng dự kiến đứng đầu ở Nhà trọ Mộc Lan |
+  | --- | --- | --- |
+  | `tenant60@troday.example` | Góc làm việc sát cửa kính, ban công đón nắng | 301 |
+  | `tenant62@troday.example` | Bếp tách chỗ ngủ để nấu ăn mỗi tối | 302 |
+  | `tenant64@troday.example` | Nhóm sinh viên muốn ngủ trên gác và học bên dưới | 303 |
+
+  Thứ tự có thể thay đổi nếu tin hết hạn, phòng được giữ chỗ hoặc người thuê sửa hồ sơ.
+
 - **Hồ sơ ở ghép.** Bốn hồ sơ mới gắn với kịch bản An Nhiên. Các hồ sơ còn lại lấy 36 dòng trong CSV 10.000 dòng, chọn theo giới tính, bối cảnh công việc và kiểu ở tương thích để xây kịch bản. `requirements_snapshot` lưu `sourceUserId` và `sourceAge` để đối chiếu. Nghề nghiệp và dữ liệu sinh hoạt được Việt hóa. Tên, lời giới thiệu và nơi muốn ở được xây dựng theo các khu vực có phòng. Khoảng ngân sách tính bằng VNĐ/người/tháng, căn theo phần tiền chia đôi của một phòng trong khu vực, với độ rộng điều chỉnh từ khoảng ngân sách nguồn. Hồ sơ tìm phòng và bộ lọc dùng giá cả phòng. [Lifestyle Preferences Dataset](https://huggingface.co/datasets/cive202/Lifestyle_Preferences_Dataset)
 - **Tiêu chí sinh hoạt.** Giữ giờ giấc, hút thuốc, gọn gàng, tiếng ồn, khách ghé và thú cưng. Gộp nhóm hút thuốc của CSV thành ba lựa chọn tiếng Việt và dùng `pets` để biểu diễn việc có nuôi và mức chấp nhận bạn cùng phòng nuôi. `guests_preference` được dùng để xây cả tần suất bản thân có khách và mức tần suất mong muốn. Bỏ giờ thức chính xác, uống rượu bia, chế độ ăn, cách học, sở thích và loại phòng ưa thích khỏi hồ sơ seed để tập trung vào việc ở chung. Giữ giới tính mong muốn ở trường riêng của hồ sơ.
 - **Nghiệp vụ.** Có hợp đồng, hóa đơn nhiều kỳ với chỉ số điện nước nối tiếp, lịch xem, lời mời ở ghép, yêu cầu thêm người, gia hạn và báo cáo. Lịch sử đại diện được trigger tạo khi nạp hợp đồng. Phiên và mã xác thực được seed dưới dạng lịch sử đã hết hạn. Ảnh phòng tải từ URL nguồn. Bảng `files` lưu thông tin tệp. Kho upload chứa PDF giả lập cho hồ sơ, hợp đồng và báo cáo. Nội dung hợp đồng vẫn đọc được trong `contract_revisions`.

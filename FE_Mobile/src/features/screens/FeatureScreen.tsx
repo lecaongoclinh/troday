@@ -1,3 +1,4 @@
+import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import {
     ScrollView,
@@ -135,6 +136,7 @@ export function FeatureScreen({
     const e = endpoint(read);
     const query: RecordValue = {
         ...(filters.useSavedSearch ? { useSavedSearch: true } : filters),
+        ...(feature === "invoices" && app.role === "tenant" ? { audience: "tenant" } : {}),
         ...(feature === "roommates" && read === 71 ? { direction: invitationDirection } : {}),
         ...(feature === "discover" && read === 57 && roomSort ? { sort: roomSort } : {}),
         ...(e.pagination === "page" && feature !== "chats"
@@ -340,7 +342,7 @@ export function FeatureScreen({
                   ["UNPAID", "Chưa thanh toán"],
                   ["OVERDUE", "Quá hạn"],
                   ["PAID", "Đã thanh toán"],
-                  ["DRAFT", "Bản nháp"],
+                  ...(app.role === "landlord" ? [["DRAFT", "Bản nháp"] as [string, string]] : []),
                   ["CANCELLED", "Đã hủy"],
               ]
             : feature === "verifications"
@@ -1375,12 +1377,10 @@ export function FeatureScreen({
                                     accessibilityLabel={f.title}
                                     style={ui.input}
                                     value={String(draftFilters[f.key] ?? "")}
-                                    onChangeText={(v) =>
-                                        setDraftFilters((x) => ({
-                                            ...x,
-                                            [f.key]: v,
-                                        }))
-                                    }
+                                    onChangeText={value => updateDraft(
+                                        f.key === "amenities" ? undefined : inputKind("decimal", f.key),
+                                        value, next => setDraftFilters(current => ({ ...current, [f.key]: next })),
+                                    )}
                                     keyboardType={
                                         f.key === "amenities"
                                             ? "default"

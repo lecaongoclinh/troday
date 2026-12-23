@@ -39,7 +39,7 @@ function pageNumbers(current, total) {
   return [1, null, current - 1, current, current + 1, null, total];
 }
 
-export function TablePagination({ resultsRef }) {
+export function TablePagination({ resultsRef, resource = 'tin đăng', unit = 'tin' }) {
   const { data, route, loading, setListQuery } = useApp();
   const pagination = data.pagination;
   if (!pagination || pagination.endpoint !== primaryEndpoint(route)) return null;
@@ -55,16 +55,16 @@ export function TablePagination({ resultsRef }) {
     }
   }
 
-  return <nav className="table-pagination" aria-label="Phân trang tin đăng">
+  return <nav className="table-pagination" aria-label={`Phân trang ${resource}`}>
     <span className="page-range" role="status">
-      {totalItems > 0 ? <><strong>{first}–{last}</strong> trong <strong>{totalItems}</strong> tin đăng</> : '0 tin đăng'}
+      {totalItems > 0 ? <><strong>{first}–{last}</strong> trong <strong>{totalItems}</strong> {resource}</> : `0 ${resource}`}
     </span>
     <label className="page-size">
       <span className="page-size-select">
         <PageSize value={pageSize} disabled={loading} onChange={size => goTo(1, size)} />
         <Icon name="chevron-down" />
       </span>
-      tin / trang
+      {unit} / trang
     </label>
     {totalPages > 0 && <div className="page-numbers">
       <button type="button" aria-label="Trang trước" title="Trang trước" disabled={loading || page <= 1}

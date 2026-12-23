@@ -64,6 +64,22 @@ class Regressions(unittest.TestCase):
         data('/auth/register',body={'fullName':'Regression Tenant','email':email,'password':'A-test-password-123'},method='POST')
         return data('/auth/login',body={'identifier':email,'password':'A-test-password-123'},method='POST')
 
+    def test_34_form_numbers_reject_text_truncation_and_overflow(self):
+        owner = self.owner['accessToken']
+        house = rows(data('/houses', owner))[0]
+        path = f"/houses/{house['id']}/rooms"
+        room = {'code': 'TEST-' + uuid.uuid4().hex[:8], 'capacity': 2, 'area': '20.5',
+                'rentAmount': '1500000', 'depositAmount': 0}
+        for field, value in [('capacity', 'abc'), ('capacity', 2.5), ('capacity', True),
+                             ('rentAmount', '1e3'), ('rentAmount', '10000000000000'),
+                             ('area', '3.555'), ('depositAmount', -100)]:
+            with self.subTest(field=field, value=value):
+                self.assertEqual(422, call(path, owner, {**room, field: value}, 'POST')[0])
+        self.assertEqual(422, call('/auth/register', body={
+            'phoneNumber': '09abc123456', 'fullName': 'Invalid phone',
+            'password': 'Test-password-123'}, method='POST')[0])
+        self.assertEqual(422, call('/posts?minArea=0x20')[0])
+
     def test_01_pagination_validation_and_search(self):
         s,value,_=call('/posts?pageSize=1')
         self.assertEqual(200,s);page=value['data'];self.assertEqual(1,len(page['items']));self.assertGreater(page['totalItems'],1)
@@ -336,7 +352,15 @@ class Regressions(unittest.TestCase):
                        {'name': 'Internet', 'unit': 'phòng', 'calculationMethod': 'PER_ROOM', 'unitPrice': 50000}, 'POST')
         config = f"/rooms/{room['id']}/service-settings/{service['id']}"
         data(config, self.owner['accessToken'], {'active': True, 'unitPriceOverride': 0}, 'PUT')
-        options=rows(data(f'/contracts/{cid}/transfer-options',tenant['accessToken']));self.assertIn(room['id'],[option['roomId'] for option in options])
+        options = []
+        page = 1
+        while True:
+            available = data(f'/contracts/{cid}/transfer-options?page={page}', tenant['accessToken'])
+            options.extend(rows(available))
+            if page >= available['totalPages']:
+                break
+            page += 1
+        self.assertIn(room['id'], [option['roomId'] for option in options])
         change=data(f'/contracts/{cid}/change-requests',tenant['accessToken'],{'type':'TRANSFER','baseRevisionId':c['currentRevisionId'],'targetRoomId':room['id'],'effectiveDate':str(TODAY),'reason':'Move to another house','proposal':{'content':'New room terms','endDate':c['endDate']}},'POST')
         change=data(f"/contract-change-requests/{change['id']}/decision",self.owner['accessToken'],{'decision':'APPROVE'},'POST')
         data(f"/contract-change-requests/{change['id']}/confirm",tenant['accessToken'],{'proposalHash':change['proposalHash']},'POST')
@@ -557,12 +581,30 @@ class Regressions(unittest.TestCase):
         first = quote(period)
         self.assertIsNone(meter(first)['previousReading'])
         self.assertEqual(422, call('/invoices', owner, body(period, first, 120), 'POST')[0])
+        for start, end in [(100.5, 120), (100, '120.25'), (100, None), (100, '1e3'), (100, 1000000000)]:
+            self.assertEqual(422, call('/invoices', owner, body(period, first, end, start), 'POST')[0])
         draft = data('/invoices', owner, body(period, first, 120, 100), 'POST')
+        self.assertNotIn('inheritedReading', next(i for i in draft['items'] if i.get('calculationMethod') == 'METERED'))
         self.assertIsNone(meter(quote(next_period))['previousReading'])
-        data(f"/invoices/{draft['id']}/issue", owner, {}, 'POST')
+        tenant_token = tenant['accessToken']
+        detail = f"/invoices/{draft['id']}"
+        listing = f"/invoices?contractId={contract['id']}&includeSummary=true"
+        self.assertEqual('DRAFT', data(detail, owner)['status'])
+        self.assertEqual(403, call(detail, tenant_token)[0])
+        for suffix in ['', '&status=DRAFT', '&audience=tenant', '&audience=landlord']:
+            hidden = data(listing + suffix, tenant_token)
+            self.assertEqual([], rows(hidden))
+            self.assertEqual(0, hidden['totalItems'])
+            self.assertEqual(0, int(hidden['summary']['invoiceCount']))
+        data(detail + '/issue', owner, {}, 'POST')
+        self.assertEqual(draft['id'], data(detail, tenant_token)['id'])
+        visible = data(listing + '&audience=tenant', tenant_token)
+        self.assertEqual([draft['id']], [row['id'] for row in rows(visible)])
+        self.assertEqual(1, int(visible['summary']['invoiceCount']))
 
         preview = quote(next_period)
-        self.assertEqual(120, Decimal(str(meter(preview)['previousReading'])))
+        self.assertEqual('120', str(meter(preview)['previousReading']))
+        self.assertEqual(409, call('/invoices', owner, body(next_period, preview, 150, 119), 'POST')[0])
         self.assertEqual(str(period), meter(preview)['previousBillingPeriod'])
         self.assertEqual(3500, Decimal(str(meter(preview)['unitPrice'])))
         self.assertEqual(422, call('/invoices', owner, body(next_period, preview, 119), 'POST')[0])
@@ -583,6 +625,13 @@ class Regressions(unittest.TestCase):
         self.assertEqual(150000, Decimal(str(charges['PER_ROOM']['amount'])))
         self.assertEqual(10000, Decimal(str(charges['PER_PERSON']['amount'])))
         self.assertEqual(1265000, Decimal(str(current['total'])))
+        self.assertEqual('120', str(charges['METERED']['inheritedReading']))
+        self.assertEqual('150', str(charges['METERED']['currentReading']))
+        path = f"/invoices/{current['id']}"
+        self.assertEqual(409, call(path, owner, body(next_period, preview, 155, 121), 'PATCH')[0])
+        self.assertEqual(422, call(path, owner, body(next_period, preview, '155.1'), 'PATCH')[0])
+        edited = data(path, owner, body(next_period, preview, 155, 120), 'PATCH')
+        self.assertEqual('155', str(next(i for i in edited['items'] if i.get('calculationMethod') == 'METERED')['currentReading']))
 
     def test_25_batch_invoices_only_accept_active_meters_and_return_created_drafts(self):
         owner = self.owner['accessToken']
@@ -618,6 +667,9 @@ class Regressions(unittest.TestCase):
         self.assertEqual(120, Decimal(str(first_quote['services'][0]['previousReading'])))
         self.assertIsNone(second_quote['services'][0]['previousReading'])
         self.assertEqual(1150000, Decimal(str(first_quote['baseTotal'])))
+        self.assertEqual(1000000, Decimal(str(first_quote['rentAmount'])))
+        self.assertEqual([internet], [item['roomServiceId'] for item in first_quote['fixedServices']])
+        self.assertIn(first_quote['defaultPayerId'], [payer['id'] for payer in first_quote['payers']])
 
         def submission(row, **reading):
             return {'contractId': row['contractId'], 'previewVersion': row['previewVersion'], 'readings': [reading]}
@@ -628,6 +680,8 @@ class Regressions(unittest.TestCase):
         ]}
         post = f'/houses/{house}/invoice-batches'
         key = {'Idempotency-Key': str(uuid.uuid4())}
+        fractional = {**body, 'rooms': [submission(first_quote, roomServiceId=electricity, currentReading='150.5')]}
+        self.assertEqual([first['id']], [row['contractId'] for row in data(post, owner, fractional, 'POST')['skipped']])
         batch = data(post, owner, body, 'POST', key)
         self.assertEqual([first['id']], [row['contractId'] for row in batch['created']])
         self.assertEqual([second['id']], [row['contractId'] for row in batch['skipped']])
@@ -642,14 +696,30 @@ class Regressions(unittest.TestCase):
         self.assertNotIn('invoiceId', after_first[second['id']])
 
         body['rooms'][1]['readings'][0]['currentReading'] = 24
-        retried = data(post, owner, body, 'POST')
+        body['issueImmediately'] = 'true'
+        self.assertEqual(422, call(post, owner, body, 'POST')[0])
+        body['issueImmediately'] = True
+        body['rooms'][1].update({
+            'expectedTotal': '1045000', 'payerRoomTenantId': second_quote['defaultPayerId'],
+            'extras': [{'name': 'Gửi xe', 'quantity': '2', 'unitPrice': '50000'}],
+        })
+        mismatch = data(post, owner, body, 'POST')
+        self.assertFalse(mismatch['created'])
+        self.assertEqual(2, len(mismatch['skipped']))
+        self.assertNotIn('invoiceId', next(room for room in data(url, owner)['rooms'] if room['contractId'] == second['id']))
+        body['rooms'][1]['expectedTotal'] = '1145000'
+        issue_key = {'Idempotency-Key': str(uuid.uuid4())}
+        retried = data(post, owner, body, 'POST', issue_key)
+        self.assertEqual(retried, data(post, owner, body, 'POST', issue_key))
         self.assertEqual([second['id']], [row['contractId'] for row in retried['created']])
         self.assertEqual([first['id']], [row['contractId'] for row in retried['skipped']])
-        self.assertEqual(1045000, Decimal(str(retried['created'][0]['invoice']['total'])))
+        self.assertEqual(1145000, Decimal(str(retried['created'][0]['invoice']['total'])))
+        self.assertEqual('UNPAID', retried['created'][0]['invoice']['status'])
         issued = data(f"/invoices/{invoice['id']}/issue", owner, {}, 'POST')
         after_issue = {room['contractId']: room for room in data(url, owner)['rooms']}
         self.assertEqual(issued['status'], after_issue[first['id']]['invoiceStatus'])
-        self.assertEqual('DRAFT', after_issue[second['id']]['invoiceStatus'])
+        self.assertEqual('UNPAID', after_issue[second['id']]['invoiceStatus'])
+        self.assertEqual(1145000, Decimal(str(after_issue[second['id']]['invoiceTotal'])))
 
     def test_26_room_recommendation_reuses_required_filters_and_limits_the_page(self):
         from urllib.parse import urlencode

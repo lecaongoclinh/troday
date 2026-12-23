@@ -7,6 +7,7 @@ import com.troday.api.exception.DomainException;
 import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ViewingQueries;
+import com.troday.api.validation.InputNumbers;
 
 import org.springframework.stereotype.Service;
 
@@ -183,7 +184,7 @@ public class ViewingService {
     }
 
     private int duration(JsonNode b) {
-        int n = b != null && b.has("durationMinutes") ? b.get("durationMinutes").asInt() : 0;
+        int n = InputNumbers.integer(b.path("durationMinutes"), "Thời lượng xem phòng");
         if (!Set.of(30, 60, 90, 120).contains(n))
             throw bad("durationMinutes phải là 30, 60, 90 hoặc 120");
         return n;
@@ -240,7 +241,7 @@ public class ViewingService {
 
     private Long requiredLong(JsonNode b, String k) {
         if (b == null || !b.hasNonNull(k)) throw bad(k + " là bắt buộc");
-        return b.get(k).asLong();
+        return InputNumbers.id(b.get(k), k);
     }
 
     private String text(JsonNode b, String k) {

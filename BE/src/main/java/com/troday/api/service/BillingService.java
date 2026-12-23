@@ -8,8 +8,10 @@ import com.troday.api.exception.DomainException;
 import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.BillingQueries;
+import com.troday.api.repository.jdbc.BillingQueries.Reading;
 import com.troday.api.repository.projection.BillingServiceData.*;
 import com.troday.api.support.JsonCodec;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -157,17 +159,18 @@ public class BillingService {
 
     public Map<String, Object> invoiceList(
             OperationContext r, Long contractId, String period, String status) {
-        Long me = r.actor().requireUserId();
-        return pages.apply(
-                queries.findInvoicesPageForInvoiceList(List.of(me, me, me), r)
-                        .map(id -> invoiceData(invoices.findById(id).orElseThrow()))
-                        .asMap(),
-                r);
+        var page = queries.findInvoicesPageForInvoiceList(r)
+                .map(id -> invoiceData(invoices.findById(id).orElseThrow()));
+        Map<String, Object> result = new LinkedHashMap<>(page.asMap());
+        if (Boolean.parseBoolean(r.parameter("includeSummary"))) {
+            result.put("summary", queries.invoiceSummary(r));
+        }
+        return result;
     }
 
     public Map<String, Object> invoiceDetail(OperationContext r, Long id) {
         Invoice x = invoice(id);
-        canViewOrThrow(x, r.actor().requireUserId());
+        if (!queries.canReadInvoice(r, id)) throw forbidden("Không có quyền xem hóa đơn");
         return pages.apply(invoiceData(x), r);
     }
 
@@ -216,7 +219,7 @@ public class BillingService {
                     ? readings.get(term.roomServiceId()) : null;
             services.add(new InvoiceService(term.roomServiceId(), term.name(), term.unit(),
                     term.calculationMethod(), term.unitPrice(),
-                    reading == null ? null : reading.value(),
+                    reading == null ? null : wholeReading(reading.value(), "Chỉ số kỳ trước của " + term.name()),
                     reading == null ? null : period.minusMonths(1),
                     reading == null ? null : reading.itemId()));
         }
@@ -271,7 +274,7 @@ public class BillingService {
                 body.hasNonNull("payerRoomTenantId")
                         ? requiredLong(body, "payerRoomTenantId")
                         : contract.getRepresentativeRoomTenantId();
-        return createDraft(owner, contract, period, date(body, "dueDate"), payer, body, preview);
+        return invoiceData(createDraft(owner, contract, period, date(body, "dueDate"), payer, body, preview));
     }
 
     public Map<String, Object> invoiceBatchPreview(
@@ -291,6 +294,7 @@ public class BillingService {
             if (room.invoiceId() != null) {
                 entry.put("invoiceId", room.invoiceId());
                 entry.put("invoiceStatus", room.invoiceStatus());
+                entry.put("invoiceTotal", room.invoiceTotal());
                 entry.put("blockedReason", "Đã có hóa đơn trong kỳ");
             } else {
                 try {
@@ -299,7 +303,13 @@ public class BillingService {
                     List<InvoiceService> meters =
                             quote.services().stream().filter(this::metered).toList();
                     if (meters.isEmpty()) continue;
+                    // Keep services meter-only for clients that submit one reading per entry.
                     entry.put("services", meters);
+                    entry.put("fixedServices", quote.services().stream().filter(s -> !metered(s)).toList());
+                    entry.put("rentAmount", quote.rentAmount());
+                    entry.put("payers", quote.payers());
+                    entry.put("defaultPayerId", quote.defaultPayerId());
+                    entry.put("occupantCountAtBilling", quote.payers().size());
                     entry.put(
                             "baseTotal",
                             quote.services().stream()
@@ -333,6 +343,9 @@ public class BillingService {
         ownedHouse(r, houseId);
         LocalDate period = billingPeriod(text(body, "billingPeriod"));
         LocalDate dueDate = date(body, "dueDate");
+        if (body.has("issueImmediately") && !body.get("issueImmediately").isBoolean())
+            throw bad("Lựa chọn phát hành không hợp lệ");
+        boolean issueImmediately = body.path("issueImmediately").booleanValue();
         JsonNode submissions = body.path("rooms");
         if (!submissions.isArray() || submissions.isEmpty())
             throw bad("Cần chọn phòng đã nhập đủ chỉ số");
@@ -351,13 +364,14 @@ public class BillingService {
                 created.add(
                         perRoom.execute(
                                 status ->
-                                        createBatchDraft(
+                                        createBatchInvoice(
                                                 owner,
                                                 houseId,
                                                 contractId,
                                                 period,
                                                 dueDate,
-                                                entry.getValue())));
+                                                entry.getValue(),
+                                                issueImmediately)));
             } catch (DomainException e) {
                 skipped.add(Map.of("contractId", contractId, "reason", e.getMessage()));
             } catch (DataIntegrityViolationException e) {
@@ -373,13 +387,14 @@ public class BillingService {
         return Map.of("created", created, "skipped", skipped);
     }
 
-    private Map<String, Object> createBatchDraft(
+    private Map<String, Object> createBatchInvoice(
             Long owner,
             Long houseId,
             Long contractId,
             LocalDate period,
             LocalDate dueDate,
-            JsonNode submission) {
+            JsonNode submission,
+            boolean issueImmediately) {
         domain.lockContract(contractId);
         Contract contract = houseContract(owner, houseId, contractId);
         requireAvailablePeriod(contractId, period);
@@ -410,11 +425,30 @@ public class BillingService {
             }
         }
         if (!byService.isEmpty()) throw bad("Chỉ số phải thuộc dịch vụ theo đồng hồ của phòng");
+        if (submission.has("extras")) {
+            if (!submission.get("extras").isArray()) throw bad("Danh sách khoản thu khác không hợp lệ");
+            for (JsonNode extra : submission.get("extras")) {
+                String name = extra.path("name").asText("").strip();
+                BigDecimal quantity = InputNumbers.decimal(extra.get("quantity"), "Số lượng", 9, 3);
+                if (!extra.path("name").isTextual() || name.isEmpty() || name.length() > 200
+                        || quantity.signum() <= 0) throw bad("Tên hoặc số lượng khoản thu khác không hợp lệ");
+                lines.addObject().put("type", "OTHER").put("name", name).put("unit", "lần")
+                        .put("quantity", quantity)
+                        .put("unitPrice", InputNumbers.money(extra.get("unitPrice"), "Đơn giá"));
+            }
+        }
         Room room =
                 rooms.findById(contract.getRoomId())
                         .orElseThrow(() -> notFound("Không tìm thấy phòng"));
-        Map<String, Object> invoice =
-                createDraft(owner, contract, period, dueDate, quote.defaultPayerId(), draft, quote);
+        Long payer = submission.has("payerRoomTenantId")
+                ? requiredLong(submission, "payerRoomTenantId") : quote.defaultPayerId();
+        Invoice saved = createDraft(owner, contract, period, dueDate, payer, draft, quote);
+        Map<String, Object> invoice = issueImmediately ? issueDraft(saved) : invoiceData(saved);
+        if (issueImmediately || submission.has("expectedTotal")) {
+            BigDecimal expected = InputNumbers.decimal(submission.get("expectedTotal"), "Tổng hóa đơn", 18, 2);
+            if (expected.compareTo((BigDecimal) invoice.get("total")) != 0)
+                throw conflict("Tổng tiền đã thay đổi. Hãy tải lại và kiểm tra các khoản thu.");
+        }
         return Map.of(
                 "contractId", contractId, "roomCode", room.getRoomNumber(), "invoice", invoice);
     }
@@ -447,7 +481,7 @@ public class BillingService {
         return quote;
     }
 
-    private Map<String, Object> createDraft(
+    private Invoice createDraft(
             Long owner,
             Contract contract,
             LocalDate period,
@@ -484,7 +518,7 @@ public class BillingService {
         invoice.setOccupantCountAtBilling(preview.payers().size());
         invoice = invoices.save(invoice);
         replaceItems(invoice, body, preview);
-        return invoiceData(invoice);
+        return invoice;
     }
 
     private void checkPreviewItems(JsonNode lines, InvoicePreview preview) {
@@ -523,12 +557,24 @@ public class BillingService {
     public Map<String, ?> issue(OperationContext r, Long id) {
         Invoice x = invoice(id);
         ownedContract(r.actor().requireUserId(), x.getContractId());
+        return issueDraft(x);
+    }
+
+    private Map<String, Object> issueDraft(Invoice x) {
         if (!"DRAFT".equals(x.getStatus())) throw conflict("Trạng thái hóa đơn không hợp lệ");
-        var lines = items.findByInvoiceIdOrderByPosition(id);
+        var lines = items.findByInvoiceIdOrderByPosition(x.getId());
         if (lines.isEmpty()) throw bad("Hóa đơn phải có dòng tiền");
         domain.lockContract(x.getContractId());
         var quote = pinnedQuote(x);
         for (InvoiceItem line : lines) {
+            if ("METERED".equals(line.getCalculationMethodSnapshot())) {
+                BigDecimal start = wholeReading(line.getPreviousReading(), "Chỉ số đầu");
+                BigDecimal end = wholeReading(line.getCurrentReading(), "Chỉ số cuối");
+                if (end.compareTo(start) < 0) throw bad("Chỉ số cuối không được nhỏ hơn chỉ số đầu.");
+                if (quote.services().stream().anyMatch(s -> s.roomServiceId().equals(line.getRoomServiceId())
+                        && s.previousReading() != null && s.previousReading().compareTo(start) != 0))
+                    throw conflict("Chỉ số kỳ trước đã thay đổi. Hãy kiểm tra lại hóa đơn nháp.");
+            }
             if ("RENT".equals(line.getItemType())
                     && line.getUnitPriceSnapshot().compareTo(quote.rentAmount()) != 0)
                 throw conflict("Giá phòng chưa khớp hợp đồng. Cần sửa lại hóa đơn nháp.");
@@ -654,11 +700,14 @@ public class BillingService {
         item.setCalculationMethodSnapshot(service.calculationMethod());
         switch (service.calculationMethod()) {
             case "METERED" -> {
-                BigDecimal previous =
-                        service.previousReading() == null
-                                ? meterReading(line, "previousReading", "chỉ số đầu")
-                                : service.previousReading();
-                BigDecimal current = meterReading(line, "currentReading", "chỉ số cuối");
+                BigDecimal previous = service.previousReading();
+                if (previous == null) {
+                    previous = meterReading(line, "previousReading", "Chỉ số đầu");
+                } else if (line.hasNonNull("previousReading")
+                        && previous.compareTo(meterReading(line, "previousReading", "Chỉ số đầu")) != 0) {
+                    throw conflict("Chỉ số đầu của " + service.name() + " phải khớp chỉ số cuối kỳ trước.");
+                }
+                BigDecimal current = meterReading(line, "currentReading", "Chỉ số cuối");
                 if (current.compareTo(previous) < 0)
                     throw bad("Chỉ số cuối của " + service.name() + " nhỏ hơn chỉ số đầu");
                 item.setPreviousReading(previous);
@@ -671,14 +720,23 @@ public class BillingService {
     }
 
     private BigDecimal meterReading(JsonNode line, String key, String label) {
-        BigDecimal value = decimal(line, key, null);
-        if (value == null) throw bad("Cần nhập " + label);
-        if (value.signum() < 0
-                || value.stripTrailingZeros().scale() > 3
-                || value.compareTo(new BigDecimal("999999999.999")) > 0) {
-            throw bad(label + " không hợp lệ");
-        }
-        return value.setScale(3, RoundingMode.UNNECESSARY);
+        if (!line.hasNonNull(key)) throw bad("Cần nhập " + label.toLowerCase(Locale.ROOT));
+        JsonNode value = line.get(key);
+        if (!(value.isIntegralNumber() || value.isTextual()) || !value.asText().matches("[0-9]{1,9}"))
+            throw bad(label + " phải là số nguyên không âm, tối đa 9 chữ số.");
+        return new BigDecimal(value.asText());
+    }
+
+    private BigDecimal wholeReading(BigDecimal value, String label) {
+        if (value == null || value.signum() < 0 || value.stripTrailingZeros().scale() > 0
+                || value.compareTo(BigDecimal.valueOf(999_999_999)) > 0)
+            throw bad(label + " phải là số nguyên không âm, tối đa 9 chữ số.");
+        return value.setScale(0, RoundingMode.UNNECESSARY);
+    }
+
+    // Keep historical fractions intact when displaying invoices that have already been issued.
+    private BigDecimal displayReading(BigDecimal value) {
+        return value != null && value.stripTrailingZeros().scale() <= 0 ? value.setScale(0) : value;
     }
 
     private Map<String, Object> invoiceData(Invoice x) {
@@ -712,11 +770,19 @@ public class BillingService {
         out.put("occupantCountAtBilling", x.getOccupantCountAtBilling());
         out.put("replacementOfId", x.getReplacementOfId());
         out.put("total", total);
-        out.put("items", list.stream().map(this::itemData).toList());
+        boolean editable = "DRAFT".equals(x.getStatus()) || "CANCELLED".equals(x.getStatus());
+        Map<Long, Reading> inherited = editable && list.stream()
+                .anyMatch(line -> "METERED".equals(line.getCalculationMethodSnapshot()))
+                ? queries.previousReadings(x.getContractId(), x.getRoomId(), x.getBillingPeriod())
+                : Map.of();
+        out.put("items", list.stream()
+                .map(line -> itemData(line, line.getRoomServiceId() == null
+                        ? null : inherited.get(line.getRoomServiceId())))
+                .toList());
         return out;
     }
 
-    private Map<String, Object> itemData(InvoiceItem x) {
+    private Map<String, Object> itemData(InvoiceItem x, Reading inherited) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", x.getId());
         m.put("type", x.getItemType());
@@ -727,8 +793,10 @@ public class BillingService {
         m.put("roomServiceId", x.getRoomServiceId());
         m.put("unit", x.getUnitSnapshot());
         m.put("calculationMethod", x.getCalculationMethodSnapshot());
-        m.put("previousReading", x.getPreviousReading());
-        m.put("currentReading", x.getCurrentReading());
+        m.put("previousReading", displayReading(x.getPreviousReading()));
+        m.put("currentReading", displayReading(x.getCurrentReading()));
+        if (inherited != null && "METERED".equals(x.getCalculationMethodSnapshot()))
+            m.put("inheritedReading", displayReading(inherited.value()));
         return m;
     }
 
@@ -801,22 +869,6 @@ public class BillingService {
         return c;
     }
 
-    private boolean canView(Invoice x, Long me) {
-        Contract c = contracts.findById(x.getContractId()).orElse(null);
-        return c != null
-                && (Objects.equals(c.getLandlordId(), me)
-                        || Objects.equals(c.getViewingTenantId(), me)
-                        || roomTenants.findAll().stream()
-                                .anyMatch(
-                                        t ->
-                                                Objects.equals(t.getId(), x.getPayerRoomTenantId())
-                                                        && Objects.equals(t.getTenantId(), me)));
-    }
-
-    private void canViewOrThrow(Invoice x, Long me) {
-        if (!canView(x, me)) throw forbidden("Không có quyền xem hóa đơn");
-    }
-
     private void require(JsonNode b) {
         if (b == null || !b.isObject()) throw bad("JSON request là bắt buộc");
     }
@@ -838,32 +890,15 @@ public class BillingService {
     }
 
     private Long requiredLong(JsonNode b, String k) {
-        return longValue(b, k, null) != null ? longValue(b, k, null) : throwBad(k + " là bắt buộc");
+        return InputNumbers.id(b.get(k), k);
     }
 
-    private Long longValue(JsonNode b, String k, Long f) {
-        try {
-            if (b == null || !b.hasNonNull(k)) return f;
-            return Long.valueOf(b.get(k).asText());
-        } catch (Exception e) {
-            throw bad(k + " không hợp lệ");
-        }
+    private BigDecimal decimal(JsonNode b, String k, BigDecimal fallback) {
+        return b != null && b.hasNonNull(k) ? InputNumbers.decimal(b.get(k), k, 9, 3) : fallback;
     }
 
-    private BigDecimal decimal(JsonNode b, String k, BigDecimal f) {
-        try {
-            return b != null && b.hasNonNull(k) ? new BigDecimal(b.get(k).asText()) : f;
-        } catch (Exception e) {
-            throw bad(k + " không hợp lệ");
-        }
-    }
-
-    private BigDecimal money(JsonNode b, String k, BigDecimal f) {
-        BigDecimal x = decimal(b, k, f);
-        if (x != null && x.signum() < 0) throw bad(k + " không được âm");
-        if (x != null && (x.scale() > 2 || x.precision() > 15))
-            throw bad(k + " vượt quá độ chính xác tiền tệ");
-        return x;
+    private BigDecimal money(JsonNode b, String k, BigDecimal fallback) {
+        return b != null && b.hasNonNull(k) ? InputNumbers.money(b.get(k), k) : fallback;
     }
 
     private LocalDate date(JsonNode b, String k) {
@@ -879,10 +914,6 @@ public class BillingService {
         if (!Set.of("METERED", "PER_PERSON", "PER_ROOM").contains(x))
             throw bad(k + " không hợp lệ");
         return x;
-    }
-
-    private <T> T throwBad(String m) {
-        throw bad(m);
     }
 
     private DomainException bad(String m) {

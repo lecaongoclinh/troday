@@ -14,6 +14,8 @@ function HabitInput({ criterion, value, onChange, preferred }) {
   const name = `${criterion.id}-${preferred ? 'preferredValue' : 'selfValue'}`;
   if (criterion.choices) return <Options name={name} choices={[[ '', preferred ? 'Không yêu cầu' : 'Chưa chia sẻ' ], ...criterion.choices]} value={value} onChange={onChange} />;
   return <input name={name} value={value} onChange={event => onChange(event.target.value)} type={criterion.valueType === 'TIME' ? 'time' : criterion.valueType === 'NUMBER' ? 'number' : 'text'}
+    step={criterion.valueType === 'NUMBER' ? 'any' : undefined}
+    data-input-kind={criterion.valueType === 'RANGE' ? 'range' : undefined}
     placeholder={criterion.valueType === 'RANGE' ? 'Ví dụ 1, 3' : undefined} />;
 }
 

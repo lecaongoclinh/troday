@@ -1,3 +1,4 @@
+import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
@@ -89,7 +90,8 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
                                     accessibilityLabel={field.label}
                                     style={[ui.input, field.kind === "textarea" && styles.description]}
                                     value={draft[field.name]}
-                                    onChangeText={value => setDraft(current => ({ ...current, [field.name]: value }))}
+                                    onChangeText={value => updateDraft(inputKind(field.kind, field.name), value,
+                                        next => setDraft(current => ({ ...current, [field.name]: next })))}
                                     placeholder={field.placeholder}
                                     maxLength={field.maxLength}
                                     multiline={field.kind === "textarea"}

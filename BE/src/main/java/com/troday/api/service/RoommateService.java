@@ -18,6 +18,7 @@ import com.troday.api.repository.jdbc.RoommateQueries;
 import com.troday.api.repository.projection.RoommateFeaturesData.Preference;
 import com.troday.api.repository.projection.RoommateServiceData.*;
 import com.troday.api.support.JsonCodec;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -99,7 +100,7 @@ public class RoommateService {
             domain.expectedVersion(r, body, "profileVersion", profile.getProfileVersion());
         if (body.hasNonNull("profileVersion")
                 && !Objects.equals(
-                        profile.getProfileVersion(), body.get("profileVersion").asLong()))
+                        profile.getProfileVersion(), InputNumbers.id(body.get("profileVersion"), "profileVersion")))
             throw conflict("Phiên bản hồ sơ đã thay đổi");
         var code = body.path("preferredAreaCode");
         var area = code.isTextual() ? RoommateAreas.BY_CODE.get(code.textValue()) : null;
@@ -186,7 +187,7 @@ public class RoommateService {
                 throw bad("Mỗi tiêu chí cần giá trị bản thân hoặc mong muốn");
             validateValue(criterion, self, true);
             validateValue(criterion, preferred, false);
-            int importance = row.path("importance").asInt(1);
+            int importance = row.has("importance") ? InputNumbers.integer(row.get("importance"), "Mức độ quan trọng") : 1;
             if (importance < 0 || importance > 5) throw bad("Mức độ quan trọng phải từ 0 đến 5");
             boolean mandatory = row.path("isMandatory").asBoolean(false);
             if (mandatory && preferred == null)
@@ -549,7 +550,7 @@ public class RoommateService {
         if (openRequest(sender, receiver).isPresent())
             throw conflict("Hai người đã có kết nối đang mở");
         Long contractId =
-                body.hasNonNull("targetContractId") ? body.get("targetContractId").asLong() : null;
+                body.hasNonNull("targetContractId") ? InputNumbers.id(body.get("targetContractId"), "targetContractId") : null;
         if (contractId != null
                 && !domain.representative(contractId, sender)
                 && !domain.representative(contractId, receiver))
@@ -800,16 +801,12 @@ public class RoommateService {
 
     private BigDecimal decimal(JsonNode b, String k) {
         if (!b.hasNonNull(k)) return null;
-        try {
-            return new BigDecimal(b.get(k).asText());
-        } catch (Exception e) {
-            throw bad(k + " không hợp lệ");
-        }
+        return InputNumbers.money(b.get(k), k);
     }
 
     private Long longValue(JsonNode b, String k) {
         if (!b.hasNonNull(k)) throw bad(k + " là bắt buộc");
-        return b.get(k).asLong();
+        return InputNumbers.id(b.get(k), k);
     }
 
     private String text(JsonNode b, String k) {

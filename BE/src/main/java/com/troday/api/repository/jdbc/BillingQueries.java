@@ -24,27 +24,66 @@ public class BillingQueries {
         this.support = support;
     }
 
-    public PageResult<Long> findInvoicesPageForInvoiceList(
-            List<Object> landlordId, OperationContext r) {
+    private static final String INVOICE_SCOPE =
+            """
+            FROM invoices i JOIN contracts c ON c.id=i.contract_id
+            JOIN rooms r ON r.id=i.room_id
+            WHERE ((? = 1 AND c.landlord_id=?) OR
+                   (i.status <> 'DRAFT' AND (c.viewing_tenant_id=? OR EXISTS(
+                       SELECT 1 FROM room_tenants m
+                       WHERE m.id=i.payer_room_tenant_id AND m.tenant_id=?))))
+            """;
+    private static final String INVOICE_SEARCH =
+            "CONCAT_WS(' ',c.contract_number,CONCAT('HĐ-',i.id),i.billing_period,r.room_number)";
+    private static final String INVOICE_STATUS =
+            "CASE WHEN i.status='UNPAID' AND i.due_date<DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR)"
+                    + " THEN 'OVERDUE' ELSE i.status END";
+    private static final Map<String, String> INVOICE_FILTERS = Map.of(
+            "status", INVOICE_STATUS,
+            "houseId", "c.house_id",
+            "contractId", "i.contract_id",
+            "roomId", "i.room_id",
+            "period", "i.billing_period");
+
+    private static List<Object> invoiceAccess(OperationContext r) {
+        Long me = r.actor().requireUserId();
+        // Tenant mode can only narrow access, including for accounts that also own rentals.
+        int includeOwned = "tenant".equalsIgnoreCase(r.parameter("audience")) ? 0 : 1;
+        return List.of(includeOwned, me, me, me);
+    }
+
+    public boolean canReadInvoice(OperationContext r, Long id) {
+        List<Object> args = new ArrayList<>(invoiceAccess(r));
+        args.add(id);
+        return support.exists("SELECT 1 " + INVOICE_SCOPE + " AND i.id=?", args.toArray());
+    }
+
+    public PageResult<Long> findInvoicesPageForInvoiceList(OperationContext r) {
         return support.page(
-                r,
-                "FROM invoices i JOIN contracts c ON c.id=i.contract_id WHERE (c.landlord_id=? OR"
-                        + " c.viewing_tenant_id=? OR EXISTS(SELECT 1 FROM room_tenants m WHERE"
-                        + " m.id=i.payer_room_tenant_id AND m.tenant_id=?))",
-                "i.id",
-                "CONCAT_WS(' ',c.contract_number,i.id,i.billing_period)",
-                "i.id DESC",
-                landlordId,
-                Map.of(
-                        "status",
-                        "CASE WHEN i.status='UNPAID' AND i.due_date<DATE(UTC_TIMESTAMP()+INTERVAL 7"
-                                + " HOUR) THEN 'OVERDUE' ELSE i.status END",
-                        "contractId",
-                        "i.contract_id",
-                        "roomId",
-                        "i.room_id",
-                        "period",
-                        "i.billing_period"));
+                r, INVOICE_SCOPE, "i.id", INVOICE_SEARCH, "i.id DESC",
+                invoiceAccess(r), INVOICE_FILTERS);
+    }
+
+    public InvoiceSummary invoiceSummary(OperationContext r) {
+        // The status tabs narrow the table only. Keep both balances for the same house/search.
+        List<Object> args = new ArrayList<>(invoiceAccess(r));
+        String scope = WorkflowRepository.filteredFrom(
+                r.withParameter("status", null), INVOICE_SCOPE, INVOICE_SEARCH, args, INVOICE_FILTERS);
+        String sql = """
+                SELECT COUNT(*) AS invoice_count,
+                       COUNT(CASE WHEN v.state='PAID' THEN 1 END) AS paid_count,
+                       COUNT(CASE WHEN v.state IN ('UNPAID','OVERDUE') THEN 1 END) AS outstanding_count,
+                       COUNT(CASE WHEN v.state='OVERDUE' THEN 1 END) AS overdue_count,
+                       COALESCE(SUM(CASE WHEN v.state='PAID' THEN t.total_amount END),0) AS paid_total,
+                       COALESCE(SUM(CASE WHEN v.state IN ('UNPAID','OVERDUE') THEN t.total_amount END),0) AS outstanding_total
+                FROM (SELECT i.id, %s AS state %s) v
+                JOIN invoice_totals t ON t.invoice_id=v.id
+                """.formatted(INVOICE_STATUS, scope);
+        return jdbc.queryForObject(sql, (row, ignored) -> new InvoiceSummary(
+                row.getLong("invoice_count"), row.getLong("paid_count"),
+                row.getLong("outstanding_count"), row.getLong("overdue_count"),
+                row.getBigDecimal("paid_total"), row.getBigDecimal("outstanding_total")),
+                args.toArray());
     }
 
     public List<InvoicePayer> findRoomTenantsForPreview(Long contractId) {
@@ -82,11 +121,12 @@ SELECT id, full_name FROM room_tenants WHERE contract_id=? AND status='ACTIVE' O
         return jdbc.query(
                 """
 SELECT c.id AS contract_id, r.id AS room_id, r.room_number, c.contract_number,
-       i.id AS invoice_id,
+       i.id AS invoice_id, t.total_amount AS invoice_total,
        CASE WHEN i.status='UNPAID' AND i.due_date<DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR)
             THEN 'OVERDUE' ELSE i.status END AS invoice_status
 FROM contracts c JOIN rooms r ON r.id=c.room_id
 LEFT JOIN invoices i ON i.contract_id=c.id AND i.billing_period=? AND i.status<>'CANCELLED'
+LEFT JOIN invoice_totals t ON t.invoice_id=i.id
 WHERE c.house_id=? AND c.landlord_id=? AND c.status='ACTIVE'
   AND (i.id IS NULL OR EXISTS (
       SELECT 1 FROM invoice_items line
@@ -101,7 +141,8 @@ ORDER BY r.room_number, c.id
                                 row.getString("room_number"),
                                 row.getString("contract_number"),
                                 row.getObject("invoice_id", Long.class),
-                                row.getString("invoice_status")),
+                                row.getString("invoice_status"),
+                                row.getBigDecimal("invoice_total")),
                 billingPeriod,
                 houseId,
                 landlordId);

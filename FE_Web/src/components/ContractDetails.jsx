@@ -1,3 +1,4 @@
+import { ContractTerms } from './PostContent';
 import { useApp } from '../context/AppContext';
 import { contractLocation, dateLabel, money, visibleContracts } from '../data/selectors';
 import { Badge, Button, Empty, Icon } from './ui';
@@ -47,7 +48,7 @@ export default function ContractDetails({ id }) {
             ? <p className="muted">Bản này còn thiếu giá dịch vụ. Đại diện người thuê cần gửi góp ý chỉnh sửa để chủ trọ gửi lại bảng giá.</p>
             : <ServiceTerms terms={contract.serviceTerms} />}
           <h3 className="small-title">Điều khoản thỏa thuận</h3>
-          <p className="contract-terms">{contract.terms}</p>
+          <ContractTerms content={contract.terms} />
           {contract.feedback && <div className="flow-banner">Góp ý từ người thuê: {contract.feedback}</div>}
           <h3 className="small-title">Người trong hợp đồng</h3>
           {contract.members.map(member => (
@@ -97,7 +98,7 @@ export default function ContractDetails({ id }) {
                 <ServiceTerms terms={revision.serviceTerms} />
                 {revision.rentAmount != null && <p>Tiền thuê {money(revision.rentAmount)} · Tiền cọc {money(revision.depositAmount)}</p>}
                 {revision.templateName && <p>Mẫu {revision.templateName} · Phiên bản mẫu {revision.templateVersion}</p>}
-                <p className="contract-terms">{revision.content}</p>
+                <ContractTerms content={revision.content} />
               </details>
             ))}
           </div>

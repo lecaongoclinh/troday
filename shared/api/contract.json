@@ -560,13 +560,13 @@
         "name": "previousReading",
         "type": "decimal",
         "required": false,
-        "rule": ""
+        "rule": "Số nguyên không âm, tối đa 9 chữ số. Dùng chỉ số cuối kỳ trước nếu có, nếu chưa có thì bắt buộc nhập."
       },
       {
         "name": "currentReading",
         "type": "decimal",
         "required": false,
-        "rule": ""
+        "rule": "Số nguyên không âm, tối đa 9 chữ số. Bắt buộc cho dịch vụ theo đồng hồ, từ chỉ số đầu trở lên."
       }
     ],
     "InvoiceDraft": [
@@ -600,8 +600,8 @@
           {
             "type": "SERVICE",
             "roomServiceId": "61",
-            "previousReading": "100.000",
-            "currentReading": "125.000"
+            "previousReading": "100",
+            "currentReading": "125"
           }
         ]
       },
@@ -7968,8 +7968,8 @@
             {
               "type": "SERVICE",
               "roomServiceId": "61",
-              "previousReading": "100.000",
-              "currentReading": "125.000"
+              "previousReading": "100",
+              "currentReading": "125"
             }
           ]
         },
@@ -8041,8 +8041,8 @@
             {
               "type": "SERVICE",
               "roomServiceId": "61",
-              "previousReading": "100.000",
-              "currentReading": "125.000"
+              "previousReading": "100",
+              "currentReading": "125"
             }
           ],
           "requiredOnPatch": true
@@ -8228,8 +8228,8 @@
             {
               "type": "SERVICE",
               "roomServiceId": "61",
-              "previousReading": "100.000",
-              "currentReading": "125.000"
+              "previousReading": "100",
+              "currentReading": "125"
             }
           ]
         }
@@ -9304,13 +9304,13 @@
       "access": "LANDLORD: chủ nhà trọ",
       "input": null,
       "inputFields": [],
-      "output": "{houseId,billingPeriod,rooms:[{contractId,roomId,roomCode,contractNumber,baseTotal,previewVersion,services,invoiceId,invoiceStatus,blockedReason}]}",
+      "output": "{houseId,billingPeriod,rooms:[{contractId,roomId,roomCode,contractNumber,rentAmount,baseTotal,occupantCountAtBilling,defaultPayerId,payers,previewVersion,services,fixedServices,invoiceId,invoiceStatus,invoiceTotal,blockedReason}]}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
       "query": "billingPeriod",
       "pagination": null,
-      "logic": "Lấy dịch vụ theo đồng hồ từ bảng giá đã ký trong kỳ. Trả chỉ số và tổng phần phí tự tính theo từng phòng. Nếu đã có hóa đơn còn hiệu lực trong kỳ, trả mã và trạng thái hóa đơn.",
+      "logic": "Trả tiền phòng, người trả, dịch vụ theo đồng hồ (services) và dịch vụ cố định (fixedServices) theo hợp đồng. baseTotal đã gồm tiền phòng và dịch vụ cố định. Phòng đã có hóa đơn trả mã, trạng thái và tổng tiền.",
       "flowIds": [
         "bill"
       ],
@@ -9330,9 +9330,9 @@
       "id": "API-179",
       "method": "POST",
       "path": "/houses/{houseId}/invoice-batches",
-      "title": "Tạo bản nháp hóa đơn theo nhà",
+      "title": "Tạo hóa đơn theo nhà",
       "access": "LANDLORD: chủ nhà trọ",
-      "input": "{billingPeriod,dueDate,rooms:[{contractId,previewVersion,readings:[{roomServiceId,previousReading,currentReading}]}]}",
+      "input": "{billingPeriod,dueDate,issueImmediately?,rooms:[{contractId,previewVersion,payerRoomTenantId?,expectedTotal?,extras?:[{name,quantity,unitPrice}],readings:[{roomServiceId,previousReading,currentReading}]}]}",
       "inputFields": [],
       "output": "{created:[{contractId,roomCode,invoice}],skipped:[{contractId,reason}]}",
       "headers": [
@@ -9342,7 +9342,7 @@
       ],
       "query": "",
       "pagination": null,
-      "logic": "Kiểm tra lại phương án và nhập đủ chỉ số từng phòng. Tạo bản nháp riêng theo hợp đồng và trả kết quả đúng đợt nhập.",
+      "logic": "Mặc định tạo bản nháp. Khi issueImmediately là true, bắt buộc gửi expectedTotal từng phòng để đối chiếu và phát hành trong cùng giao dịch. Mỗi phòng có giao dịch riêng. Trả danh sách thành công và lý do bỏ qua từng phòng.",
       "flowIds": [
         "bill"
       ],

@@ -1,3 +1,4 @@
+import { displayReading } from "./invoice-preview.ts";
 import type { ApiResult, Endpoint, RecordValue } from "./types.ts";
 import { isRecord } from "./types.ts";
 import { viewingTimeErrors } from "./viewing.ts";
@@ -117,8 +118,10 @@ export function parseBackendJson(raw: string): unknown {
     );
 }
 const moneyKey =
-    /^(rentAmount|depositAmount|unitPrice|unitPriceOverride|effectiveUnitPrice|total|amount|unpaidAmount|budgetMin|budgetMax|quantity|previousReading|currentReading)$/;
+    /^(rentAmount|depositAmount|unitPrice|unitPriceOverride|effectiveUnitPrice|total|amount|unpaidAmount|budgetMin|budgetMax|quantity|previousReading|currentReading|inheritedReading)$/;
 export function normalizeData(value: unknown, key = ""): unknown {
+    if (typeof value === "string" && ["previousReading", "currentReading", "inheritedReading"].includes(key))
+        return displayReading(value);
     if (Array.isArray(value))
         return value.map((v) =>
             normalizeData(v, key.endsWith("Ids") ? "id" : ""),

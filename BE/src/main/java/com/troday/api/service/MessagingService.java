@@ -8,6 +8,7 @@ import com.troday.api.exception.Failure;
 import com.troday.api.realtime.RealtimePublisher;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.MessagingQueries;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -149,7 +150,7 @@ public class MessagingService {
             ChatMessage m = old.get();
             List<Long> previous = queries.findFilesForSendMessage(m.getId());
             List<Long> incoming = new ArrayList<>();
-            if (fileIds.isArray()) fileIds.forEach(f -> incoming.add(f.asLong()));
+            if (fileIds.isArray()) fileIds.forEach(f -> incoming.add(InputNumbers.id(f, "fileIds")));
             Collections.sort(incoming);
             if (!id.equals(m.getConversationId())
                     || !type.equals(m.getMessageType())
@@ -160,8 +161,8 @@ public class MessagingService {
         }
         if (fileIds.isArray())
             for (JsonNode fid : fileIds) {
-                domain.activeFile(fid.asLong(), me, "CHAT_IMAGE");
-                if (queries.existsFilesForSendMessage(fid.asLong()))
+                domain.activeFile(InputNumbers.id(fid, "fileIds"), me, "CHAT_IMAGE");
+                if (queries.existsFilesForSendMessage(InputNumbers.id(fid, "fileIds")))
                     throw conflict("Ảnh đã thuộc tin nhắn khác");
             }
         ChatMessage m = new ChatMessage();
@@ -173,7 +174,7 @@ public class MessagingService {
         m.setSentAt(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
         m = messages.saveAndFlush(m);
         if (fileIds.isArray())
-            for (JsonNode fid : fileIds) queries.updateFilesForSendMessage(m.getId(), fid.asLong());
+            for (JsonNode fid : fileIds) queries.updateFilesForSendMessage(m.getId(), InputNumbers.id(fid, "fileIds"));
         publishMessage(c, m, me);
         return messageResult(m);
     }
@@ -561,7 +562,7 @@ public class MessagingService {
 
     private Long requiredLong(JsonNode b, String k) {
         if (b == null || !b.hasNonNull(k)) throw bad(k + " là bắt buộc");
-        return b.get(k).asLong();
+        return InputNumbers.id(b.get(k), k);
     }
 
     private String text(JsonNode b, String k) {

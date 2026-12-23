@@ -145,14 +145,15 @@ function lifestyleValue(criterion: LifestyleCriterion, input: string, self: bool
     const invalid = () => new Error(`Kiểm tra giá trị của tiêu chí ${criterion.name}.`);
     if (criterion.choices && !criterion.choices.some(([key]) => key === value)) throw invalid();
     if (criterion.valueType === "BOOLEAN") return value === "true";
+    const numeric = (text: string) => /^-?\d+(?:\.\d+)?$/.test(text) && Number.isFinite(Number(text));
     if (criterion.valueType === "NUMBER") {
-        if (!Number.isFinite(Number(value))) throw invalid();
+        if (!numeric(value)) throw invalid();
         return Number(value);
     }
     if (criterion.valueType === "RANGE") {
         const [low, high, ...rest] = value.split(",").map(part => part.trim());
-        if (self && high === undefined && Number.isFinite(Number(low))) return Number(low);
-        if (!low || !high || rest.length || !Number.isFinite(Number(low)) || !Number.isFinite(Number(high)) || Number(low) > Number(high))
+        if (self && high === undefined && numeric(low)) return Number(low);
+        if (!low || !high || rest.length || !numeric(low) || !numeric(high) || Number(low) > Number(high))
             throw invalid();
         return [Number(low), Number(high)];
     }

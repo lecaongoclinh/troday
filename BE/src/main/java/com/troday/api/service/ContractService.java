@@ -12,6 +12,7 @@ import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ContractQueries;
 import com.troday.api.repository.jdbc.ContractPricingQueries.RatePeriod;
 import com.troday.api.support.JsonCodec;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -260,7 +261,7 @@ public class ContractService {
         ArrayNode ids = mapper.createArrayNode();
         for (JsonNode value : b.get("memberIds")) {
             if (!value.asText().matches("[1-9][0-9]{0,18}")) throw bad("memberIds không hợp lệ");
-            ids.add(value.asLong());
+            ids.add(InputNumbers.id(value, "memberIds"));
         }
         queries.confirmMoveIn(id, ids.toString(), date(b, "moveInDate"), r.actor().requireUserId());
         return contractData(contracts.findById(id).orElseThrow());
@@ -519,16 +520,12 @@ public class ContractService {
 
     private BigDecimal decimal(JsonNode b, String k, BigDecimal d) {
         if (!b.hasNonNull(k)) return d;
-        try {
-            return new BigDecimal(b.get(k).asText());
-        } catch (Exception e) {
-            throw bad(k + " không hợp lệ");
-        }
+        return InputNumbers.money(b.get(k), k);
     }
 
     private Long requiredLong(JsonNode b, String k) {
         if (b == null || !b.hasNonNull(k)) throw bad(k + " là bắt buộc");
-        return b.get(k).asLong();
+        return InputNumbers.id(b.get(k), k);
     }
 
     private String text(JsonNode b, String k) {

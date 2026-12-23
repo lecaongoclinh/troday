@@ -13,6 +13,7 @@ import com.troday.api.recommendation.RoomVectors;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.PostQueries;
 import com.troday.api.repository.projection.RoomVectorRow;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -134,7 +135,7 @@ public class PostService {
         requireBody(b);
         queries.lockPostsForUpdate2(id);
         domain.expectedVersion(r, b, "contentVersion", p.getContentVersion());
-        if (b.hasNonNull("roomId") && !Objects.equals(b.get("roomId").asLong(), p.getRoomId()))
+        if (b.hasNonNull("roomId") && !Objects.equals(InputNumbers.id(b.get("roomId"), "roomId"), p.getRoomId()))
             throw bad("Không được đổi phòng của tin đã tồn tại");
         apply(p, b);
         p.setPendingReviewSlot(nextPendingSlot(p.getRoomId(), p.getId()));
@@ -675,7 +676,7 @@ public class PostService {
 
     private Room room(JsonNode b) {
         if (!b.hasNonNull("roomId")) throw bad("roomId là bắt buộc");
-        return rooms.findById(b.get("roomId").asLong())
+        return rooms.findById(InputNumbers.id(b.get("roomId"), "roomId"))
                 .orElseThrow(() -> notFound("Không tìm thấy phòng"));
     }
 
@@ -726,8 +727,8 @@ public class PostService {
             throw bad("Chỉ chọn tối đa 12 ảnh");
         Set<Long> seen = new HashSet<>();
         for (JsonNode id : b.get("imageFileIds")) {
-            if (!seen.add(id.asLong())) throw bad("Ảnh bị trùng");
-            domain.activeFile(id.asLong(), p.getLandlordId(), "POST_IMAGE");
+            if (!seen.add(InputNumbers.id(id, "imageFileIds"))) throw bad("Ảnh bị trùng");
+            domain.activeFile(InputNumbers.id(id, "imageFileIds"), p.getLandlordId(), "POST_IMAGE");
         }
         queries.deletePostImagesForReplaceImages(p.getId());
         int position = 0;
@@ -761,6 +762,7 @@ public class PostService {
     private BigDecimal decimalParam(Function<String, String> parameter, String key) {
         String v = parameter.apply(key);
         if (v == null || v.isBlank()) return null;
+        if (!v.matches("-?[0-9]+([.][0-9]+)?")) throw bad(key + " không hợp lệ");
         try {
             return new BigDecimal(v);
         } catch (NumberFormatException e) {

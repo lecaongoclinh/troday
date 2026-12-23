@@ -1,3 +1,4 @@
+import { updateDraft } from "../../../../shared/api/input.ts";
 import React, { useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
@@ -45,7 +46,9 @@ function HabitField({ criterion, value, onChange, disabled }: {
                 <TextInput accessibilityLabel={`${criterion.name} · ${label}`} style={ui.input} value={value[key]}
                     autoCapitalize="none" keyboardType={criterion.valueType === "NUMBER" ? "decimal-pad" : "default"}
                     placeholder={criterion.valueType === "TIME" ? "HH:mm" : criterion.valueType === "RANGE" ? "Ví dụ 1, 3" : undefined}
-                    editable={!disabled} onChangeText={next => onChange({ ...value, [key]: next })} />
+                    editable={!disabled} onChangeText={text => updateDraft(
+                        criterion.valueType === "NUMBER" ? "number" : criterion.valueType === "RANGE" ? "range" : undefined,
+                        text, next => onChange({ ...value, [key]: next }))} />
             </View>;
         })}
         <ChoiceField label="Mức quan trọng" value={value.importance}
@@ -199,7 +202,7 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
                         <TextInput accessibilityLabel={label} style={ui.input} value={draft[key]} placeholder={placeholder}
                             keyboardType={key.startsWith("budget") ? "decimal-pad" : "default"}
                             maxLength={18} editable={!saving}
-                            onChangeText={value => change(key, value)} />
+                            onChangeText={value => updateDraft(key.startsWith("budget") ? "money" : undefined, value, next => change(key, next))} />
                     </View>)}
                     <ChoiceField label="Giới tính bạn ở ghép mong muốn" value={draft.preferredGender} choices={genderChoices}
                         disabled={saving} onChange={value => change("preferredGender", value)} />

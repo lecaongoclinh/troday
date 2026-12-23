@@ -9,6 +9,7 @@ import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ResidentQueries;
 import com.troday.api.repository.projection.ResidentExport;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -414,7 +415,7 @@ public class ResidentService {
 
     private Long requiredLong(JsonNode b, String k) {
         if (b == null || !b.hasNonNull(k)) throw bad(k + " là bắt buộc");
-        return b.get(k).asLong();
+        return InputNumbers.id(b.get(k), k);
     }
 
     private String text(JsonNode b, String k) {

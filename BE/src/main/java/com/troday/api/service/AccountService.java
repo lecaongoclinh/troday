@@ -13,6 +13,7 @@ import com.troday.api.integration.verification.VerificationDelivery;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.AccountQueries;
 import com.troday.api.repository.jdbc.VerificationAttemptRepository;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -184,7 +185,7 @@ public class AccountService {
         p.setUserId(u.getId());
         if (body != null) {
             if (body.hasNonNull("avatarFileId")) {
-                Long fid = body.get("avatarFileId").asLong();
+                Long fid = InputNumbers.id(body.get("avatarFileId"), "avatarFileId");
                 domain.activeFile(fid, u.getId(), "AVATAR");
                 p.setAvatarFileId(fid);
             }

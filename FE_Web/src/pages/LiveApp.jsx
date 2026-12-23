@@ -23,6 +23,7 @@ import {
     nestedFields,
     childSchema,
 } from "../../../shared/api/validation.ts";
+import { inputKind, validId } from "../../../shared/api/input.ts";
 import { money, dateTime } from "../../../shared/api/format.ts";
 import {
     Badge,
@@ -257,6 +258,14 @@ function ResourceList({ read, data, params = {} }) {
         </div>
     );
 }
+function queryInputKind(key) {
+    if (key.endsWith("Id")) return "id";
+    if (["lat", "lng"].includes(key)) return "coordinate";
+    if (["limit", "page", "pageSize", "minCapacity"].includes(key)) return "integer";
+    if (["minRent", "maxRent", "minArea", "maxArea", "radiusKm"].includes(key))
+        return inputKind("decimal", key);
+}
+
 function Pagination({ pagination, setPage }) {
     if (!pagination || pagination.totalPages <= 1) return null;
     return (
@@ -308,7 +317,7 @@ export default function LivePage() {
             app.user?.roles || [],
             app.user ? app.role : "guest",
         );
-    const queryFields = (spec.query || "").split(",").filter(Boolean);
+    const queryFields = (spec.query || "").split(",").map(key => key.trim()).filter(Boolean);
     return (
         <>
             <PageHeader title={config.title} description={config.description}>
@@ -363,6 +372,7 @@ export default function LivePage() {
                         <Field label={label(key)} key={key}>
                             <input
                                 name={key}
+                                data-input-kind={queryInputKind(key)}
                                 value={draft[key] || ""}
                                 onChange={(e) =>
                                     setDraft({
@@ -965,7 +975,7 @@ function Operation({ operation }) {
         );
         const next = { ...checked.errors };
         for (const key of pathKeys(spec))
-            if (!/^[1-9]\d*$/.test(params[key] || ""))
+            if (!validId(params[key] || ""))
                 next[key] = "Chọn tài nguyên hợp lệ.";
         setErrors(next);
         if (Object.keys(next).length) return;
@@ -997,6 +1007,7 @@ function Operation({ operation }) {
                                 value={params[key] || ""}
                                 required
                                 inputMode="numeric"
+                                data-input-kind="id"
                                 onChange={(e) =>
                                     setParams({
                                         ...params,
@@ -1093,7 +1104,8 @@ function LiveFields({
                         key={f.name}
                         field={f}
                         schema={schema}
-                        value={values[f.name]}
+                        value={f.name === "previousReading" ? values.inheritedReading ?? values[f.name] : values[f.name]}
+                        readOnly={f.name === "previousReading" && values.inheritedReading != null}
                         update={(v) => onChange({ ...values, [f.name]: v })}
                         errors={errors}
                         prefix={prefix}
@@ -1103,7 +1115,7 @@ function LiveFields({
         </div>
     );
 }
-function LiveField({ field: f, schema, value, update, errors, prefix, scope }) {
+function LiveField({ field: f, schema, value, readOnly, update, errors, prefix, scope }) {
     const child = childSchema(schema, f),
         children = nestedFields[child] || schemas[child],
         options = f.type.startsWith("enum") ? enumOptions(schema, f) : [];
@@ -1218,6 +1230,8 @@ function LiveField({ field: f, schema, value, update, errors, prefix, scope }) {
                 ) : (
                     <input
                         aria-label={label(f.name)}
+                        readOnly={readOnly}
+                        data-input-kind={inputKind(f.type, f.name, schema)}
                         type={
                             /password/i.test(f.name)
                                 ? "password"
@@ -1293,6 +1307,7 @@ function ReferenceField({ field, value, update, scope }) {
             <input
                 aria-label={label(field.name)}
                 inputMode="numeric"
+                data-input-kind={inputKind(field.type, field.name)}
                 placeholder={
                     field.type === "id[]"
                         ? "Các mã, ngăn cách bởi dấu phẩy"

@@ -12,6 +12,11 @@ UNION ALL SELECT 'Tài khoản',COUNT(*),136 FROM users
 UNION ALL SELECT 'Nhà',COUNT(*),67 FROM rental_houses
 UNION ALL SELECT 'Phòng',COUNT(*),126 FROM rooms
 UNION ALL SELECT 'Tin',COUNT(*),91 FROM posts
+UNION ALL SELECT 'Tin mẫu thiếu mô tả hoặc lặp thông số',COUNT(*),0 FROM posts
+WHERE COALESCE(TRIM(content),'')='' OR REGEXP_LIKE(content,
+    'm²|[0-9][[:space:]]*(triệu|đồng|đ/)|tiền cọc|đặt cọc|tối đa [0-9]|kWh|đ/m³|Internet thu riêng|Tiện ích ghi trong tin','i')
+UNION ALL SELECT 'Hồ sơ tìm trọ',COUNT(*),72 FROM room_search_profiles
+UNION ALL SELECT 'Mô tả phòng mong muốn khác nhau',COUNT(DISTINCT NULLIF(TRIM(details->>'$.description'),'')),72 FROM room_search_profiles
 UNION ALL SELECT 'Hồ sơ ở ghép',COUNT(*),72 FROM roommate_profiles
 UNION ALL SELECT 'Hợp đồng',COUNT(*),39 FROM contracts
 UNION ALL SELECT 'Phiên bản hợp đồng',COUNT(*),40 FROM contract_revisions

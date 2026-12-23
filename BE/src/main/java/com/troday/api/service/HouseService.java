@@ -7,6 +7,7 @@ import com.troday.api.exception.DomainException;
 import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.HouseQueries;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -394,19 +395,19 @@ public class HouseService {
     }
 
     private BigDecimal decimal(JsonNode b, String k) {
+        if ("area".equals(k)) return InputNumbers.decimal(b.get(k), "Diện tích", 8, 2);
+        if (!"latitude".equals(k) && !"longitude".equals(k)) return InputNumbers.money(b.get(k), k);
         try {
-            return new BigDecimal(text(b, k));
-        } catch (Exception e) {
+            BigDecimal value = new BigDecimal(text(b, k));
+            if (value.scale() > 7 || value.precision() - value.scale() > 3) throw bad(k + " không hợp lệ");
+            return value;
+        } catch (NumberFormatException e) {
             throw bad(k + " không hợp lệ");
         }
     }
 
     private int integer(JsonNode b, String k) {
-        try {
-            return Integer.parseInt(text(b, k));
-        } catch (Exception e) {
-            throw bad(k + " không hợp lệ");
-        }
+        return InputNumbers.integer(b.get(k), "Sức chứa");
     }
 
     private LocalDate date(JsonNode b, String k, LocalDate f) {

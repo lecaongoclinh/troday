@@ -101,6 +101,10 @@ export function RecordDetails({
                         !privateKey.test(key) && isDisplayField(key, value),
                 )
                 .map(([key, value]) => {
+                    if (key === "content" && typeof value === "string" &&
+                        ("templateId" in data || "version" in data || "rentAmount" in data || "rent_amount" in data || "contractId" in data)) {
+                        value = postText(value);
+                    }
                     const title = label(key);
                     const nested = isRecord(value) || Array.isArray(value);
                     const stacked =
@@ -512,7 +516,7 @@ export function PostDetails({ data, actions, reviewMode = false }: { data: Recor
                 {!!description && (
                     <View style={{ gap: 6 }}>
                         <View style={ui.divider} />
-                        <Text accessibilityRole="header" style={postStyles.heading}>Mô tả phòng</Text>
+                        <Text accessibilityRole="header" style={postStyles.heading}>Mô tả thêm</Text>
                         {postLines(description).map((line, index) => <Text key={index} style={ui.text}>
                             {line.prefix}{line.runs.map(({ insert, attributes = {} }, i) =>
                                 <Text key={i} style={{

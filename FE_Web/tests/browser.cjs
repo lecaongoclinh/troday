@@ -307,7 +307,7 @@ async function mockBackend() {
         contractId: contract.id, roomId: contract.roomId, billingPeriod, rentAmount: contract.rentAmount,
         occupantCountAtBilling: payers.length, defaultPayerId: payers[0].id, payers, previewVersion: 'reviewed-invoice',
         services: [
-          { roomServiceId: 81, name: 'Điện', unit: 'kWh', calculationMethod: 'METERED', unitPrice: 3500, previousReading: 120 },
+          { roomServiceId: 81, name: 'Điện', unit: 'kWh', calculationMethod: 'METERED', unitPrice: 3500, previousReading: '120.000', previousBillingPeriod: '2026-11-01' },
           { roomServiceId: 82, name: 'Internet', unit: 'phòng', calculationMethod: 'PER_ROOM', unitPrice: 150000, previousReading: null },
         ],
       });
@@ -319,8 +319,13 @@ async function mockBackend() {
         rooms: [
           { contractId: 601, roomCode: 'P102', contractNumber: 'HD-API-601', blockedReason: 'Đã có hóa đơn trong kỳ' },
           { contractId: 610, roomCode: 'P101', contractNumber: 'HD-API-610', baseTotal: 1150000, previewVersion: 'first-room',
-            services: [{ roomServiceId: 81, name: 'Điện', unit: 'kWh', calculationMethod: 'METERED', unitPrice: 3500, previousReading: 120 }] },
+            rentAmount: 1000000, occupantCountAtBilling: 2, defaultPayerId: 801,
+            payers: [{ id: 801, name: 'Nguyễn Văn An' }, { id: 802, name: 'Võ Thanh Hà' }],
+            fixedServices: [{ roomServiceId: 82, name: 'Internet', unit: 'phòng', calculationMethod: 'PER_ROOM', unitPrice: 150000 }],
+            services: [{ roomServiceId: 81, name: 'Điện', unit: 'kWh', calculationMethod: 'METERED', unitPrice: 3500, previousReading: '120.000' }] },
           { contractId: 611, roomCode: 'P103', contractNumber: 'HD-API-611', baseTotal: 1000000, previewVersion: 'second-room',
+            rentAmount: 1000000, occupantCountAtBilling: 1, defaultPayerId: 803,
+            payers: [{ id: 803, name: 'Đinh Hoàng Duy' }], fixedServices: [],
             services: [{ roomServiceId: 83, name: 'Nước', unit: 'm³', calculationMethod: 'METERED', unitPrice: 15000, previousReading: null }] },
         ].map(room => {
           const invoice = invoices.find(i => i.contractId === room.contractId && i.period === billingPeriod && i.status !== 'CANCELLED');
@@ -330,7 +335,7 @@ async function mockBackend() {
       });
     }
     if (/^\/houses\/\d+\/invoice-batches$/.test(route)) {
-      const created = body.rooms.map(({ contractId, readings }) => {
+      const created = body.rooms.map(({ contractId, readings, extras = [], payerRoomTenantId }) => {
         const electricity = Number(contractId) === 610;
         const reading = readings[0];
         const previous = Number(reading.previousReading ?? 120);
@@ -342,14 +347,31 @@ async function mockBackend() {
             quantity: current - previous, unitPrice: price, amount: (current - previous) * price, previousReading: previous, currentReading: current },
           ...(electricity ? [{ id: ++sequence, type: 'SERVICE', name: 'Internet', quantity: 1, unitPrice: 150000, amount: 150000 }] : []),
         ];
-        const invoice = { id: ++sequence, contractId: Number(contractId), roomId: electricity ? 101 : 103, payerId: 801,
-          period: body.billingPeriod, dueDate: body.dueDate, status: 'DRAFT', items, total: items.reduce((sum, item) => sum + item.amount, 0) };
+        items.push(...extras.map(item => ({ ...item, type: 'OTHER', amount: item.quantity * item.unitPrice })));
+        const invoice = { id: ++sequence, contractId: Number(contractId), roomId: electricity ? 101 : 103, payerId: payerRoomTenantId,
+          period: body.billingPeriod, dueDate: body.dueDate, status: body.issueImmediately ? 'UNPAID' : 'DRAFT', items, total: items.reduce((sum, item) => sum + item.amount, 0) };
         invoices.push(invoice);
         return { contractId, roomCode: electricity ? 'P101' : 'P103', invoice };
       });
       return reply({ created, skipped: [] });
     }
-    if (route === '/invoices') { if (method === 'GET') return reply(invoices); const i = { ...body, id: ++sequence, contractId: Number(body.contractId), roomId: contracts.find(c => c.id === Number(body.contractId)).roomId, payerId: body.payerRoomTenantId, period: body.billingPeriod, status: 'DRAFT', total: body.items.reduce((a, i) => a + i.quantity * i.unitPrice, 0) }; invoices.push(i); return reply(i); }
+    if (route === '/invoices' && method === 'GET') {
+      const houseId = url.searchParams.get('houseId'), q = url.searchParams.get('q')?.toLowerCase();
+      const items = invoices.filter(i => (url.searchParams.get('audience') !== 'tenant' || i.status !== 'DRAFT')
+        && (!houseId || String(rooms.find(r => r.id === i.roomId)?.houseId) === houseId)
+        && (!q || JSON.stringify(i).toLowerCase().includes(q)));
+      if (!url.searchParams.has('includeSummary')) return reply(items);
+      const paid = items.filter(i => i.status === 'PAID');
+      const outstanding = items.filter(i => ['UNPAID', 'OVERDUE'].includes(i.status));
+      const sum = rows => rows.reduce((total, i) => total + Number(i.total), 0);
+      return reply({ items, summary: {
+        invoiceCount: items.length, paidCount: paid.length, paidTotal: sum(paid),
+        outstandingCount: outstanding.length, outstandingTotal: sum(outstanding),
+        overdueCount: items.filter(i => i.status === 'OVERDUE').length,
+      } });
+    }
+    if (route === '/invoices') { const i = { ...body, items: body.items.map(item => item.calculationMethod === 'METERED'
+      ? { ...item, inheritedReading: '120.000', previousReading: '120.000', currentReading: '150.000' } : item), id: ++sequence, contractId: Number(body.contractId), roomId: contracts.find(c => c.id === Number(body.contractId)).roomId, payerId: body.payerRoomTenantId, period: body.billingPeriod, status: 'DRAFT', total: body.items.reduce((a, i) => a + i.quantity * i.unitPrice, 0) }; invoices.push(i); return reply(i); }
     if (/^\/invoices\/\d+\/(?:issue|payment-confirmation|cancel)$/.test(route)) { const i = invoices.find(i => i.id === suffixId); i.status = route.endsWith('/issue') ? 'UNPAID' : route.endsWith('/cancel') ? 'CANCELLED' : 'PAID'; return reply(i); }
     if (route === '/residents/export') {
       const house = houses.find(h => String(h.id) === url.searchParams.get('houseId'));
@@ -369,7 +391,7 @@ async function mockBackend() {
     if (/^\/rooms\/\d+\/(?:reviews|services)$/.test(route)) return reply([]);
     if (route === '/rental-services') return reply([{ id: 1, name: 'Điện', unit: 'kWh', defaultCalculationMethod: 'METERED' }]);
     if (route === '/contract-templates') return reply(templates.filter(t => t.active));
-    if (route === '/admin/contract-templates') { const t = { ...body, id: ++sequence, version: 1 }; templates.push(t); return reply(t); }
+    if (route === '/admin/contract-templates') { const t = { ...body, active: true, id: ++sequence, version: 1 + templates.filter(row => row.name === body.name).length }; templates.push(t); return reply(t); }
     if (/^\/admin\/contract-templates\/\d+$/.test(route)) { const t = templates.find(t => t.id === suffixId); Object.assign(t, body); return reply(t); }
     if (route === '/reports') { const r = { ...body, id: ++sequence, status: 'PENDING', reporterId: user.id }; reports.push(r); return reply(r); }
     if (route === '/admin/reports') return reply(reports);
@@ -381,7 +403,7 @@ async function mockBackend() {
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, posts, changes, conversations, messages, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
+  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
 async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
@@ -414,6 +436,12 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
     select.value = ${JSON.stringify(value)};
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
+  const pasteBlocked = (selector, text) => evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', ${JSON.stringify(text)});
+    return !input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+  })()`);
   await waitFor('document.querySelectorAll(".property-card").length === 1');
   assert.equal(await evaluate('document.querySelector(".topbar-actions select")'), null, 'Guests have no role selector');
   assert.equal(await evaluate('document.querySelector(".topbar-actions .preview-tag")?.textContent'), 'Khám phá');
@@ -421,6 +449,10 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(await evaluate('__troday.getState().favorites.length'), 0, 'Guest cannot save locally');
   await setInput('input[name=identifier]', 'tenant@test.example'); await setInput('input[name=password]', 'wrong'); await evaluate('document.querySelector(".auth-form").requestSubmit()');
   await waitFor('Boolean(document.querySelector(".auth-error"))'); assert.equal(await evaluate('__troday.getState().authenticated'), false);
+  await navigate('register');
+  await waitFor('!!document.querySelector("input[name=phoneNumber]")');
+  assert.ok(await pasteBlocked('input[name=phoneNumber]', '09abc123'));
+  assert.ok(!await pasteBlocked('input[name=phoneNumber]', '+84912345678'));
   await login('tenant');
   const openNotifications = async () => {
     await evaluate('document.querySelector(".notification-button").click()');
@@ -496,6 +528,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   fixture.posts.splice(-discoveryPosts.length);
   await click('Tạo hồ sơ tìm trọ');
   await chooseArea('cau giay', 'Phường Cầu Giấy, Thành phố Hà Nội');
+  assert.ok(await pasteBlocked('dialog input[name=maxRent]', '35e5'));
+  assert.ok(await pasteBlocked('dialog input[name=minCapacity]', '2.5'));
   await setInput('dialog input[name=maxRent]', '3500000');
   await setInput('dialog input[name=minArea]', '20,5');
   await setInput('dialog input[name=amenities]', 'Wi-Fi, Ban công');
@@ -940,6 +974,26 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('document.querySelector("main tbody")?.textContent.includes("P101")');
   assert.equal(await evaluate('document.querySelectorAll("main tbody img").length'), 0);
   assert.equal(await evaluate('document.querySelectorAll("main .server-list-controls").length'), 0);
+  await click('Thêm phòng');
+  await waitFor('!!document.querySelector("dialog input[name=capacity]")');
+  const capacity = 'dialog input[name=capacity]';
+  await setInput(capacity, '');
+  await evaluate('document.querySelector("dialog input[name=capacity]").focus()');
+  await page('Input.insertText', { text: '3' });
+  await page('Input.insertText', { text: 'e' });
+  assert.equal(await evaluate('document.querySelector("dialog input[name=capacity]").value'), '3');
+  for (const invalid of ['2.1', '3e2', '2 người', '-1']) assert.ok(await pasteBlocked(capacity, invalid));
+  assert.ok(!await pasteBlocked('dialog input[name=code]', 'A101'));
+  assert.ok(!await pasteBlocked('dialog input[name=area]', '21.75'));
+  assert.ok(await pasteBlocked('dialog input[name=area]', '21,75'));
+  assert.ok(await pasteBlocked('dialog input[name=price]', '1.000.000'));
+  await setInput('dialog input[name=code]', 'A101');
+  await setInput(capacity, '1e3');
+  const beforeInvalidRoom = fixture.calls.length;
+  await evaluate('document.querySelector("dialog form").requestSubmit()');
+  assert.ok(await evaluate('!!document.querySelector("dialog[open]")'));
+  assert.ok(!fixture.calls.slice(beforeInvalidRoom).some(c => c.method === 'POST'));
+  await click('Hủy', 'dialog');
   await click('Đang cho thuê');
   await waitFor('document.querySelectorAll("main tbody tr").length === 1');
   const houseInput = 'main .house-selector [role=combobox]';
@@ -1155,6 +1209,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await submit();
   await waitFor('document.querySelector("dialog .form-error")?.textContent.includes("nhập nội dung")');
   await waitFor('!!document.querySelector("dialog .ql-editor")');
+  assert.equal(await evaluate('document.querySelector("dialog .ql-editor").getAttribute("aria-label")'), 'Mô tả thêm');
   await evaluate('document.querySelector("dialog .ql-editor").focus()');
   await page('Input.insertText', { text: 'Nội dung kiểm thử' });
   await waitFor('document.querySelector("dialog input[name=description]").value === "Nội dung kiểm thử"');
@@ -1183,6 +1238,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const richPost = fixture.posts.find(item => item.title === 'Tin tạo qua API');
   await navigate('detail', String(richPost.id));
   await waitFor('document.querySelector(".post-description strong")?.textContent === "Nội dung kiểm thử"');
+  assert.ok(await evaluate('document.body.innerText.includes("Mô tả thêm")'));
   await navigate('contracts');
   await click('Xem mẫu hợp đồng');
   await waitFor('Boolean(document.querySelector("dialog details summary"))');
@@ -1190,28 +1246,166 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await evaluate('document.querySelector("dialog .dialog-header button").click()');
   await click('Lập từ lịch đã xem'); await waitFor('Boolean(document.querySelector("dialog form"))');
   await selectValue('dialog select[name=templateId]', '1302');
-  assert.equal(await evaluate('document.querySelector("dialog textarea[name=terms]").value'), 'Điều khoản thuê theo tháng');
+  await waitFor('document.querySelector("dialog .contract-editor .ql-editor")?.textContent === "Điều khoản thuê theo tháng"');
+  assert.equal(await evaluate('document.querySelector("dialog input[name=terms]").value'), 'Điều khoản thuê theo tháng');
   await setInput('dialog input[name=rent]', '3000000'); await setInput('dialog input[name=deposit]', '3000000'); await submit(); await waitFor('__troday.getState().contracts.length === 2');
   assert.equal(fixture.calls.find(c => c.route === '/contracts' && c.method === 'POST').body.templateId, '1302');
   const createdContract = String(fixture.contracts.at(-1).id);
   await login('tenant'); await navigate('contracts', createdContract); await waitFor('Boolean(document.querySelector("dialog #contract-details"))'); await clickText('Xác nhận hợp đồng'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().contracts.find(c => c.id === '+JSON.stringify(createdContract)+').status === "CONFIRMED"');
   await login('landlord'); await navigate('contracts', createdContract); await waitFor('Boolean(document.querySelector("dialog #contract-details"))'); await clickText('Xác nhận vào ở'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().contracts.find(c => c.id === '+JSON.stringify(createdContract)+').status === "ACTIVE"');
+  fixture.houses.push({ id: 455, name: 'Nhà trọ Ban Mai', address: '18 Đường Nắng, Tân Phú' });
+  fixture.rooms.push({ ...fixture.rooms[0], id: 456, houseId: 455, code: 'P102' });
+  const invoiceSamples = Array.from({ length: 23 }, (_, i) => ({
+    id: 7500 + i, contractId: 601, roomId: i === 22 ? 456 : 101, period: '2026-12-01',
+    status: i === 22 ? 'OVERDUE' : i === 21 ? 'UNPAID' : 'PAID', total: 3000000, dueDate: '2026-12-10',
+  }));
+  const invoiceLease = fixture.contracts.find(c => c.id === 601);
+  fixture.contracts.push({ ...invoiceLease, id: 645, contractNumber: 'HD-BM-102', houseId: 455, roomId: 456,
+    representativeRoomTenantId: 845, members: [{ id: 845, fullName: 'Nguyễn Minh An', status: 'ACTIVE' }] });
+  const originalMembers = invoiceLease.members;
+  invoiceLease.members = [...originalMembers, { id: 807, fullName: 'Mai Minh Khoa' }];
+  invoiceSamples[1].payerRoomTenantId = 807;
+  invoiceSamples[2].payerSnapshot = JSON.stringify({ fullName: 'Phạm Ngọc Yến' });
+  invoiceSamples[22].payerSnapshot = { fullName: 'Nguyễn Minh An' };
+  fixture.invoices.push(...invoiceSamples);
+  await navigate('invoices');
+  assert.equal(await evaluate('document.querySelector(".invoice-page th:nth-child(2)").textContent'), 'Người trả');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll(".invoice-page tbody tr")].slice(0, 3)
+    .map(row => row.cells[1].textContent)`), [originalMembers[0].fullName, 'Mai Minh Khoa', 'Phạm Ngọc Yến']);
+  const kpis = () => evaluate('[...document.querySelectorAll(".invoice-kpis .kpi-value")].map(x => x.textContent)');
+  assert.deepEqual(await kpis(), ['6.000.000 đ', '63.000.000 đ', '23']);
+  assert.ok(await evaluate(`(() => {
+    const rect = s => document.querySelector(s).getBoundingClientRect();
+    return document.querySelectorAll('.server-list-controls').length === 1 &&
+      rect('.invoice-kpis').bottom <= rect('.list-paging').top && rect('.list-paging').bottom <= rect('.invoice-page table').top;
+  })()`));
+  await click('Sau', '.list-paging');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2');
+  assert.deepEqual(await kpis(), ['6.000.000 đ', '63.000.000 đ', '23']);
+  await evaluate('document.querySelector("#invoices-house").focus()');
+  await setInput('#invoices-house', 'duong nang');
+  await waitFor('document.querySelectorAll("#invoice-houses [role=option]").length === 1');
+  await evaluate('document.querySelector("#invoice-houses [role=option]").click()');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 1');
+  assert.deepEqual(await kpis(), ['3.000.000 đ', '0 đ', '1']);
+  assert.ok(await evaluate('document.querySelector(".invoice-page tbody").innerText.includes("Nhà trọ Ban Mai")'));
+  assert.ok(await evaluate('document.querySelector(".invoice-page tbody").innerText.includes("12/2026")'));
+  assert.equal(fixture.calls.findLast(c => c.route === '/invoices').query.houseId, '455');
+  assert.equal(fixture.calls.findLast(c => c.route === '/invoices').query.page, '1');
+  assert.equal(await evaluate('document.querySelector(".invoice-page tbody td:nth-child(2)").textContent'), 'Nguyễn Minh An');
+  await shot('invoice-house');
+  const invoiceCode = () => evaluate('document.querySelector(".invoice-contract strong")?.textContent ?? null');
+  const pickInvoice = async (input, query) => {
+    await focusSearch(input);
+    await setInput(input, query);
+    await waitFor(`document.querySelectorAll("${option}").length === 1`);
+    await chooseFirst();
+  };
+  await click('Tạo hóa đơn');
+  await waitFor('!!document.querySelector(".invoice-picker")');
+  assert.equal(await evaluate(`document.querySelector("${houseSearch}").value`), 'Nhà trọ Ban Mai');
+  await focusSearch(roomSearch);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll("${option} strong")].map(el => el.textContent)`), ['P102']);
+  await chooseFirst();
+  assert.equal(await invoiceCode(), 'HD-BM-102');
+  await waitFor('document.querySelector("dialog select")?.value === "845"');
+  await setInput('dialog .invoice-service input[type=number]', '140');
+  await pickInvoice(houseSearch, 'duong kiem thu');
+  assert.equal(await evaluate(`document.querySelector("${roomSearch}").value`), '');
+  assert.equal(await invoiceCode(), null);
+  assert.ok(await evaluate('!document.querySelector("dialog .invoice-service") && document.querySelector("dialog button[type=submit]").disabled'));
+  await pickInvoice(roomSearch, 'p102');
+  await waitFor('document.querySelector("dialog select")?.value === "801"');
+  assert.equal(await evaluate('document.querySelector("dialog .invoice-service input[type=number]").value'), '');
+  assert.equal(fixture.calls.findLast(c => c.route.endsWith('/invoice-preview')).route, '/contracts/601/invoice-preview');
+  assert.equal(await invoiceCode(), 'HD-API-601');
+  await shot('invoice-room-choice');
+  await setInput('dialog .invoice-service input[type=number]', '1');
+  await waitFor('!!document.querySelector(".invoice-service [role=alert]")');
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 640]]) {
+    await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 });
+    await evaluate('document.querySelector(".invoice-service [role=alert]").scrollIntoView({block:"center"})');
+    await shot('invoice-error-' + width);
+    assert.ok(await evaluate(`(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const alert = rect('.invoice-service [role=alert]');
+      const footer = rect('dialog .form-actions');
+      return rect('dialog').width > Math.min(620, innerWidth * .85) &&
+        rect('.invoice-meter-note').bottom <= alert.top && alert.bottom <= rect('.invoice-service').bottom &&
+        rect('dialog .dialog-header').top >= 0 && rect('dialog .dialog-header').bottom <= alert.top &&
+        alert.bottom <= footer.top && footer.bottom <= innerHeight &&
+        document.querySelector('dialog button[type=submit]').disabled &&
+        [...document.querySelectorAll('dialog, .invoice-body, .invoice-service')].every(el => el.scrollWidth <= el.clientWidth + 1);
+    })()`), 'Invoice layout at ' + width);
+  }
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await setInput('dialog .invoice-service input[type=number]', '120');
+  await waitFor('!document.querySelector(".invoice-service [role=alert]") && !document.querySelector("dialog button[type=submit]").disabled');
+  await click('Hủy', 'dialog');
+  await click('Đã thanh toán', '.invoice-filters');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 0');
+  assert.deepEqual(await kpis(), ['3.000.000 đ', '0 đ', '1']);
+  await click('Quá hạn', '.invoice-filters');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 1');
+  await evaluate('document.querySelector("#invoices-house").focus()');
+  await waitFor('!!document.querySelector("#invoice-houses [role=option]")');
+  await evaluate('document.querySelector("#invoice-houses [role=option]").click()');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.summary.invoiceCount === 23');
+  assert.equal(fixture.calls.findLast(c => c.route === '/invoices').query.status, 'OVERDUE');
+  await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await shot('invoice-house-mobile');
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  fixture.invoices.splice(-invoiceSamples.length);
+  invoiceLease.members = originalMembers;
+  fixture.contracts.pop();
+  fixture.houses.pop();
+  fixture.rooms.pop();
   await navigate('invoices'); await click('Tạo hóa đơn');
+  await waitFor('!!document.querySelector(".invoice-picker")');
+  await pickInvoice(houseSearch, 'duong kiem thu');
+  await pickInvoice(roomSearch, 'p102');
   await waitFor('document.querySelector("dialog .invoice-service input[readonly]")?.value === "120"');
   assert.ok(await evaluate('document.querySelector("dialog button[type=submit]").disabled'));
-  await setInput('dialog .invoice-service input[type=number]', '150');
+  const meterSelector = 'dialog .invoice-service input[type=number]';
+  for (const invalid of ['120.5', '123,4', '1e2', '-5', '1234567890']) assert.ok(await pasteBlocked(meterSelector, invalid));
+  await evaluate('document.querySelector("dialog .invoice-service input[type=number]").focus()');
+  await page('Input.insertText', { text: '140' });
+  await page('Input.insertText', { text: '.' });
+  await page('Input.insertText', { text: '1' });
+  assert.equal(await evaluate('document.querySelector("dialog .invoice-service input[type=number]").value'), '1401');
+  await setInput(meterSelector, '150.25');
+  await waitFor('document.querySelector("dialog button[type=submit]").disabled && document.querySelector(".invoice-service [role=alert]")?.textContent.includes("nguyên")');
+  await setInput(meterSelector, '150');
   await waitFor('document.querySelector("dialog").textContent.includes("105.000")');
   await submit(); await waitFor('__troday.getState().invoices.length === 1');
   const submittedInvoice = fixture.calls.find(c => c.route === '/invoices' && c.method === 'POST').body;
+  assert.equal(String(submittedInvoice.contractId), '601');
+  assert.equal(String(submittedInvoice.payerRoomTenantId), '801');
   assert.equal(submittedInvoice.previewVersion, 'reviewed-invoice');
+  assert.equal(await evaluate('document.querySelector(".invoice-page tbody td:nth-child(2)").textContent'), originalMembers[0].fullName);
   assert.deepEqual(submittedInvoice.items.filter(item => item.type === 'SERVICE').map(item => [item.roomServiceId, item.quantity, item.unitPrice]),
     [['81', '30', '3500'], ['82', '1', '150000']]);
+  await click('Sửa', '.invoice-page tbody');
+  await waitFor('document.querySelector("dialog .invoice-editor-row input[readonly]")?.value === "120"');
+  assert.equal(await evaluate('document.querySelector("dialog .invoice-editor-row input[data-input-kind=meter]:not([readonly])").value'), '150');
+  assert.ok(await pasteBlocked('dialog .invoice-editor-row input[data-input-kind=meter]:not([readonly])', '155.2'));
+  await click('Hủy', 'dialog');
+  await waitFor('!document.querySelector("dialog[open]")');
   await click('Chi tiết'); await waitFor('Boolean(document.querySelector("dialog[open]"))'); await clickText('Phát hành'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().invoices[0].status === "UNPAID"');
   await click('Xác nhận thu'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().invoices[0].status === "PAID"');
   const existingInvoiceId = fixture.invoices[0].id;
   await click('Nhập chỉ số theo nhà');
-  await waitFor('document.querySelector("dialog output")?.textContent === "120"');
-  assert.ok(await evaluate('!document.querySelector("dialog").textContent.includes("Internet")'));
+  await waitFor('document.querySelector("dialog input[name=batch-610-81-previous]")?.value === "120"');
+  assert.ok(await evaluate('document.querySelector("dialog").textContent.includes("Internet")'));
+  assert.ok(await evaluate('document.querySelector(".batch-room .invoice-rent").textContent.includes("1.000.000")'));
+  assert.ok(await evaluate('document.querySelector("dialog input[name=batch-610-81-previous]").readOnly'));
+  assert.ok(!await evaluate('document.querySelector("dialog input[name=batch-611-83-previous]").readOnly'));
+  assert.ok(await pasteBlocked('dialog input[name=batch-611-83-previous]', '12.5'));
+  assert.ok(await pasteBlocked('dialog input[name=batch-610-81-current]', '122.1'));
+  await setInput('dialog input[name=batch-610-81-current]', '115');
+  await waitFor('document.querySelector(".batch-room .form-error")?.textContent.includes("120")');
+  assert.ok(await evaluate('document.querySelector(".batch-actions .primary").disabled'));
   assert.ok(await evaluate('document.querySelector("dialog.invoice-batch-dialog").getBoundingClientRect().width > 620'));
   await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.ok(await evaluate('Array.from(document.querySelectorAll("dialog, .invoice-batch-rooms")).every(element => element.scrollWidth <= element.clientWidth + 1)'));
@@ -1231,7 +1425,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const batchPath = fixture.calls.find(c => c.route.endsWith('/invoice-batch-preview')).route.replace('invoice-batch-preview', 'invoice-batches');
   fixture.fail('POST', batchPath, 503);
   await click('Tạo bản nháp hóa đơn (1)', 'dialog');
-  await waitFor('document.querySelector("dialog button[type=submit]")?.textContent === "Thử lại tạo bản nháp"');
+  await waitFor('document.querySelector("dialog .batch-actions button")?.textContent === "Thử lại tạo bản nháp"');
   await click('Thử lại tạo bản nháp', 'dialog');
   await waitFor('document.querySelector("dialog [aria-live=polite]")?.querySelectorAll("details").length === 1');
   const batchCalls = fixture.calls.filter(c => c.method === 'POST' && c.route === batchPath);
@@ -1258,7 +1452,74 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   ]);
   await waitFor('Array.from(document.querySelectorAll("dialog .invoice-batch-rooms .pill.green")).filter(tag => tag.textContent.trim() === "Đã tạo bản nháp").length === 2');
   await evaluate('document.querySelector("dialog .dialog-header button").click()');
-  await login('tenant'); await navigate('contracts'); await click('Mời người ở ghép vào phòng');
+  const drafts = fixture.invoices.filter(i => i.status === 'DRAFT');
+  assert.equal(drafts.length, 2);
+  const issueButtons = '[...document.querySelectorAll(".invoice-page tbody button")].filter(b => b.textContent.trim() === "Phát hành")';
+  await waitFor(`${issueButtons}.length === 2`);
+  const selectedDraft = drafts[1];
+  const issuePath = `/invoices/${selectedDraft.id}/issue`;
+  const issueFromRow = async () => {
+    await evaluate(`${issueButtons}.find(b => b.closest('tr').textContent.includes('HĐ-${selectedDraft.id}')).click()`);
+    await waitFor(`document.querySelector("dialog form")?.textContent.includes("Phát hành hóa đơn HĐ-${selectedDraft.id}")`);
+  };
+  await issueFromRow();
+  await click('Hủy', 'dialog');
+  await waitFor('!document.querySelector("dialog[open]")');
+  assert.ok(!fixture.calls.some(c => c.route === issuePath));
+  await issueFromRow();
+  await submit();
+  await waitFor(`${issueButtons}.length === 1`);
+  assert.equal(fixture.calls.filter(c => c.route === issuePath && c.method === 'POST').length, 1);
+  assert.equal(selectedDraft.status, 'UNPAID');
+  assert.equal(drafts[0].status, 'DRAFT');
+  await click('Nhập chỉ số theo nhà');
+  await waitFor('!!document.querySelector("dialog input[type=month]")');
+  await setInput('dialog input[type=month]', otherMonth);
+  await waitFor('!!document.querySelector("dialog input[name=batch-610-81-current]")');
+  await setInput('dialog input[name=batch-610-81-current]', '150');
+  await evaluate(`(() => {
+    const select = document.querySelector('dialog select[aria-label="Người thanh toán · P101"]');
+    select.value = '802';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await click('Thêm khoản thu', '.batch-room');
+  await waitFor('!!document.querySelector(".batch-room .invoice-editor-row")');
+  await setInput('.batch-room .invoice-editor-row input', 'Gửi xe');
+  await setInput('.batch-room .invoice-editor-row > :nth-child(3) input', '50000');
+  await waitFor('document.querySelector(".batch-summary").textContent.includes("1.305.000")');
+  await shot('batch-detail');
+  const beforeReview = fixture.calls.filter(c => c.route === batchPath).length;
+  await click('Tạo và phát hành', 'dialog');
+  await waitFor('document.querySelector(".batch-confirm")?.textContent.includes("Võ Thanh Hà")');
+  assert.ok(!await evaluate('document.querySelector(".batch-confirm").textContent.includes("P103")'));
+  await click('Quay lại', 'dialog');
+  assert.equal(fixture.calls.filter(c => c.route === batchPath).length, beforeReview);
+  await click('Tạo và phát hành', 'dialog');
+  await waitFor('!!document.querySelector(".batch-confirm")');
+  await shot('batch-review');
+  await click('Xác nhận phát hành (1)', 'dialog');
+  await waitFor('document.querySelector("dialog [aria-live=polite] summary")?.textContent.includes("Chưa thanh toán")');
+  const instant = fixture.calls.findLast(c => c.route === batchPath).body;
+  assert.equal(instant.issueImmediately, true);
+  assert.equal(instant.rooms.length, 1);
+  assert.equal(instant.rooms[0].expectedTotal, '1305000');
+  assert.equal(instant.rooms[0].payerRoomTenantId, '802');
+  assert.equal(instant.rooms[0].extras[0].name, 'Gửi xe');
+  assert.equal(fixture.invoices.at(-1).status, 'UNPAID');
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await login('tenant');
+  const callsBeforeInvoices = fixture.calls.length;
+  fixture.viewings.push({ id: 9906, roomId: 6, status: 'CANCELLED', tenantId: 1, createdById: 2 });
+  await navigate('invoices');
+  assert.equal(fixture.calls.findLast(c => c.route === '/invoices').query.audience, 'tenant');
+  assert.ok(!fixture.calls.slice(callsBeforeInvoices).some(c => c.route === '/rooms/6'));
+  assert.ok(await evaluate('!document.querySelector(".invoice-page").innerText.includes("Bản nháp")'));
+  assert.equal(await evaluate(`${issueButtons}.length`), 0);
+  assert.ok(await evaluate('__troday.getState().invoices.every(i => i.status !== "DRAFT")'));
+  assert.equal(await evaluate('Number(document.querySelector(".invoice-kpis .kpi:last-child .kpi-value").textContent)'),
+    fixture.invoices.filter(i => i.status !== 'DRAFT').length);
+  fixture.viewings.pop();
+  await navigate('contracts'); await click('Mời người ở ghép vào phòng');
   await waitFor('Boolean(document.querySelector("dialog input[name=applicantContact]"))');
   await setInput('dialog input[name=applicantContact]', 'invitee@test.example');
   await submit(); await waitFor('__troday.getState().joinRequests[0]?.status === "PENDING_CONSENT"');
@@ -1394,7 +1655,51 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await click('Xem phương án'); await submit();
   await waitFor('__troday.getState().changeRequests[0]?.status === "COMPLETED"');
   await waitFor('__troday.getState().contracts.find(c => c.id === "601")?.end === "2028-10-31"');
-  await login('admin'); await navigate('users'); assert.ok(await evaluate('document.querySelector("main").textContent.includes("Bạn ghép API")')); await click('Khóa tài khoản'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog textarea[name=reason]', 'Lý do kiểm thử'); await submit(); await waitFor('__troday.getState().lockedUsers.length === 1');
+  await login('admin');
+  await navigate('templates');
+  await waitFor('document.querySelector(".template-results .page-range")?.textContent === "1–2 trong 2 mẫu hợp đồng"');
+  assert.ok(await evaluate('!document.querySelector("main .server-list-controls")'));
+  await click('Thêm mẫu hợp đồng');
+  await waitFor('!!document.querySelector("dialog .contract-editor .ql-editor")');
+  await setInput('dialog input[name=name]', 'Mẫu phòng trọ kiểm thử');
+  await submit();
+  await waitFor('document.querySelector("dialog [role=alert]")?.textContent.includes("điều khoản")');
+  await evaluate('document.querySelector("dialog .ql-editor").focus()');
+  await page('Input.insertText', { text: 'Điều 1. Tiền thuê' });
+  await evaluate('document.execCommand("selectAll")');
+  await evaluate('document.querySelector("dialog .ql-bold").click()');
+  await waitFor('document.querySelector("dialog input[name=content]").value.includes("<strong>")');
+  await shot('template-editor');
+  await page('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate(`[...document.querySelectorAll(".template-dialog, .template-dialog .dialog-content, .contract-editor")].every(el => el.scrollWidth <= el.clientWidth + 1)`));
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await submit();
+  await waitFor('!__troday.getState().loading && document.querySelector(".template-results")?.textContent.includes("Mẫu phòng trọ kiểm thử")');
+  assert.ok(!await evaluate('document.querySelector(".template-results").textContent.includes("<strong>")'));
+  await evaluate('Array.from(document.querySelectorAll(".template-results tr")).find(r => r.innerText.includes("Mẫu phòng trọ kiểm thử")).querySelector("button").click()');
+  await waitFor('document.querySelector("dialog .ql-editor strong")?.textContent === "Điều 1. Tiền thuê"');
+  await submit();
+  await waitFor('!__troday.getState().loading && __troday.getState().templates.length === 4');
+  assert.equal(fixture.templates.at(-1).version, 2);
+  assert.equal(fixture.templates.at(-1).content, fixture.templates.at(-2).content);
+  await login('landlord');
+  await navigate('contracts');
+  await click('Xem mẫu hợp đồng');
+  await waitFor('document.querySelector("dialog .contract-terms strong")?.textContent === "Điều 1. Tiền thuê"');
+  await evaluate('document.querySelector("dialog .dialog-header button").click()');
+  await login('admin');
+  fixture.templates.push(...Array.from({ length: 19 }, (_, i) => ({ id: 8100 + i, name: 'Biểu mẫu số ' + i, version: 1, active: true, content: 'Bàn giao phòng.' })));
+  await navigate('users'); await navigate('templates');
+  await waitFor('document.querySelector(".template-results .page-range")?.textContent === "1–20 trong 23 mẫu hợp đồng"');
+  await evaluate(`document.querySelector('.template-results [aria-label="Trang sau"]').click()`);
+  await waitFor('document.querySelector(".template-results .page-range")?.textContent === "21–23 trong 23 mẫu hợp đồng"');
+  await shot('template-pagination');
+  await selectValue('.template-results .page-size select', '10');
+  await waitFor('document.querySelector(".template-results .page-range")?.textContent === "1–10 trong 23 mẫu hợp đồng"');
+  await setInput('.template-results input[type=search]', 'Mẫu phòng trọ kiểm thử');
+  await click('Tìm kiếm', '.template-results');
+  await waitFor('document.querySelector(".template-results .page-range")?.textContent === "1–2 trong 2 mẫu hợp đồng"');
+  await navigate('users'); assert.ok(await evaluate('document.querySelector("main").textContent.includes("Bạn ghép API")')); await click('Khóa tài khoản'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog textarea[name=reason]', 'Lý do kiểm thử'); await submit(); await waitFor('__troday.getState().lockedUsers.length === 1');
   await navigate('moderation'); await click('Duyệt'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit();
   await waitFor('!__troday.getState().posts.some(p => p.id === "203")');
   assert.equal(fixture.posts.find(p => p.id === 203).status, 'APPROVED');

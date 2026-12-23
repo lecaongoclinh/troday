@@ -8,6 +8,8 @@ export interface BatchDraftScope {
 export interface BatchDraft {
     readings: Record<string, Record<string, MeterInput>>;
     excluded: Record<string, boolean>;
+    payerIds?: Record<string, string>;
+    extras?: Record<string, { name: string; price: string | number; quantity: string | number }[]>;
     dueDate: string;
 }
 
@@ -48,6 +50,8 @@ export function batchDrafts(storage: DraftStorage, account: string) {
                 readings: draft?.readings ?? {},
                 excluded: draft?.excluded ?? {},
                 dueDate: draft?.dueDate ?? dueDate,
+                payerIds: draft?.payerIds ?? {},
+                extras: draft?.extras ?? {},
             };
         },
         remember(scope: BatchDraftScope) {
