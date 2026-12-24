@@ -41,7 +41,7 @@ public class InferenceClient {
     }
 
     public Optional<List<float[]>> embed(List<String> texts) {
-        return post("/embed", Map.of("texts", texts))
+        return request("/embed", Map.of("texts", texts))
                 .flatMap(
                         response -> {
                             var rows = response.path("vectors");
@@ -69,22 +69,26 @@ public class InferenceClient {
     }
 
     public Optional<Scores> scoreRoommates(List<double[]> rows) {
+        if (!enabled() || rows.isEmpty()) return Optional.empty();
+        var health = request("/health", null);
+        if (health.isEmpty()
+                || !FEATURE_VERSION.equals(health.get().path("roommateFeatureVersion").asText()))
+            return Optional.empty();
+        String version = health.get().path("roommateModelVersion").asText();
+        if (!version.matches("logistic-[A-Za-z0-9][A-Za-z0-9_.-]*")) return Optional.empty();
         List<Double> scores = new ArrayList<>();
-        String version = null;
         for (int start = 0; start < rows.size(); start += 256) {
             var batch = rows.subList(start, Math.min(start + 256, rows.size()));
             var response =
-                    post(
+                    request(
                             "/roommates/score",
                             Map.of("featureVersion", FEATURE_VERSION, "features", batch));
             if (response.isEmpty()) return Optional.empty();
             String current = response.get().path("modelVersion").asText();
             var values = response.get().path("scores");
-            if (!current.startsWith("logistic-")
-                    || (version != null && !version.equals(current))
+            if (!version.equals(current)
                     || !values.isArray()
                     || values.size() != batch.size()) return Optional.empty();
-            version = current;
             for (JsonNode value : values) {
                 double score = value.asDouble(-1);
                 if (!value.isNumber() || !Double.isFinite(score) || score < 0 || score > 1)
@@ -92,20 +96,19 @@ public class InferenceClient {
                 scores.add(score);
             }
         }
-        return version == null ? Optional.empty() : Optional.of(new Scores(version, scores));
+        return Optional.of(new Scores(version, scores));
     }
 
-    private Optional<JsonNode> post(String path, Object body) {
+    private Optional<JsonNode> request(String path, Object body) {
         if (!enabled()) return Optional.empty();
         try {
-            HttpRequest request =
-                    HttpRequest.newBuilder(URI.create(baseUrl + path))
-                            .timeout(Duration.ofSeconds(8))
-                            .header("Content-Type", "application/json")
-                            .POST(
-                                    HttpRequest.BodyPublishers.ofByteArray(
-                                            mapper.writeValueAsBytes(body)))
-                            .build();
+            var builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                    .timeout(Duration.ofSeconds(body == null ? 2 : 8));
+            if (body != null) {
+                builder.header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
+            }
+            HttpRequest request = builder.build();
             var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
             return response.statusCode() == 200
                     ? Optional.ofNullable(mapper.readTree(response.body()))

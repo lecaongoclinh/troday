@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { URL } from 'node:url';
+import { acceptsDraft, inputKind, updateDraft, validId, validPhone } from "../api/input.ts";
+import { parseInvoiceService, serviceInvoiceLine } from "../api/invoice-preview.ts";
 import { validate, validDate } from "../api/validation.ts";
 import { paperTerms } from "../api/paper-terms.ts";
 import { money, dateVN } from "../api/format.ts";
@@ -45,15 +47,15 @@ test("register sends only BE fields, preserves password whitespace, requires a c
     const result = check(1, {
         fullName: " Lan ",
         email: "lan@example.test",
-        password: " pass ",
-        confirmPassword: " pass ",
+        password: " password 123 ",
+        confirmPassword: " password 123 ",
         roles: ["ADMIN"],
     });
     assert.deepEqual(result.errors, {});
     assert.deepEqual(result.body, {
         fullName: "Lan",
         email: "lan@example.test",
-        password: " pass ",
+        password: " password 123 ",
     });
 });
 test("money and IDs are kept exact instead of converted to floats", () => {
@@ -209,4 +211,94 @@ test("private resources use BE collection reads, not nonexistent public detail a
         resourceActions("notification", { id: "3", isRead: false }, {})[0].id,
         88,
     );
+});
+
+test("all numeric schema fields and endpoint overrides reject mixed text", () => {
+    const groups = [
+        ...Object.entries(c.schemas),
+        ...c.endpoints.map((e: { input: string, inputFields: unknown[] }) => [e.input, e.inputFields]),
+    ] as [string, { type: string, name: string, required: boolean, rule: string }[]][];
+    const covered = new Set<string>();
+    for (const [schema, fields] of groups) {
+        for (const field of fields) {
+            const base = field.type.split("|")[0];
+            if (!["id", "id[]", "money", "integer", "decimal"].includes(base)) continue;
+            const kind = inputKind(field.type, field.name, schema);
+            assert.ok(kind, field.name);
+            covered.add(base);
+            for (const value of ["abc", "2abc", "1e3"]) {
+                assert.ok(!acceptsDraft(kind, value), field.name);
+                const result = validate("", [field], { [field.name]: value }, c.schemas);
+                assert.ok(result.errors[field.name], field.name);
+            }
+        }
+    }
+    assert.deepEqual(covered, new Set(["id", "id[]", "money", "integer", "decimal"]));
+});
+
+test("draft edits preserve valid input and reject the entire malformed paste", () => {
+    const changes: string[] = [];
+    const apply = (value: string) => changes.push(value);
+    for (const text of ["1,25", "1.2345", "1a2", "-1", "", "0.001"]) updateDraft("quantity", text, apply);
+    updateDraft("id[]", "1, 2", apply);
+    updateDraft("range", "-1.2, 3", apply);
+    updateDraft(inputKind("string", "code", "Room"), "A101", apply);
+    updateDraft(inputKind("string", "contractNumber"), "HD-ML-203", apply);
+    assert.deepEqual(changes, ["1.25", "", "0.001", "1, 2", "-1.2, 3", "A101", "HD-ML-203"]);
+});
+
+test("room amounts and capacity respect precision, integer and positive limits", () => {
+    const room = { code: "A101", status: "AVAILABLE", capacity: "3", area: "21.75", rentAmount: "3500000.50", depositAmount: "0" };
+    assert.deepEqual(check(43, room).errors, {});
+    for (const capacity of ["0", "-1", "2.5", "1e3", "2147483648", true, [2]]) {
+        assert.ok(check(43, { ...room, capacity }).errors.capacity);
+    }
+    for (const area of ["0", "100000000", "3.141"]) assert.ok(check(43, { ...room, area }).errors.area);
+    for (const rentAmount of ["-1", "1.000.000", "2.123", "10000000000000"])
+        assert.ok(check(43, { ...room, rentAmount }).errors.rentAmount);
+});
+
+test("phone, OTP and numeric identifiers retain their own formats", () => {
+    assert.ok(validPhone("+84912345678") && validPhone("0912345678"));
+    for (const text of ["09123", "091234567a", "09+1234567", "0".repeat(16)]) assert.ok(!validPhone(text));
+    assert.equal(check(25, { code: "001234" }).body.code, "001234");
+    for (const code of ["12345", "12345a", "1234567"]) assert.ok(check(25, { code }).errors.code);
+    assert.ok(validId("9223372036854775807"));
+    for (const text of ["0", "1e3", "1.2", "9223372036854775808"]) assert.ok(!validId(text));
+});
+
+test("new credentials and invitations validate before sending without changing login rules", () => {
+    for (const password of ["123456789", " ".repeat(10)]) {
+        assert.ok(check(1, { password, email: "lan@example.test" }).errors.password);
+        assert.ok(check(26, { newPassword: password }).errors.newPassword);
+    }
+    assert.equal(check(2, { identifier: "lan@example.test", password: "123456" }).errors.password, undefined);
+    for (const applicantContact of ["lan@example.test", "+84912345678"])
+        assert.equal(check(118, { applicantContact }).errors.applicantContact, undefined);
+    for (const applicantContact of ["0912abc", "lan@", "lan@x@x.test"])
+        assert.ok(check(118, { applicantContact }).errors.applicantContact);
+});
+
+test("meter readings require whole numbers and inherit zero as a real reading", () => {
+    const service = parseInvoiceService({ roomServiceId: "7", name: "Điện", unit: "kWh", unitPrice: "3500",
+        calculationMethod: "METERED", previousReading: "871.000" });
+    assert.equal(service.previousReading, "871");
+    assert.equal(serviceInvoiceLine(service, 2, { previousReading: "0", currentReading: "900" })?.quantity, "29");
+    const first = { ...service, previousReading: null };
+    assert.equal(serviceInvoiceLine(first, 1, { currentReading: "100" }), undefined);
+    const zero = parseInvoiceService({ ...service, previousReading: "0.000" });
+    assert.equal(serviceInvoiceLine(zero, 1, { currentReading: "0" })?.quantity, "0");
+    for (const invalid of ["", "12.5", "12,5", "-12", "1e3", "1000000000"]) {
+        if (invalid) assert.ok(!acceptsDraft("meter", invalid));
+        assert.equal(serviceInvoiceLine(first, 1, { previousReading: invalid, currentReading: "200" }), undefined);
+        assert.equal(serviceInvoiceLine(first, 1, { previousReading: "0", currentReading: invalid }), undefined);
+    }
+    const item = serviceInvoiceLine(service, 2, { currentReading: "900" });
+    for (const field of ["previousReading", "currentReading"]) {
+        const path = "items.0." + field;
+        for (const value of [undefined, "1.5"]) {
+            assert.ok(check(148, { items: [{ ...item, [field]: value }] }).errors[path]);
+        }
+    }
+    assert.deepEqual(check(148, { items: [{ ...item, inheritedReading: "871.000" }] }).errors, {});
 });

@@ -14,6 +14,21 @@ export function roomName(item: RecordValue): string | undefined {
   const code = text(room.code, room.roomNumber, item.roomCode, item.roomNumber);
   return code ? (/^phòng\b/i.test(code) ? code : `Phòng ${code}`) : undefined;
 }
+export function contractLocation(item: RecordValue) {
+  const house = record(item.house);
+  return {
+    title: [text(item.houseName, house.name), roomName(item)].filter(Boolean).join(" · "),
+    address: text(item.houseAddress, house.address, item.address),
+  };
+}
+export function currentHome(contracts: unknown, userId?: string) {
+  if (!userId || !Array.isArray(contracts)) return undefined;
+  const active = contracts.filter(isRecord).filter(c => c.status === "ACTIVE");
+  return active.find(c => (c.representativeTenantId ?? c.viewingTenantId) === userId)
+    ?? active.find(c => Array.isArray(c.members) && c.members.some(
+      m => isRecord(m) && m.tenantId === userId && m.status === "ACTIVE",
+    ));
+}
 export function personName(item: RecordValue): string | undefined {
   const profile = record(item.personalProfile);
   return text(item.fullName, item.name, profile.fullName);

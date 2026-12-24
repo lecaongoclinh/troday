@@ -3,12 +3,15 @@ import { useApp } from '../context/AppContext';
 import { displayFieldValue } from '../../../shared/api/labels.ts';
 
 const extraPaths = {
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  'eye-off': '<path d="m3 3 18 18M9.5 5.3A11 11 0 0 1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 4M6 7C3.5 9 2 12 2 12s3.5 7 10 7c1.9 0 3.5-.5 5-1.4M10 10a3 3 0 0 0 4 4"/>',
   'toggle-on': '<rect x="1" y="5" width="22" height="14" rx="7" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="5" fill="white" stroke="none"/>',
   'toggle-off': '<rect x="1" y="5" width="22" height="14" rx="7" fill="currentColor" stroke="none"/><circle cx="8" cy="12" r="5" fill="white" stroke="none"/>',
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   lock: '<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/>',
   'arrow-up-right': '<path d="M7 17 17 7M7 7h10v10"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  pin: '<path d="m14 3 7 7-3 1-4 4v4l-9-9h4l4-4zM9.5 14.5 3 21"/>',
   home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
   sparkles: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5ZM20 2v4M18 4h4"/>',
 };

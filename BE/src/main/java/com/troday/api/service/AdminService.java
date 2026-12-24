@@ -9,6 +9,7 @@ import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.AdminQueries;
 import com.troday.api.support.JsonCodec;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -82,7 +83,7 @@ public class AdminService {
             throw forbidden("Chỉ người đã cư trú mới được đánh giá");
         if (reviews.existsByReviewerIdAndRoomIdAndContractId(me, rid, cid))
             throw conflict("Bạn đã đánh giá lượt cư trú này");
-        int rating = b.get("rating").asInt();
+        int rating = InputNumbers.integer(b.get("rating"), "Điểm đánh giá");
         if (rating < 1 || rating > 5) throw bad("rating phải từ 1 đến 5");
         Review x = new Review();
         x.setReviewerId(me);
@@ -159,8 +160,8 @@ public class AdminService {
         x = reports.saveAndFlush(x);
         if (b.has("evidenceFileIds"))
             for (JsonNode fid : b.get("evidenceFileIds")) {
-                domain.activeFile(fid.asLong(), me, "REPORT_EVIDENCE");
-                if (queries.updateFilesForCreateReport(x.getId(), fid.asLong()) != 1)
+                domain.activeFile(InputNumbers.id(fid, "fileIds"), me, "REPORT_EVIDENCE");
+                if (queries.updateFilesForCreateReport(x.getId(), InputNumbers.id(fid, "fileIds")) != 1)
                     throw conflict("Minh chứng đã liên kết báo cáo khác");
             }
         return reportData(x, false);
@@ -451,7 +452,7 @@ public class AdminService {
     }
 
     private Long longValue(JsonNode b, String k) {
-        return b != null && b.hasNonNull(k) ? b.get(k).asLong() : null;
+        return b != null && b.hasNonNull(k) ? InputNumbers.id(b.get(k), k) : null;
     }
 
     private String text(JsonNode b, String k) {

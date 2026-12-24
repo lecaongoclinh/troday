@@ -48,9 +48,9 @@ python database/seed/install_demo_files.py
 
 **Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 35 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
 
-**Kết quả trên CSDL mới** gồm 56 tài khoản, 63 nhà, 70 phòng, 67 tin, 40 hồ sơ ở ghép, 11 hợp đồng, 12 phiên bản và 15 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
+**Kết quả trên CSDL mới** gồm 160 tài khoản, 68 nhà, 134 phòng, 94 tin với 407 ảnh, 88 hồ sơ tìm trọ, 87 hồ sơ ở ghép, 44 hợp đồng, 45 phiên bản và 166 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
 
-**Tệp đính kèm.** Lệnh Python 3 tạo 92 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
+**Tệp đính kèm.** Lệnh Python 3 tạo 154 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
 
 Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi phục Safe Updates. Nếu Workbench dừng trước `COMMIT`, chạy `ROLLBACK;` trong cùng kết nối và mở kết nối mới trước khi nạp lại. Không chạy lại toàn bộ tệp sau khi đã commit. Các tài khoản thử dùng mật khẩu `123456` và miền `.example`.
 
@@ -75,8 +75,31 @@ Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi
 | `tenant47@troday.example` | Lê Đình Khôi | Chờ xét hồ sơ chủ trọ |
 | `tenant48@troday.example` | Châu Minh Vũ | Đang bị khóa, dùng admin để kiểm tra mở khóa |
 | `tenant49@troday.example` | Nguyễn Ngọc Liên | Có hồ sơ chủ trọ bị từ chối và lý do để nộp lại |
+| `tenant50@troday.example` | Nguyễn Ngọc Mai | Mộc Lan 101, hai người ở, hóa đơn giảm 80.000 đ khi bảo trì bơm |
+| `tenant52@troday.example` | Trần Lệ Quyên | Mộc Lan 103, một kỳ quá hạn và yêu cầu thêm người chờ duyệt |
+| `tenant54@troday.example` | Ngô Bích Vân | Mộc Lan 202, hợp đồng sắp hết hạn, xin gia hạn 6 tháng |
+| `tenant56@troday.example` | Đoàn Nhã Uyên | Mộc Lan 204, chờ ghi nhận vào ở |
+| `tenant60@troday.example` | Hồ Khánh Linh | Đề nghị xem 301, ghép bạn và chia sẻ tin trong chat |
+| `tenant61@troday.example` | Bùi Duy Nam | Đã hẹn xem 302, có tin nhắn ghim trong hội thoại |
+| `tenant62@troday.example` | Trịnh Minh Châu | Đã đồng ý thuê 302, chủ trọ có thể lập hợp đồng |
+| `tenant64@troday.example` | Võ Ngọc Diệp | Đã xem 303, chờ quyết định thuê |
+| `tenant65@troday.example` | Lâm Hà Vi | Đã đồng ý ở cùng Quyên, chờ chủ nhà phê duyệt |
 
 Ở A303, thử xem đề nghị của Minh An và lịch của Trúc trước khi lập hợp đồng cho Yên. Khi gửi hợp đồng, hệ thống sẽ đóng đề nghị chờ và hủy lịch tương lai của cùng phòng.
+
+**Bốn nhà nhiều phòng** dùng cùng trình tự nghiệp vụ để các thành viên có thể thao tác riêng. Dùng hậu tố `@troday.example` với các tên đăng nhập sau.
+
+| Nhà (mã hợp đồng) | Chủ trọ | Người thuê |
+| --- | --- | --- |
+| Mộc Lan (HD-ML) · Bình Thạnh | landlord01 | tenant50–69 |
+| Ban Mai (HD-BM) · Tân Phú | landlord01 | tenant70–89 |
+| Sân Trong (HD-ST) · Cầu Giấy | landlord03 | tenant90–109 |
+| Gió Mát (HD-GM) · Hải Châu | landlord05 | tenant110–129 |
+
+1. Với `landlord01`, thử đổi giữa Mộc Lan và Ban Mai, lọc và xuất người ở theo nhà. Xem yêu cầu vào ở phòng 103, nhận phòng 204 và gia hạn 202.
+2. Chọn kỳ hiện tại khi vừa nạp mẫu. Phòng 102 có bản nháp cộng phí thẻ cổng. Phòng 203 chưa lập hóa đơn, có chỉ số kỳ trước và Internet miễn phí. Dùng phòng này thử lập hóa đơn hàng loạt.
+3. Xem tin 301–304, tin 401 chờ duyệt và bản nháp 402. Kiểm tra đề nghị, lịch xem, trường hợp khách không đến và hủy lịch. Lập hợp đồng 302 sau khi thử lịch xem của phòng này vì hợp đồng mới sẽ đóng lịch còn chờ.
+4. Dùng `admin` để duyệt tin 401, xem hồ sơ xác minh và xử lý báo cáo. Các số liên hệ đầu 000, mã DEMO và PDF là giả lập. Ảnh minh họa dùng lại URL của tin gốc, cần Internet.
 
 Chạy trong thư mục `BE`. Dùng UTC cho JVM để thời điểm xác nhận của Java khớp với giờ UTC trong MySQL, tránh lệch 7 giờ trên máy dùng giờ Việt Nam. Trong IDE, thêm `-Duser.timezone=UTC` vào VM options.
 
@@ -88,9 +111,36 @@ API sử dụng tiền tố `/api/v1`; với cấu hình mẫu, địa chỉ là
 
 Với database đã tạo trước tính năng chọn khu vực ở ghép, chạy [migration V002](../database/migrations/V002__roommate_preferred_area.sql) trên database trong `DB_URL` trước khi khởi động backend mới.
 
+### Demo đến ngày 30/12/2026
+
+Dùng địa chỉ có đuôi `@troday.example`. Bộ dữ liệu mới có sẵn trong `insert_data.sql`. Nếu đã có dữ liệu bốn nhà, xem [cách bổ sung một lần](../database/README.md#bổ-sung-tuần-demo-3012).
+
+| Tài khoản | Thao tác gợi ý |
+| --- | --- |
+| `tenant60`, `tenant62`, `tenant64` | Mở Khám phá → Tìm theo hồ sơ, so sánh phòng 301, 302 và 303 ở Mộc Lan. |
+| `tenant138` và `tenant142` | Xem kết nối ở ghép đã chấp nhận và tin 301 được chia sẻ trong cuộc trò chuyện. |
+| `tenant150` | Có lời mời gửi cho tenant60, lưu tin 301 và đề nghị xem vị trí kê bàn lúc 16 giờ ngày 30/12. |
+| `tenant151` | Hẹn xem gác lửng phòng 303 Mộc Lan lúc 18 giờ ngày 30/12. |
+| `tenant152`, `tenant153` | Đề nghị xem bếp phòng 302 Ban Mai lúc 19 giờ và lịch xem phòng 304 Sân Trong lúc 20 giờ ngày 30/12. |
+| `landlord01` | Mộc Lan có yêu cầu vào ở 503, gia hạn 504 và bàn giao 505. Phòng 501 có giảm trừ, 502 có hóa đơn nháp kèm phí cấp thẻ, 503 nợ kỳ trước. Dùng 203 hoặc 504 để tạo hóa đơn từ chỉ số kỳ trước. |
+| `tenant130` đến `tenant134` | Lần lượt là người đại diện các phòng 501–505. Dùng tenant132 và tenant137 để đối chiếu yêu cầu thêm người ở. |
+| `admin` | Xác minh nhà Sân Nắng và hồ sơ tenant150, xét tin 506, xem lý do từ chối tin 507, báo cáo và nhật ký. |
+
+Giờ trong bảng theo Việt Nam. Khi nạp từ 23 đến 30/12/2026, 16 khung giờ xem phòng trải từ 24 đến 30/12. Các buổi đã kết thúc trước lúc nạp được mô phỏng ở trạng thái đã xem. Ngoài đợt này, lịch mới trải trong bảy ngày sau ngày nạp. Thao tác trên ứng dụng có thể làm thay đổi trạng thái và kết quả gợi ý.
+
 ### Ghi chú dữ liệu khởi tạo
 
-- **Tin phòng.** Dùng lại 60 tin đã crawl từ Phongtro123 và ThuePhongTro, gồm 20 tin mỗi thành phố tại TP. Hồ Chí Minh, Hà Nội và Đà Nẵng. Giữ giá và diện tích theo bản crawl, địa chỉ, tiện ích và 280 liên kết ảnh. Mỗi cụm tin trong SQL có URL nguồn. Tên nhà được đặt theo địa điểm. Tiền cọc, sức chứa, phí dịch vụ, tài khoản chủ trọ và tình trạng khai thác là dữ liệu xây dựng cho kiểm thử. Giá và ảnh có thể thay đổi ở trang nguồn.
+- **Tin phòng.** Dùng lại 60 tin đã crawl từ Phongtro123 và ThuePhongTro, gồm 20 tin mỗi thành phố tại TP. Hồ Chí Minh, Hà Nội và Đà Nẵng. Giữ giá và diện tích theo bản crawl, địa chỉ, tiện ích và 280 liên kết ảnh. Mỗi cụm tin trong SQL có URL nguồn. Mục “Mô tả thêm” tóm tắt đường đi, khu vực xung quanh, giờ giấc hoặc điều kiện thuê từ bản crawl. Các tin mô phỏng bổ sung dùng tình huống riêng. Khi thêm tin mẫu, giữ giá, tiền cọc, diện tích, sức chứa, tiện ích và dịch vụ ở các trường riêng. Tên nhà được đặt theo địa điểm. Tiền cọc, sức chứa, phí dịch vụ, tài khoản chủ trọ và tình trạng khai thác là dữ liệu xây dựng cho kiểm thử. Giá và ảnh có thể thay đổi ở trang nguồn.
+- **Gợi ý phòng.** Có 72 hồ sơ tìm trọ với phần mô tả riêng. Khi dịch vụ AI đang chạy và đã lập chỉ mục tin còn trống, đăng nhập bằng từng tài khoản dưới đây, vào **Khám phá → Tìm theo hồ sơ**. Ba hồ sơ có cùng điều kiện lọc tại Bình Thạnh. Mở **Sửa hồ sơ tìm trọ** để đối chiếu nhu cầu với phòng được gợi ý.
+
+  | Tài khoản | Nhu cầu nổi bật | Phòng dự kiến đứng đầu ở Nhà trọ Mộc Lan |
+  | --- | --- | --- |
+  | `tenant60@troday.example` | Góc làm việc sát cửa kính, ban công đón nắng | 301 |
+  | `tenant62@troday.example` | Bếp tách chỗ ngủ để nấu ăn mỗi tối | 302 |
+  | `tenant64@troday.example` | Nhóm sinh viên muốn ngủ trên gác và học bên dưới | 303 |
+
+  Thứ tự có thể thay đổi nếu tin hết hạn, phòng được giữ chỗ hoặc người thuê sửa hồ sơ.
+
 - **Hồ sơ ở ghép.** Bốn hồ sơ mới gắn với kịch bản An Nhiên. Các hồ sơ còn lại lấy 36 dòng trong CSV 10.000 dòng, chọn theo giới tính, bối cảnh công việc và kiểu ở tương thích để xây kịch bản. `requirements_snapshot` lưu `sourceUserId` và `sourceAge` để đối chiếu. Nghề nghiệp và dữ liệu sinh hoạt được Việt hóa. Tên, lời giới thiệu và nơi muốn ở được xây dựng theo các khu vực có phòng. Khoảng ngân sách tính bằng VNĐ/người/tháng, căn theo phần tiền chia đôi của một phòng trong khu vực, với độ rộng điều chỉnh từ khoảng ngân sách nguồn. Hồ sơ tìm phòng và bộ lọc dùng giá cả phòng. [Lifestyle Preferences Dataset](https://huggingface.co/datasets/cive202/Lifestyle_Preferences_Dataset)
 - **Tiêu chí sinh hoạt.** Giữ giờ giấc, hút thuốc, gọn gàng, tiếng ồn, khách ghé và thú cưng. Gộp nhóm hút thuốc của CSV thành ba lựa chọn tiếng Việt và dùng `pets` để biểu diễn việc có nuôi và mức chấp nhận bạn cùng phòng nuôi. `guests_preference` được dùng để xây cả tần suất bản thân có khách và mức tần suất mong muốn. Bỏ giờ thức chính xác, uống rượu bia, chế độ ăn, cách học, sở thích và loại phòng ưa thích khỏi hồ sơ seed để tập trung vào việc ở chung. Giữ giới tính mong muốn ở trường riêng của hồ sơ.
 - **Nghiệp vụ.** Có hợp đồng, hóa đơn nhiều kỳ với chỉ số điện nước nối tiếp, lịch xem, lời mời ở ghép, yêu cầu thêm người, gia hạn và báo cáo. Lịch sử đại diện được trigger tạo khi nạp hợp đồng. Phiên và mã xác thực được seed dưới dạng lịch sử đã hết hạn. Ảnh phòng tải từ URL nguồn. Bảng `files` lưu thông tin tệp. Kho upload chứa PDF giả lập cho hồ sơ, hợp đồng và báo cáo. Nội dung hợp đồng vẫn đọc được trong `contract_revisions`.

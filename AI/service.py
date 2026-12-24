@@ -51,6 +51,7 @@ def health(request: Request) -> dict[str, str | None]:
     return {
         "embeddingVersion": MODEL_VERSION if request.app.state.room_embedder else None,
         "roommateModelVersion": roommate_model.modelVersion if roommate_model else None,
+        "roommateFeatureVersion": roommate_model.featureVersion if roommate_model else None,
     }
 
 

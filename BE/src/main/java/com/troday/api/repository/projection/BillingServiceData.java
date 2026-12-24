@@ -10,6 +10,14 @@ import java.util.*;
 public final class BillingServiceData {
     private BillingServiceData() {}
 
+    public record InvoiceSummary(
+            long invoiceCount,
+            long paidCount,
+            long outstandingCount,
+            long overdueCount,
+            BigDecimal paidTotal,
+            BigDecimal outstandingTotal) {}
+
     public record InvoicePayer(Long id, String name) {}
 
     public record InvoiceService(
@@ -38,5 +46,6 @@ public final class BillingServiceData {
             String roomCode,
             String contractNumber,
             Long invoiceId,
-            String invoiceStatus) {}
+            String invoiceStatus,
+            BigDecimal invoiceTotal) {}
 }

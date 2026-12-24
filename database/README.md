@@ -16,7 +16,24 @@ Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, á
 
 Sau V007, chạy [V008](migrations/V008__contract_service_terms.sql) để lưu bảng giá trên phiên bản hợp đồng. Đối chiếu các phiên bản còn thiếu theo [hướng dẫn nâng cấp](../docs/HOUSE_SERVICES.md#nâng-cấp-dữ-liệu). Sau đó chạy [V009](migrations/V009__align_upgraded_schema.sql) để tạo lại view `v5_current_residents` sau khi gỡ cột ở V005, đồng bộ thứ tự trigger kiểm tra hợp đồng và tên chỉ mục cũ. Chạy thử `SELECT COUNT(*) FROM v5_current_residents;` trước khi mở lại ứng dụng.
 
-Nếu máy local đã nạp **đúng bộ mẫu cũ** và chưa có `tenant37` đến `tenant49`, có thể bổ sung riêng phần từ `-- BEGIN AN NHIEN DEMO` đến `-- END AN NHIEN DEMO` trong `BE/insert_data.sql`. Chạy một lần trong kết nối UTF-8, sau `SET time_zone = '+00:00'; START TRANSACTION;`, rồi `COMMIT;` nếu thành công. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Với hồ sơ cũ còn thiếu mã khu vực, dùng [roommate_preferred_area_demo.sql](seed/roommate_preferred_area_demo.sql) sau V002. CSDL mới đã có sẵn mã cho cả 40 hồ sơ.
+Sau V009, chạy [V010](migrations/V010__roommate_sleep_privacy.sql) một lần trên CSDL cũ để bổ sung giờ ngủ dạng HH:mm và nhu cầu không gian riêng. Có thể chạy lại an toàn. Các tiêu chí mới là tùy chọn. Hồ sơ cũ giữ nguyên nhóm giờ giấc và các phản hồi đã ghi nhận.
+
+Nếu máy local đã nạp **đúng bộ mẫu cũ** và chưa có `tenant37` đến `tenant49`, có thể bổ sung riêng phần từ `-- BEGIN AN NHIEN DEMO` đến `-- END AN NHIEN DEMO` trong `BE/insert_data.sql`. Chạy một lần trong kết nối UTF-8, sau `SET time_zone = '+00:00'; START TRANSACTION;`, rồi `COMMIT;` nếu thành công. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Với hồ sơ cũ còn thiếu mã khu vực, dùng [roommate_preferred_area_demo.sql](seed/roommate_preferred_area_demo.sql) sau V002. CSDL mới đã có sẵn mã cho cả 72 hồ sơ.
+
+### Bổ sung bốn nhà trên bản demo đã có An Nhiên
+
+Bỏ qua bước này khi vừa nạp trọn `BE/insert_data.sql`. Chỉ áp dụng cho bản demo local đã có V009 và dữ liệu gốc. Kiểm tra các tài khoản `tenant50` đến `tenant129`, mã nhà `demo-four-*` và hợp đồng `HD-ML-*`, `HD-BM-*`, `HD-ST-*`, `HD-GM-*` chưa tồn tại. Sao lưu trước khi chạy.
+
+1. Trong cùng kết nối MySQL tới CSDL local đã chọn, chạy `SET NAMES utf8mb4; SET time_zone = '+00:00'; START TRANSACTION;`.
+2. Để có đủ dữ liệu kiểm tra, chạy từ `-- BEGIN FOUR HOUSES DEMO` đến hết `-- END DEMO DEC30` trong [insert_data.sql](../BE/insert_data.sql). Dừng khi có lỗi. Hai khối thêm 104 tài khoản, 5 nhà, 64 phòng, 27 tin, 33 hợp đồng và 151 hóa đơn.
+3. Chạy [verify_demo.sql](seed/verify_demo.sql) trong cùng kết nối. Số lượng có thể khác trên máy có giao dịch riêng. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Nếu kiểm tra đạt, chạy `COMMIT;` và đóng kết nối.
+4. Từ thư mục gốc chạy `python database/seed/install_demo_files.py` để bổ sung PDF. Xem các [kịch bản theo tài khoản](../BE/README.md#chạy-local).
+
+### Bổ sung tuần demo 30/12
+
+- CSDL mới đã có phần này khi nạp `BE/insert_data.sql`. Bỏ qua nếu đã có `tenant150@troday.example` và hợp đồng `HD-ML-501`.
+- Với bản demo cũ đã có bốn nhà Mộc Lan, Ban Mai, Sân Trong và Gió Mát, sao lưu trước. Chạy [demo_dec30.sql](seed/demo_dec30.sql) đúng một lần bằng MySQL ở chế độ batch trên CSDL demo đã chọn. Tệp tự mở và chốt giao dịch, tương ứng khối `BEGIN DEMO DEC30` trong bộ nạp mới. Không dùng `--force`. Nếu có lỗi, đóng kết nối để hủy giao dịch.
+- Từ thư mục gốc, chạy `python database/seed/install_demo_files.py` để tạo các PDF minh họa rồi đối chiếu [verify_demo.sql](seed/verify_demo.sql). Trên CSDL đã sử dụng, tổng số dòng có thể khác. Xem [kịch bản theo tài khoản](../BE/README.md#demo-đến-ngày-30122026).
 
 ## Lịch sử V5
 

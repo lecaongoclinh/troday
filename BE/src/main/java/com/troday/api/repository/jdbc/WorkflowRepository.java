@@ -179,20 +179,7 @@ public class WorkflowRepository {
             List<Object> scope,
             Map<String, String> filters) {
         List<Object> args = new ArrayList<>(scope);
-        StringBuilder where = new StringBuilder(from);
-        String q = request.parameter("q");
-        if (q == null) q = request.parameter("search");
-        if (q != null && !q.isBlank() && !searchable.isBlank()) {
-            where.append(" AND ").append(searchable).append(" LIKE ? ESCAPE '='");
-            args.add("%" + q.trim().replace("=", "==").replace("%", "=%").replace("_", "=_") + "%");
-        }
-        for (var filter : filters.entrySet()) {
-            String value = request.parameter(filter.getKey());
-            if (value != null && !value.isBlank()) {
-                where.append(" AND ").append(filter.getValue()).append("=?");
-                args.add(value);
-            }
-        }
+        String where = filteredFrom(request, from, searchable, args, filters);
         int page = request.positive("page", 1, Integer.MAX_VALUE),
                 size = request.positive("pageSize", 20, 100);
         Long total = jdbc.queryForObject("SELECT COUNT(*) " + where, Long.class, args.toArray());
@@ -210,5 +197,28 @@ public class WorkflowRepository {
                         Long.class,
                         args.toArray());
         return new PageResult<>(ids, page, size, total);
+    }
+
+    static String filteredFrom(
+            OperationContext request,
+            String from,
+            String searchable,
+            List<Object> args,
+            Map<String, String> filters) {
+        StringBuilder where = new StringBuilder(from);
+        String q = request.parameter("q");
+        if (q == null) q = request.parameter("search");
+        if (q != null && !q.isBlank() && !searchable.isBlank()) {
+            where.append(" AND ").append(searchable).append(" LIKE ? ESCAPE '='");
+            args.add("%" + q.trim().replace("=", "==").replace("%", "=%").replace("_", "=_") + "%");
+        }
+        for (var filter : filters.entrySet()) {
+            String value = request.parameter(filter.getKey());
+            if (value != null && !value.isBlank()) {
+                where.append(" AND ").append(filter.getValue()).append("=?");
+                args.add(value);
+            }
+        }
+        return where.toString();
     }
 }

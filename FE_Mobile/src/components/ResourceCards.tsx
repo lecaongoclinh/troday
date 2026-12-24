@@ -6,6 +6,7 @@ import { colors, fonts, ui } from "../theme";
 import { money } from "../utils/format";
 import { displayFieldValue } from "../features/forms/labels";
 import {
+    contractLocation,
     conversationName,
     conversationPeer,
     conversationRole,
@@ -20,6 +21,25 @@ import {
 } from "../features/presentation";
 import { Icon, Tag } from "./common";
 import type { IconName } from "./common";
+
+export function CurrentHomeCard({ contract }: { contract: RecordValue }) {
+    const { title, address } = contractLocation(contract);
+    return (
+        <View style={[ui.card, { backgroundColor: colors.soft, gap: 10 }]}>
+            <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
+                <View style={ui.row}>
+                    <Icon name="home" size={17} color={colors.teal} />
+                    <Text style={ui.muted}>Ngôi nhà hiện tại của bạn</Text>
+                </View>
+                <StatusTag status={contract.status} />
+            </View>
+            <Text accessibilityRole="header" style={[ui.section, { color: colors.teal }]}>
+                {title || text(contract.contractNumber) || "Phòng đang thuê"}
+            </Text>
+            {address && <Text style={ui.text}>{address}</Text>}
+        </View>
+    );
+}
 
 export function StatusTag({ status }: { status: unknown }) {
     if (typeof status !== "string" || !status) return null;
@@ -281,6 +301,7 @@ export function ResourcePresentation({
         );
     }
     if (kind === "contract") {
+        const location = contractLocation(data);
         const number =
             text(data.contractNumber, data.number) ?? "Hợp đồng thuê phòng";
         return (
@@ -291,14 +312,10 @@ export function ResourcePresentation({
                 </View>
                 <View style={{ gap: 4 }}>
                     <Text style={[s.title, { fontSize: 16 }]}>
-                        {roomName(data) ?? number}
+                        {location.title || number}
                     </Text>
-                    <Text style={ui.muted}>
-                        {roomName(data)
-                            ? number
-                            : (address ??
-                              "Thông tin thuê và thỏa thuận của bạn")}
-                    </Text>
+                    {location.title && <Text style={ui.muted}>{number}</Text>}
+                    {location.address && <Text style={ui.muted}>{location.address}</Text>}
                 </View>
                 {data.rentAmount != null && (
                     <View

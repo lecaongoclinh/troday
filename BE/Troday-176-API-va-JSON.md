@@ -3975,12 +3975,13 @@ API này không có JSON body.
 
 ### API-116
 
-**GET `/api/v1/residents/export`** · Xuất danh sách cư dân đang ở
+**GET `/api/v1/residents/export?houseId={houseId}`** · Xuất danh sách người đang ở theo nhà trọ
 
 - **Quyền** — LANDLORD: sở hữu nhà/phòng/hợp đồng
 - **HTTP** — 200
-- **Dữ liệu trả về** — text/csv UTF-8 BOM; attachment residents.csv
-- **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND
+- **Dữ liệu trả về** — Tệp `residents.csv` dùng UTF-8 BOM, kiểu `text/csv`.
+- **Tham số** — Bắt buộc chọn `houseId` thuộc chủ trọ đăng nhập. Có thể lọc thêm theo `roomId` và tên người ở `q`.
+- **Mã lỗi** — 401 UNAUTHENTICATED, 404 RESOURCE_NOT_FOUND, 422 VALIDATION_ERROR
 - **Headers** — Authorization: Bearer <accessToken>
 
 **Request**
@@ -3989,7 +3990,7 @@ API này không có JSON body.
 
 **Response mẫu**
 
-CSV attachment (ngoại lệ JSON)
+Tệp có tiêu đề, tên nhà trọ, địa chỉ, ngày xuất, tổng số người và các dòng người đang ở (`ACTIVE`) theo phòng. Mỗi dòng gồm STT, mã hợp đồng, phòng, họ tên, vai trò, ngày vào ở, số điện thoại, email, ngày sinh, giới tính và ngày hết hạn hợp đồng. Ngày dùng định dạng `dd/MM/yyyy`. Ô chưa có thông tin được để trống.
 
 ### API-117
 

@@ -1,3 +1,4 @@
+import { updateDraft } from "../../../../shared/api/input.ts";
 import React from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { InvoiceLine, InvoicePreview, InvoiceService, MeterInput } from "../../../../shared/api/invoice-preview.ts";
@@ -59,8 +60,8 @@ export function InvoiceMeterFields({ service, value, disabled, roomCode, onChang
     const input = (field: keyof MeterInput, label: string) => <View style={{ gap: 5 }}>
         <Text style={ui.muted}>{label}</Text>
         <TextInput accessibilityLabel={[label, service.name, roomCode].filter(Boolean).join(" · ")}
-            keyboardType="decimal-pad" editable={!disabled} value={value[field] ?? ""} style={ui.input}
-            onChangeText={text => onChange(field, text)} />
+            keyboardType="number-pad" editable={!disabled} value={value[field] ?? ""} style={ui.input}
+            onChangeText={text => updateDraft("meter", text, next => onChange(field, next))} />
     </View>;
     return <>
         {service.previousReading == null ? input("previousReading", "Chỉ số đầu")

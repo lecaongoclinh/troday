@@ -56,9 +56,11 @@ export function roommateHousingStatus(contracts: unknown, tenantId: string | und
     return selected === "EXTERNAL" ? "EXTERNAL" : "NO_ACCOMMODATION";
 }
 
-export const genderChoices: Choice[] = [
-    ["ANY", "Không giới hạn"], ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Giới tính thứ ba"],
+export const personalGenderChoices: Choice[] = [
+    ["FEMALE", "Nữ"], ["MALE", "Nam"], ["NON_BINARY", "Giới tính thứ ba"],
 ];
+export const genderChoices: Choice[] = [["ANY", "Không giới hạn"], ...personalGenderChoices];
+export const roommateFilterGuide = "Ít nhất một người phải đang tìm chỗ ở. Giới tính trong hồ sơ cá nhân của mỗi người phải phù hợp với mong muốn của người kia. Chọn “Không giới hạn” nếu bạn không có yêu cầu về giới tính.";
 
 function scoreChoices(labels: string[]): Choice[] {
     return labels.map((label, index) => [String(index + 1), label]);
@@ -82,6 +84,14 @@ export const importanceChoices: Choice[] = [
 
 export function lifestyleName(code: unknown, name: unknown) {
     return lifestyleScales.get(String(code))?.name ?? String(name ?? "");
+}
+
+export const habitGuide = "Mức 1–5 là trọng số khi tính điểm sinh hoạt. Mức 0 bỏ qua mong muốn khi tính điểm. Nếu bật Bắt buộc, cả hai phải đáp ứng yêu cầu của nhau, kể cả ở mức 0. Thiếu thông tin hoặc khác mức đã chọn đều không đạt.";
+export const sleepGuide = "Nhập giờ ngủ theo định dạng 24 giờ, ví dụ 23:30. Hai giờ ngủ được so sánh qua nửa đêm. Nếu bật Bắt buộc, giờ ngủ phải trùng chính xác.";
+
+export function sleepTimeInput(input: string) {
+    const digits = input.replace(/[^0-9]/g, "").slice(0, 4);
+    return digits.length <= 2 ? digits : digits.slice(0, 2) + ":" + digits.slice(2);
 }
 
 export const blankHabit: HabitDraft = { self: "", preferred: "", importance: "3", mandatory: false };
@@ -145,18 +155,20 @@ function lifestyleValue(criterion: LifestyleCriterion, input: string, self: bool
     const invalid = () => new Error(`Kiểm tra giá trị của tiêu chí ${criterion.name}.`);
     if (criterion.choices && !criterion.choices.some(([key]) => key === value)) throw invalid();
     if (criterion.valueType === "BOOLEAN") return value === "true";
+    const numeric = (text: string) => /^-?\d+(?:\.\d+)?$/.test(text) && Number.isFinite(Number(text));
     if (criterion.valueType === "NUMBER") {
-        if (!Number.isFinite(Number(value))) throw invalid();
+        if (!numeric(value)) throw invalid();
         return Number(value);
     }
     if (criterion.valueType === "RANGE") {
         const [low, high, ...rest] = value.split(",").map(part => part.trim());
-        if (self && high === undefined && Number.isFinite(Number(low))) return Number(low);
-        if (!low || !high || rest.length || !Number.isFinite(Number(low)) || !Number.isFinite(Number(high)) || Number(low) > Number(high))
+        if (self && high === undefined && numeric(low)) return Number(low);
+        if (!low || !high || rest.length || !numeric(low) || !numeric(high) || Number(low) > Number(high))
             throw invalid();
         return [Number(low), Number(high)];
     }
-    if (criterion.valueType === "TIME" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw invalid();
+    if (criterion.valueType === "TIME" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))
+        throw new Error(`Nhập ${criterion.name.toLowerCase()} từ 00:00 đến 23:59.`);
     return value;
 }
 
@@ -205,6 +217,51 @@ export function lifestyleDisplay(value: unknown, code?: unknown) {
     return lifestyleScales.get(String(code))?.choices.find(([key]) => key === score)?.[1] ?? score;
 }
 
+function cardCriteria(rows: unknown) {
+    return Array.isArray(rows) ? rows.filter(isRecord)
+        .filter(item => item.value != null && item.value !== "")
+        .map(item => ({
+            code: String(item.code),
+            label: lifestyleName(item.code, item.label),
+            value: lifestyleDisplay(item.value, item.code),
+        })) : [];
+}
+
+// Both clients use the public profile in the match response. Ranking metadata stays outside the card.
+export function roommateCardData(profile: Record<string, unknown>) {
+    const name = String(profile.displayName || "Người thuê").trim();
+    const initials = name.split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
+    const amount = (value: unknown) => value == null || value === "" || !Number.isFinite(Number(value))
+        ? "" : Number(value).toLocaleString("vi-VN");
+    const min = amount(profile.budgetMin), max = amount(profile.budgetMax);
+    const budget = min && max ? (min === max ? min : min + " – " + max)
+        : min ? "Từ " + min : max ? "Tối đa " + max : "";
+    const housing = profile.housingStatus === "IN_SYSTEM" ? "Có phòng trên trọDay"
+        : profile.housingStatus === "EXTERNAL" ? "Có chỗ ở ngoài trọDay" : "Đang tìm chỗ ở";
+    const gender = genderChoices.find(([key]) => key === profile.preferredGender)?.[1];
+    return {
+        name, initials, housing,
+        personalGender: personalGenderChoices.find(([key]) => key === profile.gender)?.[1] ?? "Chưa chia sẻ",
+        habits: cardCriteria(profile.lifestyles),
+        mandatoryCriteria: cardCriteria(profile.mandatoryCriteria),
+        location: String(profile.preferredLocation || "Chưa chia sẻ khu vực"),
+        budget: budget ? budget + " đ" : "Chưa chia sẻ",
+        available: typeof profile.availableFrom === "string" && profile.availableFrom
+            ? profile.availableFrom.split("-").reverse().join("/") : "Chưa xác định",
+        gender: gender ?? "Chưa chia sẻ",
+        genderRequired: gender !== undefined && profile.preferredGender !== "ANY",
+    };
+}
+
+export const roommateFlip = {
+    front: "Lật thẻ xem chi tiết",
+    back: "Quay lại mặt trước",
+    budget: "Ngân sách mỗi người / tháng",
+    gender: "Giới tính bạn ghép mong muốn",
+    habits: "Nếp sinh hoạt",
+    empty: "Chưa chia sẻ thói quen sinh hoạt.",
+};
+
 export const swipeThreshold = 72;
 
 export function swipeAxis(dx: number, dy: number): "horizontal" | "vertical" | undefined {
@@ -220,6 +277,7 @@ export function swipeDecision(dx: number, dy: number): boolean | undefined {
 
 export const roommateSwipeGuide = {
     title: "Cách chọn bạn ở ghép",
+    flip: "Chạm vào thẻ để xem chi tiết hoặc lật lại.",
     left: "Vuốt trái để bỏ qua hồ sơ.",
     right: "Vuốt phải để gửi lời mời ở ghép.",
     buttons: "Bạn cũng có thể dùng hai nút dưới thẻ.",

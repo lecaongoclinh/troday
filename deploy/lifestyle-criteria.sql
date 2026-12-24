@@ -7,5 +7,7 @@ INSERT INTO lifestyle_criteria (code, name, category, value_type, allowed_values
  ('CLEANLINESS', 'Mức độ gọn gàng (1–5)', 'Nếp sinh hoạt', 'NUMBER', NULL),
  ('NOISE_LEVEL', 'Mức độ tiếng ồn (1 yên tĩnh, 5 náo nhiệt)', 'Nếp sinh hoạt', 'NUMBER', NULL),
  ('GUESTS', 'Tần suất có khách ghé', 'Quy tắc ở chung', 'CATEGORY', JSON_ARRAY('Hiếm khi','Thỉnh thoảng','Thường xuyên')),
- ('PETS', 'Nuôi thú cưng', 'Quy tắc ở chung', 'BOOLEAN', NULL)
+ ('PETS', 'Nuôi thú cưng', 'Quy tắc ở chung', 'BOOLEAN', NULL),
+ ('SLEEP_TIME', 'Giờ ngủ thường ngày', 'Nếp sinh hoạt', 'TIME', NULL),
+ ('PRIVACY', 'Cần không gian riêng', 'Quy tắc ở chung', 'BOOLEAN', NULL)
 ON DUPLICATE KEY UPDATE id = id;

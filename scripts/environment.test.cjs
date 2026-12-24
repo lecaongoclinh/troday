@@ -3,7 +3,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
+const { once } = require('node:events');
+const { text } = require('node:stream/consumers');
 const { lanAddress, apiUrl, settings } = require('./environment.cjs');
+const { listenForPhone } = require('../FE_Mobile/scripts/phone.cjs');
 
 const networks = {
     'vEthernet (WSL)': [{ family: 'IPv4', internal: false, address: '172.20.0.1' }],
@@ -19,6 +23,29 @@ test('web and emulator use addresses reachable from their runtime', () => {
     assert.equal(apiUrl({}, ['--web'], networks), 'http://127.0.0.1:8081/api/v1');
     assert.equal(apiUrl({}, ['--android'], networks), 'http://10.0.2.2:8081/api/v1');
     assert.throws(() => apiUrl({}, [], {}), /LAN/);
+});
+test('phone forwarding accepts only the selected client and a local LAN interface', async (t) => {
+    // Simulate the PC and two clients on loopback without opening a LAN port.
+    const hostname = '127.0.0.2';
+    t.mock.method(os, 'networkInterfaces', () => ({
+        wifi: [{ family: 'IPv4', address: hostname, internal: false }],
+    }));
+    const backend = http.createServer((req, res) => res.end(req.url));
+    backend.listen(0, '127.0.0.1');
+    await once(backend, 'listening');
+    t.after(() => backend.close());
+    const port = backend.address().port;
+    await assert.rejects(listenForPhone({ hostname: '0.0.0.0', port }, '127.0.0.1'), /LAN_IP/);
+    await assert.rejects(listenForPhone({ hostname, port }, hostname), /phone-ip/);
+    await assert.rejects(listenForPhone({ hostname, port }, 'bad-ip'), /phone-ip/);
+    const server = await listenForPhone({ hostname, port }, '127.0.0.1');
+    t.after(() => server.close());
+    const request = localAddress => new Promise((resolve, reject) => {
+        const options = { hostname, port, path: '/api/v1/posts', localAddress, agent: false };
+        http.get(options, res => resolve(text(res))).on('error', reject);
+    });
+    assert.equal(await request('127.0.0.1'), '/api/v1/posts');
+    await assert.rejects(request('127.0.0.3'), { code: 'ECONNRESET' });
 });
 test('explicit hosted API takes priority and invalid URLs fail before Expo starts', () => {
     assert.equal(apiUrl({ EXPO_PUBLIC_API_BASE_URL: 'https://demo.example.com/api/v1/' }, ['--web']), 'https://demo.example.com/api/v1');

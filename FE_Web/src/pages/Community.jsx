@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import ChatRoomPicker from '../components/ChatRoomPicker';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
 import { chatHistoryPage, chatMessagesPath, postData, request, roomData, send } from '../data/api';
 import { chatMessageUnread, chatPartner, chatTimeline, chatUnreadCount, groupChatConversations, mergeChatMessages, refreshChatPage } from '../../../shared/api/chat.ts';
+import { personalGenderChoices } from '../../../shared/api/roommate-profile.ts';
 import { ROLES } from '../data/navigation';
 import { asset, dateLabel, shortMoney } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } from '../components/ui';
 import { ViewingActions, ViewingProposalActions } from './Rentals';
 
 export function Chats() {
-  const { data, route, role, me, person, room, navigate, execute, run, openDialog, drafts, setDrafts, reload } = useApp();
+  const { data, route, role, me, person, room, house, navigate, execute, run, openDialog, drafts, setDrafts, reload } = useApp();
   const logRef = useRef();
   const olderRequest = useRef(null), anchor = useRef(null), touchStart = useRef(null);
   const followingLatest = useRef(true), openedThread = useRef(null);
@@ -31,10 +33,19 @@ export function Chats() {
   const roomInfo = c => {
     const roomContext = c.roomId ? room(c.roomId) : null;
     const post = data.posts.find(p => p.id === c.postId && p.roomId === c.roomId);
-    const title = [roomContext?.code, post?.title || roomContext?.title].filter(Boolean).join(' · ');
-    return { roomContext, post, title: title || (c.roomId ? `Phòng #${c.roomId}` : 'Phòng đã trao đổi') };
+    const code = roomContext?.code || c.roomCode || (c.roomId && '#' + c.roomId);
+    const home = house(roomContext?.houseId || post?.houseId);
+    const name = home?.name || post?.house?.name || c.houseName;
+    const address = home?.address || post?.house?.address || c.houseAddress || 'Chưa cập nhật địa chỉ';
+    const description = post?.title || (roomContext?.title !== code ? roomContext?.title : '');
+    const title = [name, code && 'Phòng ' + code, description].filter(Boolean).join(' · ');
+    return { roomContext, post, name: name || 'Nhà trọ', code, address, photo: post?.photo || roomContext?.photo,
+      title: title || 'Phòng đã trao đổi' };
   };
-  const { roomContext, post, title: roomTitle } = inquiry ? roomInfo(current) : {};
+  const rooms = conversations.map(c => c.type === 'ROOMMATE'
+    ? { id: c.id, name: 'Trao đổi ở ghép', roommate: true }
+    : { id: c.id, ...roomInfo(c) });
+  const { roomContext, post } = inquiry ? rooms.find(item => item.id === current.id) : {};
   const canView = post?.public && roomContext?.status === 'AVAILABLE';
   const peerRole = c => c.type === 'ROOMMATE' ? 'Bạn ở ghép' : role === 'landlord' ? 'Người thuê' : 'Chủ trọ';
   const historyKey = group?.key;
@@ -113,6 +124,16 @@ export function Chats() {
       setReadingLatest(true);
     }
   }, [historyKey, history, lastMessageId, threadOpen]);
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (!log) return;
+    // Opening the pinned panel resizes the log without adding messages.
+    const observer = new ResizeObserver(() => {
+      if (followingLatest.current) log.scrollTop = log.scrollHeight;
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, [historyKey]);
 
   const loadOlder = async () => {
     if (!hasOlder || olderRequest.current) return;
@@ -218,6 +239,7 @@ export function Chats() {
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
         </div>
+        {inquiry && <ChatViewings key={current.id} conversation={current} post={post} />}
         <div className="chat-pane-body" ref={logRef} role="log" aria-label="Nội dung tin nhắn" aria-live="polite"
           onScroll={({ currentTarget: log }) => {
             followingLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 96;
@@ -237,9 +259,9 @@ export function Chats() {
                   {olderError && <p role="alert">{olderError}</p>}</>}
             </div>}
             {timeline.map(({ conversation, messages }) => {
-              const info = roomInfo(conversation);
+              const info = rooms.find(item => item.id === conversation.id);
               const detail = info.post ? ['detail', info.post.id] : info.roomContext ? ['room-detail', info.roomContext.id] : null;
-              const photo = info.post?.photo || info.roomContext?.photo;
+              const photo = info.photo;
               const price = info.post?.price || info.roomContext?.price;
               return <div key={`${conversation.id}:${messages[0]?.id ?? 'empty'}`}>
                 {conversation.type === 'ROOM_INQUIRY' ? <button type="button" className="shared-post-card chat-room-event" disabled={!detail} onClick={() => { if (detail) navigate(...detail); }}>
@@ -264,16 +286,11 @@ export function Chats() {
               <h2>Bắt đầu cuộc trò chuyện</h2>
               <p>Gửi lời chào để bắt đầu trao đổi.</p>
             </div>}
-            {inquiry && <ChatViewings conversation={current} post={post} />}
           </> : <Empty title="Hội thoại cần kiểm tra quyền truy cập">Chưa thể hiển thị nội dung của cuộc trò chuyện này.</Empty>}
         </div>
         <form className="chat-composer" aria-label="Soạn tin nhắn" onSubmit={sendMessage}>
-          {conversations.length > 1 ? <div className="chat-room-picker">
-            <label htmlFor="chat-room-context">Trao đổi về</label>
-            <select id="chat-room-context" value={current.id} disabled={sending} onChange={e => navigate('chats', e.target.value)}>
-              {conversations.map(c => <option key={c.id} value={c.id}>{c.type === 'ROOMMATE' ? 'Ở ghép' : roomInfo(c).title}</option>)}
-            </select>
-          </div> : inquiry && <div className="chat-room-picker"><Icon name="building-2" /><span>Trao đổi về</span><strong>{roomTitle}</strong></div>}
+          {twoParty && <ChatRoomPicker key={current.id} items={rooms} currentId={current.id}
+            disabled={sending} onSelect={id => navigate('chats', id)} />}
           <div className="chat-compose-row">
             <textarea name="message" aria-label="Nhập tin nhắn" placeholder={emptyThread ? 'Viết lời nhắn của bạn…' : 'Nhập tin nhắn...'} rows={1} maxLength={2000}
               value={drafts[current.id] || ''} onChange={e => setDrafts(prev => ({ ...prev, [current.id]: e.target.value }))}
@@ -283,46 +300,62 @@ export function Chats() {
           <small className="composer-help">Enter để gửi · Shift + Enter để xuống dòng</small>
         </form>
       </section> : <Empty title="Chọn một cuộc trò chuyện" />}
-      {twoParty && <aside className="chat-context">
-        {conversations.some(c => c.type === 'ROOM_INQUIRY') ? <Section title="Phòng đã trao đổi">
-          <div className="chat-context-list">{conversations.filter(c => c.type === 'ROOM_INQUIRY').map(c => {
-            const info = roomInfo(c);
-            const photo = info.post?.photo || info.roomContext?.photo;
-            return <button type="button" key={c.id} className={`context-choice ${c.id === current.id ? 'active' : ''}`} aria-pressed={c.id === current.id} disabled={sending} onClick={() => navigate('chats', c.id)}>
-              {photo && <img src={asset(photo)} alt="" />}<span><strong>{info.title}</strong></span>
-            </button>;
-          })}</div>
-        </Section> : <Section title="Người đã kết nối"><div className="chat-peer-context"><Avatar id={peer} /><strong>{person(peer).name}</strong></div></Section>}
-      </aside>}
     </div>
   </>;
 }
 
 function ChatViewings({ conversation, post }) {
   const { data, room, house, navigate } = useApp();
+  const [expanded, setExpanded] = useState(false);
   const belongs = item => item.conversationId === conversation.id && item.roomId === conversation.roomId;
+  const viewings = data.viewings.filter(belongs);
+  const proposals = data.viewingProposals.filter(belongs);
+  const count = viewings.length + proposals.length;
+  if (!count) return null;
+
+  const pending = proposals.filter(v => v.status === 'PENDING');
+  const next = viewings.find(v => v.status === 'SCHEDULED') ?? pending[0]
+    ?? [...viewings, ...proposals].reduce((a, b) => a.date + a.time >= b.date + b.time ? a : b);
+  const isProposal = proposals.includes(next);
   const sections = [
-    { title: 'Đề nghị lịch xem', rows: data.viewingProposals.filter(belongs), proposal: true },
-    { title: 'Lịch xem phòng', rows: data.viewings.filter(belongs), proposal: false },
+    { title: 'Lịch xem phòng', rows: viewings, proposal: false },
+    { title: 'Đề nghị lịch xem', rows: proposals, proposal: true },
   ];
-  return sections.filter(section => section.rows.length).map(({ title, rows, proposal }) => <section className="chat-viewings" aria-label={title} key={title}>
-    <h3>{title}{proposal && ` · ${rows.filter(v => v.status === 'PENDING').length} chờ duyệt`}</h3>
-    {rows.map(v => {
-      const r = room(v.roomId), address = house(r?.houseId)?.address;
-      return <article className="chat-viewing-card" key={v.id} {...(proposal ? { 'data-proposal-id': v.id } : { 'data-viewing-id': v.id })}>
-        <div className="chat-viewing-heading"><strong><Icon name="calendar-days" />{proposal ? 'Đề nghị xem' : 'Lịch xem'} {r?.code || v.roomId}</strong><Badge status={v.status}>{proposal && ({ ACCEPTED: 'Đã chấp nhận', EXPIRED: 'Đã hết hạn' })[v.status]}</Badge></div>
-        <p className="chat-viewing-time">{dateLabel(v.date)} · {v.time} (UTC+7)</p>
-        {address && <p>{address}</p>}
-        {v.notes && <p>{v.notes}</p>}
-        {v.reason && <p>Lý do: {v.reason}</p>}
-        {!proposal && v.status === 'COMPLETED' && <Badge status={v.decision} />}
-        <div className="chat-viewing-actions">
-          {post?.public && <Button variant="small" onClick={() => navigate('detail', post.id)}>Xem phòng</Button>}
-          {proposal ? <ViewingProposalActions viewing={v} /> : <ViewingActions viewing={v} />}
-        </div>
-      </article>;
-    })}
-  </section>);
+  if (isProposal) sections.reverse();
+  const r = room(conversation.roomId), address = house(r?.houseId)?.address;
+  const roomCode = r?.code || conversation.roomId;
+  const proposalLabels = { PENDING: 'Chờ duyệt', ACCEPTED: 'Đã chấp nhận', EXPIRED: 'Đã hết hạn' };
+  return <div className="chat-viewing-bar">
+    <button type="button" className="chat-viewing-toggle" aria-expanded={expanded} aria-controls="chat-viewing-details"
+      onClick={() => setExpanded(open => !open)}>
+      <Icon name="pin" />
+      <span className="chat-viewing-summary">
+        <strong>{viewings.length ? 'Lịch xem phòng' : 'Đề nghị lịch xem'}{count > 1 && ` (${count})`}</strong>
+        <span>{roomCode} · {dateLabel(next.date)} · {next.time}</span>
+      </span>
+      <Badge status={next.status}>{isProposal && proposalLabels[next.status]}</Badge>
+      <span className="sr-only">{expanded ? 'Thu gọn lịch xem phòng' : 'Mở rộng lịch xem phòng'}</span>
+      <Icon name="chevron-down" className="chat-viewing-chevron" />
+    </button>
+    <div id="chat-viewing-details" className="chat-viewing-details" hidden={!expanded}>
+      {expanded && sections.filter(section => section.rows.length).map(({ title, rows, proposal }) =>
+        <section className="chat-viewings" aria-label={title} key={title}>
+          <h3>{title}{proposal && pending.length > 0 && ` · ${pending.length} chờ duyệt`}</h3>
+          {rows.map(v => <article className="chat-viewing-card" key={v.id} {...(proposal ? { 'data-proposal-id': v.id } : { 'data-viewing-id': v.id })}>
+            <div className="chat-viewing-heading"><strong><Icon name="calendar-days" />{proposal ? 'Đề nghị xem' : 'Lịch xem'} {roomCode}</strong><Badge status={v.status}>{proposal && proposalLabels[v.status]}</Badge></div>
+            <p className="chat-viewing-time">{dateLabel(v.date)} · {v.time} (UTC+7)</p>
+            {address && <p>{address}</p>}
+            {v.notes && <p>{v.notes}</p>}
+            {v.reason && <p>Lý do: {v.reason}</p>}
+            {!proposal && v.status === 'COMPLETED' && <Badge status={v.decision} />}
+            <div className="chat-viewing-actions">
+              {post?.public && <Button variant="small" onClick={() => navigate('detail', post.id)}>Xem phòng</Button>}
+              {proposal ? <ViewingProposalActions viewing={v} /> : <ViewingActions viewing={v} />}
+            </div>
+          </article>)}
+        </section>)}
+    </div>
+  </div>;
 }
 function SharedPost({ id, olderPost }) {
   const { data, room, navigate } = useApp();
@@ -349,7 +382,7 @@ export function Roommates() {
       <Button variant="primary" icon="user-round" onClick={edit}>{data.roommateProfile ? 'Sửa hồ sơ ở ghép' : 'Tạo hồ sơ ở ghép'}</Button>
       {current && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}
     </PageHeader>
-    <div className="filter-bar"><Tabs value={tab} onChange={setTab} items={[
+    <div className="roommate-filter"><Tabs label="Ở ghép" value={tab} onChange={setTab} items={[
       ['matches', 'Gợi ý'], ['liked', 'Bạn quan tâm'], ['incoming', `Lời mời đã nhận (${incoming.length})`], ['outgoing', `Lời mời đã gửi (${outgoing.length})`],
     ]} /></div>
     {tab === 'matches' ? <RoommateDeck profiles={profiles.filter(profile => !profile.liked)} edit={edit} />
@@ -395,5 +428,13 @@ export function Profile() {
     const body = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([k, v]) => [k, v === 'true']));
     if (Object.keys(body).length) run(() => execute(() => send('/me/notification-settings', body, 'PATCH')));
   };
-  return <><PageHeader title="Tài khoản của bạn" description="Thông tin cá nhân và phiên đăng nhập." /><div className="profile-grid"><section><div className="profile-identity"><Avatar id={me} /><div><h2>{p.name}</h2><p>{ROLES[role]} · Thành viên trọDay</p></div></div><div className="flat-surface padded"><h3 className="small-title">Thông tin cá nhân</h3><form className="form-grid" onSubmit={save}><Field label="Họ và tên"><input name="fullName" defaultValue={p.name} required maxLength={150} /></Field><Field label="Số điện thoại"><input value={p.phoneNumber || ''} readOnly /></Field><Field label="Email"><input value={p.email || ''} readOnly /></Field><Field label="Địa chỉ"><input name="address" defaultValue={p.address || ''} /></Field><Field label="Nghề nghiệp"><input name="occupation" defaultValue={p.occupation || ''} /></Field><Field label="Trường học"><input name="university" defaultValue={p.university || ''} /></Field><Field label="Giới thiệu" full><textarea name="bio" defaultValue={p.bio || ''} /></Field>{error && <p className="form-error" role="alert">{error}</p>}<div className="field full"><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></form></div></section><aside><Section title="Xác minh tài khoản"><div className="subtle-panel"><Badge status={verification?.status || 'DRAFT'} /><Button onClick={() => openDialog('identity')}>Xem hồ sơ xác minh</Button></div></Section><Section title="Thông báo"><form className="flat-surface padded stack" onSubmit={settings}>{[['inAppEnabled', 'Trong ứng dụng'], ['emailEnabled', 'Qua email'], ['pushEnabled', 'Thông báo đẩy']].map(([key, label]) => <Field label={label} key={key}><select name={key} defaultValue=""><option value="">Không thay đổi</option><option value="true">Bật</option><option value="false">Tắt</option></select></Field>)}<Button type="submit">Lưu lựa chọn thông báo</Button></form></Section><Section title="Phiên đăng nhập"><div className="flat-surface padded">{data.sessions.filter(s => !s.revokedAt).map(s => <div className="list-row" key={s.id}><div><strong>{s.isCurrent ? 'Phiên hiện tại' : `Phiên #${s.id}`}</strong><small>Tạo ngày {dateLabel(s.createdAt)}</small><small>Hết hạn {dateLabel(s.expiresAt)}</small></div><Button variant="small" onClick={() => revokeSession(s)}>Thu hồi</Button></div>)}</div></Section><Button className="profile-signout" onClick={logout}>Đăng xuất</Button></aside></div></>;
+  return <><PageHeader title="Tài khoản của bạn" description="Thông tin cá nhân và phiên đăng nhập." /><div className="profile-grid"><section><div className="profile-identity"><Avatar id={me} /><div><h2>{p.name}</h2><p>{ROLES[role]} · Thành viên trọDay</p></div></div><div className="flat-surface padded"><h3 className="small-title">Thông tin cá nhân</h3><form className="form-grid" onSubmit={save}><Field label="Họ và tên"><input name="fullName" defaultValue={p.name} required maxLength={150} /></Field><Field label="Số điện thoại"><input value={p.phoneNumber || ''} readOnly /></Field><Field label="Email"><input value={p.email || ''} readOnly /></Field>
+    <Field label="Giới tính">
+      <select name="gender" defaultValue={p.gender || ''}>
+        <option value="">Chưa cung cấp</option>
+        {p.gender && !personalGenderChoices.some(([key]) => key === p.gender) && <option value={p.gender}>{p.gender}</option>}
+        {personalGenderChoices.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+    </Field>
+    <Field label="Địa chỉ"><input name="address" defaultValue={p.address || ''} /></Field><Field label="Nghề nghiệp"><input name="occupation" defaultValue={p.occupation || ''} /></Field><Field label="Trường học"><input name="university" defaultValue={p.university || ''} /></Field><Field label="Giới thiệu" full><textarea name="bio" defaultValue={p.bio || ''} /></Field>{error && <p className="form-error" role="alert">{error}</p>}<div className="field full"><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></form></div></section><aside><Section title="Xác minh tài khoản"><div className="subtle-panel"><Badge status={verification?.status || 'DRAFT'} /><Button onClick={() => openDialog('identity')}>Xem hồ sơ xác minh</Button></div></Section><Section title="Thông báo"><form className="flat-surface padded stack" onSubmit={settings}>{[['inAppEnabled', 'Trong ứng dụng'], ['emailEnabled', 'Qua email'], ['pushEnabled', 'Thông báo đẩy']].map(([key, label]) => <Field label={label} key={key}><select name={key} defaultValue=""><option value="">Không thay đổi</option><option value="true">Bật</option><option value="false">Tắt</option></select></Field>)}<Button type="submit">Lưu lựa chọn thông báo</Button></form></Section><Section title="Phiên đăng nhập"><div className="flat-surface padded">{data.sessions.filter(s => !s.revokedAt).map(s => <div className="list-row" key={s.id}><div><strong>{s.isCurrent ? 'Phiên hiện tại' : `Phiên #${s.id}`}</strong><small>Tạo ngày {dateLabel(s.createdAt)}</small><small>Hết hạn {dateLabel(s.expiresAt)}</small></div><Button variant="small" onClick={() => revokeSession(s)}>Thu hồi</Button></div>)}</div></Section><Button className="profile-signout" onClick={logout}>Đăng xuất</Button></aside></div></>;
 }

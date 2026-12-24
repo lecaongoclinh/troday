@@ -280,10 +280,11 @@ export function managementModel(
             ...base,
             icon: "user",
             title: personName(item) ?? "Thành viên hợp đồng",
-            subtitle:
-                item.representative || item.isRepresentative
-                    ? "Đại diện hợp đồng"
-                    : "Người ở trong phòng",
+            subtitle: [
+                item.roomCode ? "Phòng " + item.roomCode : undefined,
+                item.contractNumber,
+                item.representative || item.isRepresentative ? "Đại diện hợp đồng" : "Người ở trong phòng",
+            ].filter(Boolean).join(" · "),
             statusText: status === "ACTIVE" ? "Đang ở" : undefined,
             lines: item.moveInDate
                 ? [["Vào ở từ", dateLabel(item.moveInDate)]]
@@ -391,7 +392,7 @@ export function managementModel(
             icon: "file-text",
             title: text(item.name) ?? "Mẫu hợp đồng",
             subtitle: item.version ? `Phiên bản ${item.version}` : undefined,
-            caption: text(item.content),
+            caption: text(typeof item.content === "string" ? postText(item.content) : item.content),
             statusText: item.active === false ? "Ngừng sử dụng" : "Đang sử dụng",
         };
     if (kind === "notification")

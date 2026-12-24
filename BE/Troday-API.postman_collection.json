@@ -2464,7 +2464,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/v1/residents/export",
+        "url": "{{baseUrl}}/api/v1/residents/export?houseId={{houseId}}",
         "description": "Endpoint /api/v1/residents/export. Xem request body mẫu và quyền truy cập trong Troday-176-API-va-JSON.md."
       }
     },

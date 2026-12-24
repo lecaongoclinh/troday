@@ -4,7 +4,7 @@ import type { IconName } from "../components/common";
 export interface FeatureConfig {
     key: FeatureKey;
     title: string;
-    subtitle: string;
+    subtitle?: string;
     icon: IconName;
     read: number;
     create?: number;
@@ -78,7 +78,6 @@ export const features: Record<FeatureKey, FeatureConfig> = {
     roommates: {
         key: "roommates",
         title: "Tìm bạn ở ghép",
-        subtitle: "Tìm người có nhu cầu ở phù hợp với bạn.",
         icon: "users",
         read: 68,
         create: 63,
@@ -86,9 +85,9 @@ export const features: Record<FeatureKey, FeatureConfig> = {
         param: "profileId",
         kind: "roommate",
         alternate: [
-            { id: 71, title: "Lời mời đã nhận", direction: "incoming" },
             { id: 71, title: "Lời mời đã gửi", direction: "outgoing" },
-            { id: 62, title: "Hồ sơ của tôi" },
+            { id: 71, title: "Lời mời đã nhận", direction: "incoming" },
+            { id: 62, title: "Hồ sơ" },
         ],
     },
     profile: {

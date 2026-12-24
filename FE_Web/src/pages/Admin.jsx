@@ -1,5 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { ListSearch, TablePagination } from '../components/ListControls';
+import { postText } from '../../../shared/api/post-content.ts';
+import '../styles/templates.css';
 import { useApp } from '../context/AppContext';
+import PostGallery from '../components/PostGallery';
 import { PostContent } from '../components/PostContent';
 import { asset, dateLabel, money } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, PageHeader, Section, Table, Tabs } from '../components/ui';
@@ -36,7 +40,7 @@ export function PostReviewDetail() {
     </PageHeader>
     <div className="detail-layout post-review-layout">
       <div>
-        <img className="detail-image" src={asset(post.photo)} alt={post.title || 'Ảnh tin đăng'} />
+        <PostGallery key={post.id} post={post} />
         <Section title="Nội dung tin đăng">
           <div className="flat-surface padded">
             <h2>{post.title || 'Chưa có tiêu đề'}</h2>
@@ -70,7 +74,30 @@ export function PostReviewDetail() {
 
 export function Templates() {
   const { data, patch, openDialog } = useApp();
-  return <><PageHeader title="Mẫu hợp đồng" description="Thống nhất thỏa thuận, rõ ràng quyền lợi của mỗi bên."><Button variant="primary" icon="plus" onClick={() => openDialog('template')}>Thêm mẫu hợp đồng</Button></PageHeader><Table rows={data.templates} columns={[{ label: 'Tên mẫu', key: 'name' }, { label: 'Phiên bản', render: t => `v${t.version}` }, { label: 'Nội dung', render: t => <span className="template-excerpt">{t.content}</span> }, { label: 'Trạng thái', render: t => <Badge tone={t.active ? 'green' : 'gray'}>{t.active ? 'Đang sử dụng' : 'Ngừng sử dụng'}</Badge> }, { actions: true, render: t => <div className="table-actions"><Button variant="small" onClick={() => openDialog('template', { id: t.id })}>Xem / sửa</Button><Button variant="small" onClick={() => patch('templates', t.id, { active: !t.active })}>{t.active ? 'Ngừng dùng' : 'Bật'}</Button></div> }]} /></>;
+  const resultsRef = useRef(null);
+  return <div className="templates-page">
+    <PageHeader title="Mẫu hợp đồng" description="Thống nhất thỏa thuận, rõ ràng quyền lợi của mỗi bên.">
+      <Button variant="primary" icon="plus" onClick={() => openDialog('template')}>Thêm mẫu hợp đồng</Button>
+    </PageHeader>
+    <div className="template-results" ref={resultsRef}>
+      <ListSearch label="Tìm mẫu hợp đồng" placeholder="Tìm theo tên, nội dung mẫu…" primary clearable />
+      <Table rows={data.templates} empty="Không tìm thấy mẫu hợp đồng" columns={[
+        { label: 'Tên mẫu', render: t => <strong>{t.name}</strong> },
+        { label: 'Phiên bản', render: t => `v${t.version}` },
+        { label: 'Nội dung', render: t => <span className="template-excerpt">{postText(t.content)}</span> },
+        { label: 'Trạng thái', render: t => <Badge tone={t.active ? 'green' : 'gray'}>
+          {t.active ? 'Đang sử dụng' : 'Ngừng sử dụng'}
+        </Badge> },
+        { actions: true, render: t => <div className="table-actions">
+          <Button variant="small" onClick={() => openDialog('template', { id: t.id })}>Xem / sửa</Button>
+          <Button variant="small" onClick={() => patch('templates', t.id, { active: !t.active })}>
+            {t.active ? 'Ngừng dùng' : 'Bật'}
+          </Button>
+        </div> },
+      ]} />
+      <TablePagination resultsRef={resultsRef} resource="mẫu hợp đồng" unit="mẫu" />
+    </div>
+  </div>;
 }
 export function Reports() {
   const { data, route, person, openDialog, setListQuery } = useApp();

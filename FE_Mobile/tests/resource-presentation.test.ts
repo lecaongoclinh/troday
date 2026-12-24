@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  contractLocation,
+  currentHome,
   conversationName,
   conversationRole,
   dateLabel,
@@ -63,4 +65,21 @@ test("mobile dates respect Vietnam time and calendar dates keep their original d
     month: "Tháng 12",
   });
   assert.deepEqual(dateTile(null), { day: "—", month: "Chưa hẹn" });
+});
+
+test("current home uses the active tenancy and the private contract location", () => {
+  const lease = {
+    status: "ACTIVE", representativeTenantId: "7", houseName: "Nhà trọ An Nhiên",
+    roomCode: "P101", houseAddress: "18/6 Thành Thái, TP. Hồ Chí Minh",
+    members: [{ tenantId: "8", status: "ACTIVE" }, { tenantId: "9", status: "LEFT" }],
+  };
+  const rows = [{ ...lease, status: "TERMINATED" }, lease];
+  assert.equal(currentHome(rows, "7"), lease);
+  assert.equal(currentHome(rows, "8"), lease);
+  assert.equal(currentHome(rows, "9"), undefined);
+  assert.equal(currentHome(rows, "10"), undefined);
+  assert.deepEqual(contractLocation(lease), {
+    title: "Nhà trọ An Nhiên · Phòng P101", address: lease.houseAddress,
+  });
+  assert.equal(contractLocation({ roomId: "79", houseId: "2" }).title, "");
 });

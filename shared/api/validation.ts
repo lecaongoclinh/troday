@@ -1,6 +1,8 @@
 import type { FieldSpec, RecordValue } from "./types.ts";
 import { isRecord } from "./types.ts";
 import { dateVN } from "./format.ts";
+import { displayReading, validReading } from "./invoice-preview.ts";
+import { acceptsDraft, inputKind, validContact, validEmail, validId, validNewPassword, validPhone } from "./input.ts";
 
 export interface ValidationResult {
     body: RecordValue;
@@ -120,7 +122,8 @@ export function validate(
     const body: RecordValue = {},
         errors: Record<string, string> = {};
     for (const field of fields) {
-        let value = raw[field.name];
+        let value = field.name === "previousReading" && raw.inheritedReading != null
+            ? displayReading(raw.inheritedReading) : raw[field.name];
         const name = field.name;
         if (schema === "ViewingDecision" && name === "reason" && raw.decision !== "REJECT") continue;
         if (schema === "ContractChangeDecision") {
@@ -204,7 +207,7 @@ export function validate(
                     input.some(
                         (v) =>
                             typeof v !== "string" ||
-                            (child === "id" && !/^[1-9]\d*$/.test(v)),
+                            (child === "id" && !validId(v)),
                     )
                 )
                     errors[name] = "Danh sách có giá trị không hợp lệ.";
@@ -237,7 +240,9 @@ export function validate(
         }
         if (type === "integer") {
             const text = String(value);
-            if (!/^-?\d+$/.test(text) || !Number.isSafeInteger(Number(text)))
+            if ((typeof value !== "string" && typeof value !== "number")
+                || !/^\d+$/.test(text) || !Number.isSafeInteger(Number(text))
+                || (name === "capacity" && Number(text) > 2147483647))
                 errors[name] = "Nhập số nguyên hợp lệ.";
             else body[name] = Number(text);
             continue;
@@ -247,26 +252,22 @@ export function validate(
             continue;
         }
         body[name] = value;
-        if (type === "id" && !/^[1-9]\d*$/.test(value))
+        if (type === "id" && !validId(value))
             errors[name] = "Mã phải là chuỗi số nguyên dương.";
         if (type === "uuid" && !uuid.test(value))
             errors[name] = "Mã xác minh không hợp lệ.";
         if (type === "money" && !/^\d{1,13}(\.\d{1,2})?$/.test(value))
             errors[name] =
                 "Tiền phải không âm, tối đa 13 chữ số nguyên và 2 chữ số lẻ, dùng dấu chấm.";
-        if (type === "decimal") {
+        if (type === "decimal" && inputKind(type, name) === "meter") {
+            if (!validReading(value)) errors[name] = "Nhập số nguyên không âm, tối đa 9 chữ số.";
+        } else if (type === "decimal") {
             const signed = ["latitude", "longitude"].includes(name),
                 scale = signed
                     ? 7
-                    : [
-                            "quantity",
-                            "previousReading",
-                            "currentReading",
-                        ].includes(name)
-                      ? 3
-                      : 2;
+                    : name === "quantity" ? 3 : 2;
             if (
-                !new RegExp(
+                !acceptsDraft(inputKind(type, name), value) || !new RegExp(
                     `^${signed ? "-?" : ""}\\d+(\\.\\d{1,${scale}})?$`,
                 ).test(value)
             )
@@ -292,10 +293,19 @@ export function validate(
         )?.[1];
         if (limit && value.length > Number(limit.replaceAll(".", "")))
             errors[name] = `Tối đa ${limit} ký tự.`;
-        if (name === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+        if (name === "applicantContact" && !validContact(value))
+            errors[name] = "Nhập email hoặc số điện thoại đăng nhập hợp lệ.";
+        if ((name === "newPassword" || (schema === "Register" && name === "password"))
+            && !validNewPassword(value))
+            errors[name] = "Mật khẩu cần ít nhất 10 ký tự và không được chỉ gồm khoảng trắng.";
+        if (name === "email" && !validEmail(value))
             errors[name] = "Email chưa hợp lệ.";
-        if (name === "phoneNumber" && !/^\+?[\d ()-]{6,20}$/.test(value))
-            errors[name] = "Số điện thoại chưa hợp lệ.";
+        if (name === "phoneNumber" && !validPhone(value))
+            errors[name] = "Nhập từ 9 đến 15 chữ số, có thể bắt đầu bằng dấu +.";
+        if (schema === "OtpConfirm" && name === "code" && !/^\d{6}$/.test(value))
+            errors[name] = "Mã xác nhận gồm 6 chữ số.";
+        if (name === "identityNumber" && value.length > 30)
+            errors[name] = "Số giấy tờ tối đa 30 ký tự.";
         if (name === "sha256" && !/^[\da-f]{64}$/i.test(value))
             errors[name] = "Mã kiểm tra phải gồm 64 ký tự hex.";
         if (
@@ -462,7 +472,13 @@ export function validate(
     )
         errors.rating = "Điểm đánh giá từ 1 đến 5.";
     if (schema === "InvoiceInputItem") {
-        if (body.type === "SERVICE") require("roomServiceId");
+        if (body.type === "SERVICE") {
+            require("roomServiceId");
+            if (body.calculationMethod === "METERED") {
+                require("previousReading");
+                require("currentReading");
+            }
+        }
         if (
             ["RENT", "SERVICE", "OTHER", "DISCOUNT"].includes(String(body.type))
         ) {

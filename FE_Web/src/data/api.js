@@ -1,3 +1,4 @@
+import { residentHouses } from '../../../shared/api/residents.ts';
 import { displayFieldValue } from '../../../shared/api/labels.ts';
 import { localizeNotification, snapshotText, userFacingError } from '../../../shared/api/presentation.ts';
 // Contract adapters for the controllers in BE; IDs stay strings inside the UI.
@@ -56,7 +57,7 @@ export async function request(path, { method = 'GET', body, token, signal, heade
 export const send = (path, body = {}, method = 'POST') => request(path, { method, body });
 export function userRoles(user) { return (user?.roles || [user?.role]).filter(Boolean).map(r => r.toLowerCase()).filter(r => ['tenant', 'landlord', 'admin'].includes(r)); }
 export function emptyData() {
-  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residents: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
+  return { pagination: null, searchPostIds: [], houses: [], rooms: [], posts: [], favorites: [], viewingProposals: [], viewings: [], contracts: [], residentHouses: [], services: [], roomServices: [], publicServices: [], invoices: [], conversations: [], notifications: [], roommateInvites: [], roommateProfiles: {}, roommateProfile: null, roomSearchProfile: null, savedRoomSearch: null, discoveryMode: null, verifications: [], houseVerifications: [], templates: [], reports: [], audit: [], changeRequests: [], joinRequests: [], users: [], profiles: {}, lockedUsers: [], sessions: [], criteria: [], lifestyles: [], reviews: [], dashboard: null, errors: [] };
 }
 export function personData(u) {
   const name = u.fullName || `Người dùng #${u.id}`;
@@ -68,7 +69,27 @@ export function postData(p) { return { ...p, id: id(p.id), roomId: id(p.roomId),
 export function viewingData(v, proposal = false) { return { ...v, id: id(v.id), roomId: id(v.roomId), tenantId: id(v.tenantId), ownerId: id(proposal ? v.landlordId : v.createdById), conversationId: id(v.conversationId), date: v.startsAt ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(v.startsAt.endsWith('Z') || /[+-]\d\d:\d\d$/.test(v.startsAt) ? v.startsAt : `${v.startsAt}+07:00`)) : '', time: v.startsAt ? new Date(v.startsAt.endsWith('Z') || /[+-]\d\d:\d\d$/.test(v.startsAt) ? v.startsAt : `${v.startsAt}+07:00`).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' }) : '', decision: v.rentalDecision, reason: v.cancellationReason || v.rejectionReason }; }
 export function memberData(m) { return { ...m, id: id(m.id), tenantId: id(m.tenantId), contractId: id(m.contractId), roomId: id(m.roomId), name: m.fullName, moveIn: m.moveInDate, moveOut: m.moveOutDate, identity: m.identityNumber || '' }; }
 export function contractData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), houseId: id(c.houseId), ownerId: id(c.landlordId), tenantId: id(c.representativeTenantId ?? c.viewingTenantId), viewingId: id(c.viewingId), number: c.contractNumber, start: c.startDate, end: c.endDate, rent: num(c.rentAmount), deposit: num(c.depositAmount), members: (c.members || []).map(memberData), revisions: [] }; }
-export function invoiceData(i) { return { ...i, id: id(i.id), contractId: id(i.contractId), roomId: id(i.roomId), payerMemberId: id(i.payerId), code: i.invoiceNumber || `HĐ-${i.id}`, due: i.dueDate, items: (i.items || []).map(x => ({ ...x, price: num(x.unitPrice), quantity: num(x.quantity) })) }; }
+export function invoiceData(i) { return { ...i, id: id(i.id), contractId: id(i.contractId), roomId: id(i.roomId), payerMemberId: id(i.payerRoomTenantId ?? i.payerId), code: i.invoiceNumber || `HĐ-${i.id}`, due: i.dueDate, items: (i.items || []).map(x => ({ ...x, price: num(x.unitPrice), quantity: num(x.quantity) })) }; }
+function invoicePayer(invoice, contract, profiles) {
+  let snapshot = invoice.payerSnapshot;
+  if (typeof snapshot === 'string') {
+    try { snapshot = JSON.parse(snapshot); } catch { snapshot = null; }
+  }
+  const savedName = typeof snapshot?.fullName === 'string' ? snapshot.fullName.trim() : '';
+  const memberId = invoice.payerMemberId || id(snapshot?.roomTenantId);
+  const tenantId = id(snapshot?.tenantId);
+  // Only invoices without a recorded payer default to the contract representative.
+  const useRepresentative = !memberId && !tenantId && !savedName;
+  const targetMemberId = memberId || (useRepresentative && id(contract?.representativeRoomTenantId));
+  const targetTenantId = tenantId || (useRepresentative && contract?.tenantId);
+  const member = contract?.members.find(m => targetMemberId ? m.id === targetMemberId
+    : targetTenantId && m.tenantId === targetTenantId);
+  const payerId = member?.tenantId || targetTenantId || null;
+  return {
+    payerId,
+    payerName: savedName || member?.name || profiles[payerId]?.name || (targetMemberId ? `Thành viên #${targetMemberId}` : '—'),
+  };
+}
 export function conversationData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), postId: id(c.postId), users: (c.participants || []).map(p => id(p.userId)), messages: [] }; }
 export function messageData(m, roomId) { return { ...m, id: id(m.id), senderId: id(m.senderId), sharedPostId: id(m.sharedPostId), roomId, text: m.content || '', time: m.sentAt?.slice(11, 16) || '' }; }
 export function chatMessagesPath(conversationId, before) {
@@ -82,12 +103,13 @@ export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.te
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
 
-export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', listings: '/landlord/posts', viewings: '/viewings', contracts: '/contracts', residents: '/residents', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
+export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', listings: '/landlord/posts', contracts: '/contracts', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
 export function defaultListQuery(view) {
-  return { page: 1, pageSize: 20, q: '', status: ({ residents: 'ACTIVE', moderation: 'PENDING_REVIEW' })[view] || '' };
+  return { page: 1, pageSize: 20, q: '', status: ({ moderation: 'PENDING_REVIEW' })[view] || '' };
 }
 export async function requestListPage(path, query, options) {
   const url = new URL(path, 'http://local');
+  if (url.pathname === '/invoices') url.searchParams.set('includeSummary', 'true');
   url.searchParams.set('page', query.page);
   url.searchParams.set('pageSize', query.pageSize);
   for (const key of ['q', 'status', 'houseId', 'roomId', 'contractId', 'type', 'direction', 'createdFrom', 'createdTo']) {
@@ -152,7 +174,7 @@ export async function loadData(user, route, signal) {
     const params = new URLSearchParams(route.exploreQuery);
     data.discoveryMode = params.has('useSavedSearch') ? 'saved' : params.has('useProfile') ? 'profile' : null;
   }
-  if (!['profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) {
+  if (!['residents', 'profile', 'users', 'audit', 'reports', 'verifications', 'templates', 'favorites', 'properties', 'listings', 'moderation'].includes(route.view)) {
     const path = route.view === 'discover' ? primaryEndpoint(route) : '/posts';
     const rows = list(await get(`${path}${route.view === 'discover' && route.exploreQuery ? `?${route.exploreQuery}` : ''}`));
     data.searchPostIds = rows.map(p => id(p.id));
@@ -180,7 +202,7 @@ export async function loadData(user, route, signal) {
     );
     else common.push(
       ['/contracts', rows => { data.contracts = list(rows).map(contractData); }],
-      ['/invoices', rows => { data.invoices = list(rows).map(invoiceData); }],
+      [role === 'tenant' ? '/invoices?audience=tenant' : '/invoices', rows => { data.invoices = list(rows).map(invoiceData); }],
       ['/viewings', rows => { data.viewings = list(rows).map(v => viewingData(v)); }],
       ['/viewing-proposals', rows => { data.viewingProposals = list(rows).map(v => viewingData(v, true)); }],
       ['/conversations', rows => { data.conversations = list(rows).map(conversationData); }],
@@ -194,13 +216,12 @@ export async function loadData(user, route, signal) {
       ['/roommate-requests', value => { data.roommateInvites = list(value.items).map(i => ({ ...i, id: id(i.id), senderId: id(i.senderId), receiverId: id(i.receiverId), note: i.message, status: i.endedAt ? 'ENDED' : i.status })); }, { items: [] }],
     );
     if (role === 'landlord') common.push(
-      ['/residents', rows => { data.residents = list(rows).map(memberData); }],
       ['/houses', rows => list(rows).forEach(h => { merge(data.houses, houseData(h, me)); (h.rooms || []).forEach(r => merge(data.rooms, roomData(r))); })],
       ['/landlord/posts', rows => list(rows).forEach(addPost)],
       ['/landlord/dashboard', value => { data.dashboard = value; }, {}],
     );
     if (['landlord', 'admin'].includes(role)) common.push(['/contract-templates', rows => { data.templates = list(rows).map(t => ({ ...t, id: id(t.id) })); }]);
-    const needed = ({ discover: ['/me/favorites', '/me/notifications'], profile: ['/me/notifications','/me/sessions','/me/identity-verifications','/me/landlord-verifications'], users: ['/admin/users','/me/notifications'], audit: ['/admin/moderation-actions','/admin/users','/me/notifications'], reports: ['/admin/reports','/me/notifications'], templates: ['/contract-templates','/me/notifications'], moderation: ['/admin/posts','/me/notifications'], verifications: ['/admin/identity-verifications','/admin/landlord-verifications','/admin/house-verifications','/me/notifications'] })[route.view];
+    const needed = ({ residents: ['/houses', '/contracts', '/occupant-join-requests', '/me/notifications'], discover: ['/me/favorites', '/me/notifications'], profile: ['/me/notifications','/me/sessions','/me/identity-verifications','/me/landlord-verifications'], users: ['/admin/users','/me/notifications'], audit: ['/admin/moderation-actions','/admin/users','/me/notifications'], reports: ['/admin/reports','/me/notifications'], templates: ['/contract-templates','/me/notifications'], moderation: ['/admin/posts','/me/notifications'], verifications: ['/admin/identity-verifications','/admin/landlord-verifications','/admin/house-verifications','/me/notifications'] })[route.view];
     const requests = common.filter(([path]) => !needed || needed.includes(path)).map(async ([path, apply, fallback, optional]) => apply(await get(path, fallback, optional)));
     if (role === 'tenant' || role === 'landlord') {
       requests.push(get('/me/notification-counts', null, true).then(counts => {
@@ -208,6 +229,10 @@ export async function loadData(user, route, signal) {
       }));
     }
     await Promise.all(requests);
+    if (route.view === 'residents') {
+      data.residentHouses = residentHouses(data.houses, data.contracts, data.joinRequests, me);
+      return data;
+    }
     if (role === 'tenant' && route.view === 'contracts' && !data.contracts.some(c => c.status === 'ACTIVE' && c.tenantId === me)) {
       try {
         const active = list(await allPages('/contracts?status=ACTIVE', { signal }));
@@ -221,10 +246,12 @@ export async function loadData(user, route, signal) {
     if (route.id && linked) {
       const [collection, adapt] = linked;
       if (!data[collection].some(row => row.id === route.id)) {
-        const detail = await get(`${primaryEndpoint(route)}/${encodeURIComponent(route.id)}`, null);
+        const scope = route.view === 'invoices' && role === 'tenant' ? '?audience=tenant' : '';
+        const detail = await get(`${primaryEndpoint(route)}/${encodeURIComponent(route.id)}${scope}`, null);
         if (detail) data[collection].push(adapt(detail));
       }
     }
+    if (role === 'tenant') data.invoices = data.invoices.filter(i => i.status !== 'DRAFT');
     await Promise.all(data.contracts.map(async c => {
       const revisions = list(await get(`/contracts/${c.id}/revisions`));
       c.revisions = revisions.map(r => ({ ...r, id: id(r.id), version: r.revisionNumber }));
@@ -241,7 +268,7 @@ export async function loadData(user, route, signal) {
     if (role === 'tenant' && route.view === 'roommates') {
       const loadMatches = async (path, liked) => list(await get(path)).forEach((match, rank) => {
         const p = roommateData(match.profile);
-        data.roommateProfiles[p.id] = { ...p, rank, liked, explanations: match.explanations, feedbackRevision: match.feedbackRevision };
+        data.roommateProfiles[p.id] = { ...p, rank, liked, feedbackRevision: match.feedbackRevision };
       });
       await Promise.all([
         get('/lifestyle-criteria').then(value => { data.criteria = list(value); }),
@@ -283,7 +310,12 @@ export async function loadData(user, route, signal) {
     }));
   }
   if (route.view === 'detail' && route.id && !data.posts.some(p => p.id === route.id)) { const p = await get(`/posts/${route.id}`, null); if (p) addPost(p); }
-  const roomIds = new Set([...data.contracts.map(c => c.roomId), ...data.invoices.map(i => i.roomId), ...data.viewings.map(v => v.roomId), ...data.viewingProposals.map(v => v.roomId), ...(route.view === 'room-detail' ? [route.id] : [])].filter(Boolean));
+  // Viewing history can outlive a public listing and does not grant access to the room.
+  // Public rooms and the landlord's rooms were loaded with their posts and houses above.
+  const roomIds = new Set([
+    ...data.contracts.map(c => c.roomId), ...data.invoices.map(i => i.roomId),
+    ...(route.view === 'room-detail' ? [route.id] : []),
+  ].filter(Boolean));
   await Promise.all([...roomIds].filter(r => !data.rooms.some(x => x.id === r)).map(async rid => { const r = await get(`/rooms/${rid}`, null); if (r) merge(data.rooms, roomData(r)); }));
   if (['detail', 'room-detail'].includes(route.view)) {
     const rid = route.view === 'room-detail' ? route.id : data.posts.find(p => p.id === route.id)?.roomId;
@@ -293,7 +325,10 @@ export async function loadData(user, route, signal) {
     ]);
   }
   data.contracts.forEach(c => c.members.forEach(m => { if (m.tenantId && !data.profiles[m.tenantId]) data.profiles[m.tenantId] = personData({ id: m.tenantId, fullName: m.name }); }));
-  data.invoices.forEach(i => { const c = data.contracts.find(c => c.id === i.contractId); i.payerId = c?.members.find(m => m.id === i.payerMemberId)?.tenantId; });
+  data.invoices.forEach(invoice => {
+    const contract = data.contracts.find(c => c.id === invoice.contractId);
+    Object.assign(invoice, invoicePayer(invoice, contract, data.profiles));
+  });
   data.reports = data.reports.map(r => ({ ...r, id: id(r.id), from: id(r.reporterId), date: r.createdAt, target: r.reportedPostId ? `Tin #${r.reportedPostId}` : r.contractId ? `Hợp đồng #${r.contractId}` : r.reportedUserId ? `Người dùng #${r.reportedUserId}` : r.type }));
   return data;
 }
@@ -347,8 +382,18 @@ export async function openFile(fileId) {
   const response = await fetch(url); if (!response.ok) throw new Error('Không đọc được tệp.');
   const blob = URL.createObjectURL(await response.blob()); const link = document.createElement('a');link.href = blob;link.target = '_blank';link.rel = 'noopener';link.click();setTimeout(() => URL.revokeObjectURL(blob), 60000);
 }
-export async function exportResidents(query = '') {
-  const response = await fetch(`${base}/residents/export${query ? `?${query}` : ''}`, { headers: { Authorization: `Bearer ${storedSession()?.accessToken}` } });
-  if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) throw new Error('Không xuất được danh sách cư dân.');
-  return response.blob();
+export async function exportResidents(houseId) {
+  if (!houseId) throw new Error('Vui lòng chọn nhà trọ.');
+  const response = await fetch(`${base}/residents/export?${new URLSearchParams({ houseId })}`, {
+    headers: { Accept: 'text/csv', Authorization: `Bearer ${storedSession()?.accessToken}` },
+  });
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) {
+    throw new Error('Không xuất được danh sách người ở. Vui lòng kiểm tra nhà trọ đã chọn.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `troday-nguoi-o-nha-${houseId}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

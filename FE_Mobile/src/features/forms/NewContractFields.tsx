@@ -1,3 +1,6 @@
+import PostEditor from "./PostEditor";
+import { postText } from "../../../../shared/api/post-content.ts";
+import { updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
@@ -14,7 +17,7 @@ const templateField = { ...fields.find(field => field.name === "templateId")!, r
 
 export function NewContractFields({
     viewings, templates, viewingId, template, terms, rent, roomCode, values, errors, disabled,
-    needsTemplate, onTemplate, onApplyTemplate, onChange,
+    needsTemplate, onTemplate, onApplyTemplate, onChange, appliedTemplateId,
 }: {
     viewings: RecordValue[];
     templates: RecordValue[];
@@ -27,6 +30,7 @@ export function NewContractFields({
     errors: Record<string, string>;
     disabled: boolean;
     needsTemplate: boolean;
+    appliedTemplateId: string;
     onTemplate: (id: string) => void;
     onApplyTemplate: () => void;
     onChange: (field: string, value: string) => void;
@@ -45,12 +49,12 @@ export function NewContractFields({
     const input = (field: string, title: string) => (
         <View style={{ gap: 5 }}>
             <Text style={ui.text}>{title}</Text>
-            <TextInput accessibilityLabel={title} editable={!disabled} multiline={field === "content"}
+            <TextInput accessibilityLabel={title} editable={!disabled}
                 keyboardType={field === "depositAmount" ? "decimal-pad" : "default"}
                 maxLength={field === "contractNumber" ? 100 : undefined}
-                style={[ui.input, field === "content" && { minHeight: 140, textAlignVertical: "top" }]}
-                value={field === "content" ? terms : String(values[field] ?? "")}
-                onChangeText={value => onChange(field, value)} />
+                style={ui.input}
+                value={String(values[field] ?? "")}
+                onChangeText={value => updateDraft(field === "depositAmount" ? "money" : undefined, value, next => onChange(field, next))} />
             {fieldError(field)}
         </View>
     );
@@ -70,7 +74,7 @@ export function NewContractFields({
                 <>
                     <Button compact secondary title={preview ? "Ẩn nội dung mẫu" : "Xem nội dung mẫu"}
                         icon={preview ? "chevron-up" : "chevron-down"} onPress={() => setPreview(current => !current)} />
-                    {preview && <Text style={ui.text}>{String(template.content ?? "")}</Text>}
+                    {preview && <Text style={ui.text}>{postText(String(template.content ?? ""))}</Text>}
                 </>
             )}
             {needsTemplate && <Button compact secondary title="Thay điều khoản bằng nội dung mẫu"
@@ -97,6 +101,9 @@ export function NewContractFields({
             {fieldError("rentAmount")}
         </View>
         {input("depositAmount", "Tiền đặt cọc (đ)")}
-        {input("content", "Điều khoản")}
+        <Text style={ui.text}>Điều khoản</Text>
+        <PostEditor key={appliedTemplateId} contract value={terms} disabled={disabled}
+            onChange={async content => onChange("content", content)} dom={{ matchContents: true }} />
+        {fieldError("content")}
     </View>;
 }

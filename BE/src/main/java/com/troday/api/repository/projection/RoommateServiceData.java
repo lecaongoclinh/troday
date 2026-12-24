@@ -8,5 +8,5 @@ import java.util.*;
 public final class RoommateServiceData {
     private RoommateServiceData() {}
 
-    public record ActiveProfile(long version, String displayName, String gender) {}
+    public record ActiveProfile(long version, String displayName, String gender, Long activeStayId) {}
 }

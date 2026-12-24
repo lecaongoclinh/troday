@@ -1,0 +1,72 @@
+.template-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  scroll-margin-top: 18px;
+}
+.template-results form[role=search] { display: flex; gap: 10px; }
+.template-results form[role=search] input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  font: inherit;
+  font-size: 13px;
+}
+.template-results .template-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.template-results td:first-child { max-width: 230px; overflow-wrap: anywhere; }
+.template-results .table-pagination {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.app-dialog.template-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+.template-dialog .dialog-header { flex: none; }
+.template-dialog .dialog-content { overflow: auto; padding: 0 22px; }
+.template-dialog .dialog-content .form-grid { margin: 18px 0; }
+.template-dialog .form-actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding-block: 14px;
+  margin: 0;
+  z-index: 1;
+}
+.template-dialog .dialog-content .template-note {
+  background: var(--teal-soft);
+  color: var(--teal);
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.template-dialog .post-editor.contract-editor .ql-editor,
+.template-dialog .post-editor.contract-editor textarea {
+  min-height: clamp(160px, 36dvh, 380px);
+  max-height: 45dvh;
+  padding: 18px;
+}
+.template-dialog .form-error { display: block; margin-bottom: 10px; }
+.contract-editor .ql-editor, .contract-terms { overflow-wrap: anywhere; }
+.contract-version .contract-terms { margin-block: 12px; }
+@media (max-width: 540px) {
+  .template-dialog .dialog-content { padding: 0 12px; }
+  .template-dialog .dialog-header { padding: 12px; }
+  .template-dialog .form-actions { flex-wrap: wrap; gap: 8px; }
+  .template-results form[role=search] .button { padding: 10px; }
+}

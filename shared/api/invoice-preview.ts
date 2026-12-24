@@ -47,7 +47,7 @@ export function parseInvoiceService(service: Record<string, unknown>): InvoiceSe
         unit: String(service.unit),
         calculationMethod: service.calculationMethod as CalculationMethod,
         unitPrice: String(service.unitPrice),
-        previousReading: service.previousReading == null ? null : String(service.previousReading),
+        previousReading: service.previousReading == null ? null : displayReading(service.previousReading),
         previousBillingPeriod: service.previousBillingPeriod == null ? null : String(service.previousBillingPeriod),
     };
 }
@@ -83,16 +83,20 @@ export function serviceInvoiceLine(service: InvoiceService, occupants: number, r
     };
     if (service.calculationMethod !== "METERED") return item;
 
-    const previous = meterValue(service.previousReading ?? readings?.previousReading);
-    const current = meterValue(readings?.currentReading);
-    if (previous == null || current == null || current < previous) return undefined;
-    return { ...item, previousReading: decimal(previous, 3), currentReading: decimal(current, 3), quantity: decimal(current - previous, 3) };
+    const previous = service.previousReading == null
+        ? readings?.previousReading : displayReading(service.previousReading);
+    const current = readings?.currentReading;
+    if (!validReading(previous) || !validReading(current) || Number(current) < Number(previous)) return undefined;
+    return { ...item, previousReading: previous, currentReading: current, quantity: String(Number(current) - Number(previous)) };
 }
 
-function meterValue(value?: string): bigint | undefined {
-    const text = value?.trim().replace(",", ".");
-    if (!text || !/^\d{1,9}(?:\.\d{1,3})?$/.test(text)) return undefined;
-    return scaled(text, 3);
+// Remove database scale padding without rounding historical fractional values.
+export function displayReading(value: unknown): string {
+    return String(value ?? "").replace(/^(\d+)\.0+$/, "$1");
+}
+
+export function validReading(value: unknown): value is string {
+    return typeof value === "string" && /^\d{1,9}$/.test(value);
 }
 
 function scaled(value: string, precision: number): bigint {

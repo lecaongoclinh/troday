@@ -46,15 +46,16 @@ function loadQuill() {
 }
 
 const labels = ["In đậm", "In nghiêng", "Gạch chân", "Gạch ngang", "Danh sách đánh số", "Danh sách gạch đầu dòng", "Xóa định dạng"];
-const placeholder = "Mô tả phòng, tiện ích, chi phí và điều kiện thuê…";
 
-export function mountPostEditor(host: HTMLElement, initial: string, onChange: (value: string) => void) {
+export function mountPostEditor(host: HTMLElement, initial: string, onChange: (value: string) => void,
+    options: { label?: string; placeholder?: string; load?: () => Promise<QuillConstructor> } = {}) {
+    const { label = "Mô tả thêm", placeholder = "Ví dụ: Gần trạm xe buýt, giờ giấc tự do. Vui lòng hẹn trước khi đến xem. Giá thuê, tiền cọc và dịch vụ đã có mục riêng.", load = loadQuill } = options;
     let active = true;
     let disabled = false;
     let editor: Editor | undefined;
     let value = initial;
     const fallback = document.createElement("textarea");
-    fallback.setAttribute("aria-label", "Nội dung");
+    fallback.setAttribute("aria-label", label);
     fallback.placeholder = placeholder;
     fallback.value = postText(initial);
     fallback.oninput = () => { value = fallback.value; onChange(value); };
@@ -91,7 +92,7 @@ export function mountPostEditor(host: HTMLElement, initial: string, onChange: (v
         editor?.enable(enabled);
         host.querySelectorAll("button").forEach(button => { button.disabled = disabled; });
     }
-    loadQuill().then(Quill => {
+    load().then(Quill => {
         if (!active) return;
         const focused = document.activeElement === fallback;
         const container = document.createElement("div");
@@ -101,7 +102,7 @@ export function mountPostEditor(host: HTMLElement, initial: string, onChange: (v
             modules: { toolbar: [["bold", "italic", "underline", "strike"], [{ list: "ordered" }, { list: "bullet" }], ["clean"]] },
         });
         editor.root.setAttribute("role", "textbox");
-        editor.root.setAttribute("aria-label", "Nội dung");
+        editor.root.setAttribute("aria-label", label);
         editor.root.setAttribute("aria-multiline", "true");
         editor.root.setAttribute("aria-required", "true");
         host.querySelectorAll(".ql-toolbar button").forEach((button, index) => {

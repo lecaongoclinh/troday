@@ -1,3 +1,4 @@
+import { updateDraft } from "../../../../shared/api/input.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import {
     Modal,
@@ -294,8 +295,8 @@ export function ReferenceInput({
                     editable={!disabled}
                     style={ui.input}
                     value={selected.join(", ")}
-                    keyboardType="numeric"
-                    onChangeText={onChange}
+                    keyboardType={array ? "default" : "number-pad"}
+                    onChangeText={text => updateDraft(array ? "id[]" : "id", text, onChange)}
                     placeholder={
                         array
                             ? "Các mã, ngăn cách bằng dấu phẩy"

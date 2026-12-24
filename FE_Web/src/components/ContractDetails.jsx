@@ -1,5 +1,6 @@
+import { ContractTerms } from './PostContent';
 import { useApp } from '../context/AppContext';
-import { dateLabel, money, visibleContracts } from '../data/selectors';
+import { contractLocation, dateLabel, money, visibleContracts } from '../data/selectors';
 import { Badge, Button, Empty, Icon } from './ui';
 
 export function ServiceTerms({ terms }) {
@@ -35,7 +36,7 @@ export default function ContractDetails({ id }) {
           <div className="invoice-detail">
             <div><span>Bên cho thuê</span><strong>{person(contract.ownerId).name}</strong></div>
             <div><span>Đại diện bên thuê</span><strong>{contract.tenantId ? person(contract.tenantId).name : 'Chưa có thông tin đại diện'}</strong></div>
-            <div><span>Phòng thuê</span><strong>{room(contract.roomId)?.code} · {house(room(contract.roomId)?.houseId)?.name}</strong></div>
+            <div><span>Phòng thuê</span><strong>{contractLocation(contract, room, house)}</strong></div>
             <div><span>Thời hạn</span><strong>{dateLabel(contract.start)} — {dateLabel(contract.end)}</strong></div>
             <div><span>Tiền phòng / tháng</span><strong>{money(contract.rent)}</strong></div>
             <div><span>Tiền đặt cọc</span><strong>{money(contract.deposit)}</strong></div>
@@ -47,7 +48,7 @@ export default function ContractDetails({ id }) {
             ? <p className="muted">Bản này còn thiếu giá dịch vụ. Đại diện người thuê cần gửi góp ý chỉnh sửa để chủ trọ gửi lại bảng giá.</p>
             : <ServiceTerms terms={contract.serviceTerms} />}
           <h3 className="small-title">Điều khoản thỏa thuận</h3>
-          <p className="contract-terms">{contract.terms}</p>
+          <ContractTerms content={contract.terms} />
           {contract.feedback && <div className="flow-banner">Góp ý từ người thuê: {contract.feedback}</div>}
           <h3 className="small-title">Người trong hợp đồng</h3>
           {contract.members.map(member => (
@@ -97,7 +98,7 @@ export default function ContractDetails({ id }) {
                 <ServiceTerms terms={revision.serviceTerms} />
                 {revision.rentAmount != null && <p>Tiền thuê {money(revision.rentAmount)} · Tiền cọc {money(revision.depositAmount)}</p>}
                 {revision.templateName && <p>Mẫu {revision.templateName} · Phiên bản mẫu {revision.templateVersion}</p>}
-                <p className="contract-terms">{revision.content}</p>
+                <ContractTerms content={revision.content} />
               </details>
             ))}
           </div>

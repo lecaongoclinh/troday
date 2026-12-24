@@ -12,4 +12,11 @@ export const publicPosts = data => data.posts.filter(p => p.public && data.rooms
 export const listings = data => publicPosts(data).map(p => ({ ...data.rooms.find(r => r.id === p.roomId), title: p.title, description: p.description, photo: p.photo, distance: p.distanceKm ?? data.rooms.find(r => r.id === p.roomId)?.distance, amenities: p.amenities || [], postStatus: p.status, postId: p.id }));
 export const ownHouses = (data, me) => data.houses.filter(h => h.ownerId === me);
 export const ownRooms = (data, me) => data.rooms.filter(r => ownHouses(data, me).some(h => h.id === r.houseId));
+export function contractLocation(contract, room, house) {
+  const unit = room(contract.roomId);
+  const name = contract.houseName || house(contract.houseId || unit?.houseId)?.name || unit?.houseName;
+  const code = contract.roomCode || unit?.code || (contract.roomId && '#' + contract.roomId);
+  return [name, code && 'Phòng ' + code].filter(Boolean).join(' · ') || 'Chưa có thông tin phòng';
+}
+
 export const visibleContracts = (data, me, role) => data.contracts.filter(c => role === 'landlord' ? c.ownerId === me : c.tenantId === me || c.members.some(m => m.tenantId === me));

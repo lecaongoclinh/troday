@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { attendanceWarning } from '../../../shared/api/viewing.ts';
 import { useApp } from '../context/AppContext';
+import PostGallery from '../components/PostGallery';
 import { PostContent } from '../components/PostContent';
 import { SearchChoice } from '../components/SearchChoice';
 import { ListSearch, TablePagination } from '../components/ListControls';
@@ -12,15 +14,15 @@ export function RoomDetail() {
   const [tab, setTab] = useState('overview');
   const p = route.view === 'detail' ? data.posts.find(p => p.id === route.id) : null;
   const r = room(p?.roomId || route.id), h = house(r?.houseId);
-  if (!r || !h || (role === 'landlord' && h.ownerId !== me) || (role === 'tenant' && (p?.status !== 'APPROVED' && !data.posts.some(p => p.roomId === r.id && p.status === 'APPROVED')))) return <Empty title="Không tìm thấy phòng" action={<Button onClick={() => navigate(role === 'tenant' ? 'discover' : 'properties')}>Quay lại danh sách</Button>}>Phòng hoặc tin đăng này hiện không khả dụng.</Empty>;
+  if (!r || !h || (role === 'landlord' && h.ownerId !== me) || (role === 'tenant' && (p?.status !== 'APPROVED' && !data.posts.some(p => p.roomId === r.id && p.status === 'APPROVED')))) return <Empty title="Không tìm thấy phòng" action={<Button onClick={() => navigate(role === 'tenant' ? 'discover' : route.view === 'detail' ? 'listings' : 'properties')}>Quay lại danh sách</Button>}>Phòng hoặc tin đăng này hiện không khả dụng.</Empty>;
   const saved = p && data.favorites.includes(p.id);
   const stay = data.contracts.filter(c => c.roomId === r.id).flatMap(c => c.members.map(m => ({ ...m, contractId: c.id }))).find(m => m.tenantId === me && ['ACTIVE', 'LEFT'].includes(m.status));
   const services = role !== 'landlord' ? data.publicServices.map(s => ({ ...s, price: s.effectiveUnitPrice ?? s.unitPrice })) : data.roomServices.filter(s => s.roomId === r.id && s.active).map(s => ({ ...data.services.find(x => x.id === s.serviceId), override: s.override })).filter(s => s.active);
   const chat = () => startChat(p?.id || data.posts.find(p => p.roomId === r.id)?.id);
-  return <><PageHeader title={p?.title || r.title} description={`${r.code} · ${h.address}`}><Button icon="arrow-left" onClick={() => navigate(role === 'tenant' ? 'discover' : 'properties')}>Danh sách</Button>{role === 'landlord' && <Button icon="pencil" onClick={() => openDialog('room', { id: r.id })}>Sửa phòng</Button>}{role === 'tenant' && p && <Button icon="heart" aria-pressed={saved} onClick={() => toggleFavorite(p.id)}>{saved ? 'Đã lưu' : 'Lưu tin'}</Button>}</PageHeader>
+  return <><PageHeader title={p?.title || r.title} description={`${r.code} · ${h.address}`}><Button icon="arrow-left" onClick={() => navigate(role === 'tenant' ? 'discover' : route.view === 'detail' ? 'listings' : 'properties')}>Danh sách</Button>{role === 'landlord' && <Button icon="pencil" onClick={() => openDialog('room', { id: r.id })}>Sửa phòng</Button>}{role === 'tenant' && p && <Button icon="heart" aria-pressed={saved} onClick={() => toggleFavorite(p.id)}>{saved ? 'Đã lưu' : 'Lưu tin'}</Button>}</PageHeader>
     <div className="detail-layout"><div>
-      {p?.photo && <img className="detail-image" src={asset(p.photo)} alt={p.title || r.title} />}
-      <div className="detail-info"><div><span className="muted tiny">Diện tích</span><strong>{r.area} m²</strong></div><div><span className="muted tiny">Sức chứa</span><strong>{r.capacity} người</strong></div><div><span className="muted tiny">Khoảng cách</span><strong>{r.distance == null ? 'Chưa có' : `${r.distance} km`}</strong></div></div>{route.view === 'room-detail' && <div className="section-bar"><Tabs value={tab} onChange={setTab} items={role === 'landlord' ? [['overview', 'Tổng quan'], ['posts', 'Tin đăng'], ['residents', 'Người ở'], ['services', 'Dịch vụ']] : [['overview', 'Tổng quan'], ['posts', 'Tin đăng'], ['services', 'Dịch vụ']]} /></div>}{tab === 'overview' && <><Section title="Về căn phòng này"><PostContent content={p?.description || r.description} /><p className="muted tiny">{h.name} · {h.address}</p></Section><Section title="Những tiện ích dành cho bạn"><div className="amenity-list">{(p?.amenities || r.amenities).map(a => <span key={a}>{a}</span>)}</div></Section></>}{(tab === 'overview' || tab === 'services') && <Section title="Dịch vụ áp dụng"><div className="flat-surface padded">{services.length ? services.map(s => <div className="list-row" key={s.id}><strong>{s.name}</strong><span>{money(s.override ?? s.price)} / {s.unit}</span></div>) : <Empty title="Chưa có dịch vụ" />}</div></Section>}{tab === 'overview' && <Section title="Đánh giá phòng" action={stay && <Button onClick={() => openDialog('review', { roomId: r.id, contractId: stay.contractId, memberId: stay.id })}>Viết đánh giá</Button>}><div className="flat-surface padded">{data.reviews.map(v => <div className="list-row" key={v.id}><div><strong>{v.reviewerDisplayName} · {v.rating}/5</strong><p>{v.content}</p></div>{role === 'admin' && <Button onClick={() => openDialog('moderate-review', { id: v.id })}>Ẩn đánh giá</Button>}</div>)}{!data.reviews.length && <Empty title="Chưa có đánh giá" />}</div></Section>}{tab === 'posts' && <Section title="Tin đăng của phòng" action={role === 'landlord' && <Button variant="primary" icon="plus" onClick={() => openDialog('listing', { roomId: r.id })}>Tạo tin</Button>}><Table rows={data.posts.filter(post => post.roomId === r.id && (role !== 'tenant' || post.status === 'APPROVED'))} columns={[{ label: 'Tiêu đề', key: 'title' }, { label: 'Trạng thái', render: p => <Badge status={p.status} /> }, { actions: true, render: p => <Button variant="small" onClick={() => navigate('detail', p.id)}>Xem tin</Button> }]} /></Section>}{tab === 'residents' && <Section title="Người đang ở"><div className="flat-surface padded">{data.contracts.filter(c => c.roomId === r.id).flatMap(c => c.members.filter(m => m.status === 'ACTIVE')).map(m => <div className="list-row" key={m.id}><div><strong>{m.name}</strong><small>Vào ở {dateLabel(m.moveIn)}</small></div><Badge status="ACTIVE" /></div>)}</div></Section>}</div><aside className="detail-sidebar"><div className="eyebrow">Không gian của bạn</div><div className="price">{shortMoney(r.price)}<small> / tháng</small></div><p className="muted tiny">Tiền cọc {money(r.deposit)}</p><Badge status={r.status} /><div className="list-row"><Avatar id={h.ownerId} /><div className="owner-copy"><strong>{person(h.ownerId).name}</strong><small>Chủ trọ · {h.name}</small></div></div>{role === 'tenant' && <div className="stack"><Button variant="primary" icon="message-circle" onClick={chat}>Nhắn tin với chủ trọ</Button><Button icon="calendar-plus" disabled={r.status !== 'AVAILABLE'} onClick={() => openDialog('viewing', { roomId: r.id, postId: p?.id })}>Đề nghị lịch xem</Button><Button icon="share-2" onClick={() => openDialog('share-post', { postId: p?.id || data.posts.find(p => p.roomId === r.id)?.id })}>Chia sẻ cho bạn ghép</Button><Button variant="text-button" icon="flag" onClick={() => openDialog('report', { postId: p?.id, roomId: r.id })}>Báo cáo tin đăng</Button></div>}</aside></div></>;
+      {p && <PostGallery key={p.id} post={p} />}
+      <div className="detail-info"><div><span className="muted tiny">Diện tích</span><strong>{r.area} m²</strong></div><div><span className="muted tiny">Sức chứa</span><strong>{r.capacity} người</strong></div><div><span className="muted tiny">Khoảng cách</span><strong>{r.distance == null ? 'Chưa có' : `${r.distance} km`}</strong></div></div>{route.view === 'room-detail' && <div className="section-bar"><Tabs value={tab} onChange={setTab} items={role === 'landlord' ? [['overview', 'Tổng quan'], ['posts', 'Tin đăng'], ['residents', 'Người ở'], ['services', 'Dịch vụ']] : [['overview', 'Tổng quan'], ['posts', 'Tin đăng'], ['services', 'Dịch vụ']]} /></div>}{tab === 'overview' && <>{p ? (p.description && <Section title="Mô tả thêm"><PostContent content={p.description} /></Section>) : <Section title="Về căn phòng này"><PostContent content={r.description} /><p className="muted tiny">{h.name} · {h.address}</p></Section>}<Section title="Những tiện ích dành cho bạn"><div className="amenity-list">{(p?.amenities || r.amenities).map(a => <span key={a}>{a}</span>)}</div></Section></>}{(tab === 'overview' || tab === 'services') && <Section title="Dịch vụ áp dụng"><div className="flat-surface padded">{services.length ? services.map(s => <div className="list-row" key={s.id}><strong>{s.name}</strong><span>{money(s.override ?? s.price)} / {s.unit}</span></div>) : <Empty title="Chưa có dịch vụ" />}</div></Section>}{tab === 'overview' && <Section title="Đánh giá phòng" action={stay && <Button onClick={() => openDialog('review', { roomId: r.id, contractId: stay.contractId, memberId: stay.id })}>Viết đánh giá</Button>}><div className="flat-surface padded">{data.reviews.map(v => <div className="list-row" key={v.id}><div><strong>{v.reviewerDisplayName} · {v.rating}/5</strong><p>{v.content}</p></div>{role === 'admin' && <Button onClick={() => openDialog('moderate-review', { id: v.id })}>Ẩn đánh giá</Button>}</div>)}{!data.reviews.length && <Empty title="Chưa có đánh giá" />}</div></Section>}{tab === 'posts' && <Section title="Tin đăng của phòng" action={role === 'landlord' && <Button variant="primary" icon="plus" onClick={() => openDialog('listing', { roomId: r.id })}>Tạo tin</Button>}><Table rows={data.posts.filter(post => post.roomId === r.id && (role !== 'tenant' || post.status === 'APPROVED'))} columns={[{ label: 'Tiêu đề', key: 'title' }, { label: 'Trạng thái', render: p => <Badge status={p.status} /> }, { actions: true, render: p => <Button variant="small" onClick={() => navigate('detail', p.id)}>Xem tin</Button> }]} /></Section>}{tab === 'residents' && <Section title="Người đang ở"><div className="flat-surface padded">{data.contracts.filter(c => c.roomId === r.id).flatMap(c => c.members.filter(m => m.status === 'ACTIVE')).map(m => <div className="list-row" key={m.id}><div><strong>{m.name}</strong><small>Vào ở {dateLabel(m.moveIn)}</small></div><Badge status="ACTIVE" /></div>)}</div></Section>}</div><aside className="detail-sidebar"><div className="eyebrow">Không gian của bạn</div><div className="price">{shortMoney(r.price)}<small> / tháng</small></div><p className="muted tiny">Tiền cọc {money(r.deposit)}</p><Badge status={r.status} /><div className="list-row"><Avatar id={h.ownerId} /><div className="owner-copy"><strong>{person(h.ownerId).name}</strong><small>Chủ trọ · {h.name}</small></div></div>{role === 'tenant' && <div className="stack"><Button variant="primary" icon="message-circle" onClick={chat}>Nhắn tin với chủ trọ</Button><Button icon="calendar-plus" disabled={r.status !== 'AVAILABLE'} onClick={() => openDialog('viewing', { roomId: r.id, postId: p?.id })}>Đề nghị lịch xem</Button><Button icon="share-2" onClick={() => openDialog('share-post', { postId: p?.id || data.posts.find(p => p.roomId === r.id)?.id })}>Chia sẻ cho bạn ghép</Button><Button variant="text-button" icon="flag" onClick={() => openDialog('report', { postId: p?.id, roomId: r.id })}>Báo cáo tin đăng</Button></div>}</aside></div></>;
 }
 
 export function Properties() {
@@ -118,8 +120,55 @@ export function Services() {
     ]} /></Section><Section title="Áp dụng theo phòng">{selectedRoom ? <><Field label="Chọn phòng"><select value={selectedRoom.id} onChange={e => setRoomId(e.target.value)}>{rooms.map(r => <option key={r.id} value={r.id}>{r.code} · {r.title}</option>)}</select></Field><div className="flat-surface padded service-application">{services.map(s => { const applied = data.roomServices.find(x => x.roomId === selectedRoom.id && x.serviceId === s.id); return <div className="checkbox-row" key={s.id}><input type="checkbox" aria-label={`Áp dụng ${s.name}`} checked={!!applied?.active} disabled={!s.active} onChange={e => { const active = e.target.checked; run(() => execute(() => send(`/rooms/${selectedRoom.id}/service-settings/${s.id}`, { active }, 'PUT'))); }} /><div><strong>{s.name}</strong><small>{applied?.override != null ? 'Giá riêng' : 'Theo nhà'} {money(applied?.override ?? s.price)} / {s.unit}</small></div>{applied?.active && <Button variant="small" onClick={() => openDialog('service-price', { serviceId: s.id, roomId: selectedRoom.id })}>Giá riêng</Button>}</div>; })}</div></> : <Empty title="Chưa có phòng">Thêm phòng trước khi áp dụng dịch vụ.</Empty>}</Section></div></>;
 }
 
+function ListingCard({ post, date }) {
+  const { room, house, openDialog, navigate } = useApp();
+  const r = room(post.roomId);
+  const houseName = house(post.houseId)?.name;
+  const photo = post.photo || post.images?.[0];
+  const view = () => navigate('detail', post.id);
+  const hidden = post.status === 'HIDDEN';
+  const visibilityTitle = hidden ? 'Khôi phục tin' : 'Ẩn tin đăng';
+  const toggleVisibility = () => openDialog('decision', {
+    collection: 'posts', id: post.id, status: hidden ? 'APPROVED' : 'HIDDEN', title: visibilityTitle, reason: true,
+  });
+
+  return <article className="property-card listing-card" data-post-id={post.id} aria-label={post.title}>
+    <div className="property-media">
+      <button type="button" className="photo-link" onClick={view} aria-label={'Xem ' + post.title}>
+        <img src={asset(photo)} alt="" loading="lazy" onError={e => { e.currentTarget.src = asset(); }} />
+      </button>
+      <Badge status={post.status} />
+      {post.images?.length > 1 && <span className="listing-photo-count">{post.images.length} ảnh</span>}
+    </div>
+    <div className="property-body">
+      <div className="property-location">
+        <Icon name="building-2" /><span title={houseName}>{houseName}</span>
+        {r?.code && <strong>Phòng {r.code}</strong>}
+      </div>
+      <h2 className="property-title"><button type="button" onClick={view} title={post.title}>{post.title}</button></h2>
+      <div className="property-meta">
+        {r?.area != null && <span><Icon name="panel-top" />{r.area} m²</span>}
+        {r?.capacity != null && <span><Icon name="users" />{r.capacity} người</span>}
+        {post.createdAt && <span title="Ngày tạo"><Icon name="calendar-days" /><time dateTime={post.createdAt}>{date.format(new Date(post.createdAt))}</time></span>}
+      </div>
+      {post.rejectionReason && <details className="listing-reason"><summary>Lý do từ chối</summary>{post.rejectionReason}</details>}
+      <div className="property-foot">
+        <div className="price">{r?.price != null ? money(r.price) : '—'}<small> / tháng</small></div>
+        <div className="listing-actions">
+          <button className="icon-button" type="button" aria-label="Xem tin" title="Xem tin" onClick={view}><Icon name="eye" /></button>
+          <button className="icon-button" type="button" aria-label="Sửa tin" title="Sửa tin" onClick={() => openDialog('listing', { id: post.id })}><Icon name="pencil" /></button>
+          {(hidden || post.status === 'APPROVED') &&
+            <button className="icon-button" type="button" aria-label={visibilityTitle} title={visibilityTitle} onClick={toggleVisibility}>
+              <Icon name={hidden ? 'rotate-ccw' : 'eye-off'} />
+            </button>}
+        </div>
+      </div>
+    </div>
+  </article>;
+}
+
 export function Listings() {
-  const { data, me, room, house, openDialog, navigate, route, setListQuery, loading } = useApp();
+  const { data, me, house, openDialog, route, setListQuery, loading } = useApp();
   const resultsRef = useRef(null);
   const { status, houseId = '', roomId = '', createdFrom = '', createdTo = '' } = route.listQuery;
   const houses = ownHouses(data, me);
@@ -153,13 +202,9 @@ export function Listings() {
         onClick={() => setListQuery({ houseId: '', roomId: '', createdFrom: '', createdTo: '' })}>Xóa lọc nhà, phòng và ngày</Button>}
     </div>
     <div className="listing-results" ref={resultsRef}>
-      <Table rows={rows} empty="Không có tin đăng phù hợp" columns={[
-        { label: 'Tin đăng', render: p => <div className="room-row"><img src={asset(p.photo)} alt="" /><div><strong>{p.title}</strong><span className="cell-sub">{house(p.houseId)?.name} · {room(p.roomId)?.code}</span></div></div> },
-        { label: 'Ngày tạo', render: p => p.createdAt ? date.format(new Date(p.createdAt)) : '—' },
-        { label: 'Giá thuê', render: p => money(room(p.roomId)?.price) },
-        { label: 'Trạng thái', render: p => <><Badge status={p.status} />{p.rejectionReason && <span className="cell-sub">{p.rejectionReason}</span>}</> },
-        { actions: true, render: p => <div className="table-actions"><Button variant="small" onClick={() => navigate('detail', p.id)}>Xem</Button><Button variant="small" onClick={() => openDialog('listing', { id: p.id })}>Sửa</Button>{p.status === 'APPROVED' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'HIDDEN', title: 'Ẩn tin đăng', reason: true })}>Ẩn</Button>}{p.status === 'HIDDEN' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'APPROVED', title: 'Khôi phục tin', reason: true })}>Khôi phục</Button>}</div> },
-      ]} />
+      {rows.length ? <div className="listing-grid">
+        {rows.map(post => <ListingCard key={post.id} post={post} date={date} />)}
+      </div> : <Empty title="Không có tin đăng phù hợp" />}
       <TablePagination resultsRef={resultsRef} />
     </div>
   </>;
@@ -173,17 +218,23 @@ export function ViewingProposalActions({ viewing: v }) {
 export function ViewingActions({ viewing: v }) {
   const { role, me, patch, openDialog } = useApp();
   if (role === 'landlord' ? v.ownerId !== me : v.tenantId !== me) return null;
-  return <>{v.status === 'SCHEDULED' && <>{role === 'landlord' && <><Button variant="small primary" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'COMPLETED', title: 'Xác nhận đã xem phòng' })}>Đã đến xem</Button><Button variant="small" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'NO_SHOW', title: 'Ghi nhận không đến' })}>Không đến</Button></>}<Button variant="small" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'CANCELLED', title: 'Hủy lịch xem', reason: true })}>Hủy lịch</Button></>}
+  function confirmAttendance(outcome) {
+    const warning = attendanceWarning(outcome, v);
+    if (warning) return openDialog('viewing-warning', warning);
+    openDialog('decision', {
+      collection: 'viewings', id: v.id,
+      status: outcome === 'ATTENDED' ? 'COMPLETED' : 'NO_SHOW',
+      title: outcome === 'ATTENDED' ? 'Xác nhận đã xem phòng' : 'Ghi nhận không đến',
+    });
+  }
+  return <>{v.status === 'SCHEDULED' && <>
+    {role === 'landlord' && <>
+      <Button variant="small primary" onClick={() => confirmAttendance('ATTENDED')}>Đã đến xem</Button>
+      <Button variant="small" onClick={() => confirmAttendance('NO_SHOW')}>Không đến</Button>
+    </>}
+    <Button variant="small" onClick={() => openDialog('decision', { collection: 'viewings', id: v.id, status: 'CANCELLED', title: 'Hủy lịch xem', reason: true })}>Hủy lịch</Button>
+  </>}
     {v.status === 'COMPLETED' && v.decision === 'WAITING' && role === 'tenant' && <><Button variant="small primary" onClick={() => patch('viewings', v.id, { decision: 'AGREED' })}>Đồng ý thuê</Button><Button variant="small" onClick={() => patch('viewings', v.id, { decision: 'DECLINED' })}>Không thuê</Button></>}
     {v.status === 'COMPLETED' && v.decision === 'AGREED' && role === 'tenant' && <Button variant="small" onClick={() => patch('viewings', v.id, { decision: 'WITHDRAWN' })}>Rút quyết định thuê</Button>}
     {v.status === 'COMPLETED' && v.decision === 'AGREED' && role === 'landlord' && <Button variant="small primary" onClick={() => openDialog('contract', { viewingId: v.id, roomId: v.roomId })}>Lập hợp đồng</Button>}</>;
-}
-
-export function Viewings() {
-  const { data, route, role, me, room, person, openDialog, setListQuery } = useApp();
-  const tab = route.listQuery.status || 'all';
-  const visible = list => list.filter(v => role === 'landlord' ? v.ownerId === me : v.tenantId === me);
-  const proposals = visible(data.viewingProposals);
-  const rows = visible(data.viewings);
-  return <><PageHeader title="Lịch xem phòng" description="Một cuộc hẹn nhỏ, một khởi đầu mới.">{role === 'landlord' && <Button variant="primary" icon="plus" onClick={() => openDialog('viewing')}>Tạo lịch xem</Button>}</PageHeader>{proposals.length > 0 && <Section title="Đề nghị lịch xem"><Table rows={proposals} columns={[{ label: 'Phòng', render: v => room(v.roomId)?.code }, { label: 'Lịch đề nghị', render: v => `${v.time} · ${dateLabel(v.date)}` }, { label: 'Người thuê', render: v => person(v.tenantId).name }, { label: 'Trạng thái', render: v => <Badge status={v.status} /> }, { actions: true, render: v => <div className="table-actions"><ViewingProposalActions viewing={v} /></div> }]} /></Section>}<div className="filter-bar"><Tabs value={tab} onChange={value => setListQuery({ status: value === 'all' ? '' : value })} items={ [['all', 'Tất cả'], ['SCHEDULED', 'Sắp tới'], ['COMPLETED', 'Đã xem'], ['CANCELLED', 'Đã hủy']] } /></div><Table rows={rows} columns={[{ label: 'Phòng', render: v => <><strong>{room(v.roomId)?.code}</strong><span className="cell-sub">{room(v.roomId)?.title}</span></> }, { label: 'Thời gian', render: v => <><strong>{v.time}</strong><span className="cell-sub">{dateLabel(v.date)}</span></> }, { label: role === 'landlord' ? 'Người thuê' : 'Chủ trọ', render: v => person(role === 'landlord' ? v.tenantId : v.ownerId).name }, { label: 'Trạng thái', render: v => <><Badge status={v.status} />{v.status === 'COMPLETED' && <span className="cell-sub"><Badge status={v.decision} /></span>}{v.reason && <span className="cell-sub">{v.reason}</span>}</> }, { actions: true, render: v => <div className="table-actions"><ViewingActions viewing={v} /></div> }]} /></>;
 }

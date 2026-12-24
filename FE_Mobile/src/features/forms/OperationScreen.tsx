@@ -391,7 +391,7 @@ export function OperationScreen({
                 ),
             };
             if (e.id === "API-116") {
-                await downloadResidents(client);
+                await downloadResidents(client, String(body.houseId));
                 notify("Đã chuẩn bị tệp danh sách người ở.");
                 navigation.goBack();
                 return;
@@ -600,6 +600,7 @@ export function OperationScreen({
                             {roomDetail.error && <ErrorState error={roomDetail.error} retry={roomDetail.refresh} />}
                             <NewContractFields viewings={eligibleViewings} templates={templates} viewingId={viewingId}
                                 template={template} terms={contractTerms} rent={contractRent}
+                                appliedTemplateId={appliedTemplateId ?? defaultTemplateId}
                                 roomCode={typeof contractRoom?.code === "string" ? contractRoom.code : undefined}
                                 values={values} errors={errors} disabled={busy || attempt.current.uncertain || waitingForTemplates}
                                 needsTemplate={needsTemplate} onTemplate={chooseContractTemplate} onChange={setFormField}
@@ -815,6 +816,7 @@ export function OperationScreen({
                 title={
                     attempt.current.uncertain
                         ? "Thử lại cùng nội dung"
+                        : e.id === "API-116" ? "Tải tệp CSV"
                         : acceptingViewing ? "Xác nhận lịch hẹn"
                         : invitingRoommate ? "Đồng ý và gửi lời mời"
                         : newContract ? "Gửi hợp đồng xác nhận"

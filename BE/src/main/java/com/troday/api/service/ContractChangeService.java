@@ -12,6 +12,7 @@ import com.troday.api.exception.DomainException;
 import com.troday.api.exception.Failure;
 import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ContractChangeQueries;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -161,7 +162,7 @@ public class ContractChangeService {
         try {
             BigDecimal amount =
                     terms.hasNonNull(field)
-                            ? new BigDecimal(terms.get(field).asText())
+                            ? InputNumbers.money(terms.get(field), field)
                             : defaultAmount;
             if (amount.signum() >= 0
                     && amount.scale() <= 2

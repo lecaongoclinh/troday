@@ -1,3 +1,4 @@
+import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import {
     ScrollView,
@@ -17,6 +18,7 @@ import type { RecordValue } from "../../api/types";
 import { isRecord, resourceEtag } from "../../api/types";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../contexts/AppContext";
+import { ResidentsScreen } from "./ResidentsScreen";
 import { useApi } from "../../hooks/useApi";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { endpoint, allowed } from "../../api/catalog";
@@ -38,11 +40,11 @@ import {
     ResourceCard,
 } from "../../components/DataView";
 import { money } from "../../utils/format";
+import { CurrentHomeCard } from "../../components/ResourceCards";
 import { DashboardOverview } from "../../components/DashboardOverview";
 import { InlineActions } from "../../components/ManagementCard";
-import { canInviteRoommate, inviteRoommateTitle, listActions } from "../resource-actions";
+import { canInviteRoommate, listActions } from "../resource-actions";
 import { displayValue } from "../forms/labels";
-import { WorkflowActions } from "../../components/WorkflowActions";
 import { QuickActionButton } from "../../components/QuickActionButton";
 import { NotificationCard } from "../../components/NotificationCard";
 import { InvitationResponse, RoommateInvitation } from "../../components/RoommateInvitation";
@@ -50,6 +52,7 @@ import { ViewingActions, viewingActionsAvailable } from "../../components/Viewin
 import { actionTitle, profileFormValues } from "../interaction";
 import { useListPreviews } from "../../hooks/useListPreviews";
 import {
+    currentHome,
     conversationName,
     roomName,
     messagePreview,
@@ -70,6 +73,31 @@ const roomSortOptions = [
     ["rentDesc", "Giá cao đến thấp"],
     ["areaDesc", "Diện tích lớn nhất"],
 ] as const;
+
+function FeatureTabs({ children, accessory, showFirst }: {
+    children: React.ReactNode; accessory?: React.ReactNode; showFirst?: boolean;
+}) {
+    const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+    React.useEffect(() => {
+        if (showFirst) scroll.current?.scrollTo({ x: 0, animated: true });
+    }, [showFirst]);
+    const bar = { gap: 4, padding: 4, backgroundColor: "#E9EFEB", borderRadius: 12 };
+    return (
+        <View style={ui.row}>
+            <ScrollView
+                ref={scroll}
+                testID={accessory ? "roommate-tabs" : undefined}
+                horizontal
+                style={{ flex: 1, minWidth: 0, borderRadius: 12 }}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={bar}
+            >
+                {children}
+            </ScrollView>
+            {accessory}
+        </View>
+    );
+}
 
 async function roomSearchWithLocation(values: RecordValue, q: string) {
     const params = validateQuickRoomSearch(roomSearchParams({ ...values, q }));
@@ -134,20 +162,25 @@ export function FeatureScreen({
     const e = endpoint(read);
     const query: RecordValue = {
         ...(filters.useSavedSearch ? { useSavedSearch: true } : filters),
+        ...(feature === "invoices" && app.role === "tenant" ? { audience: "tenant" } : {}),
         ...(feature === "roommates" && read === 71 ? { direction: invitationDirection } : {}),
         ...(feature === "discover" && read === 57 && roomSort ? { sort: roomSort } : {}),
         ...(e.pagination === "page" && feature !== "chats"
             ? { page, pageSize: read === 180 ? 10 : 20 }
             : {}),
     };
-    const state = useApi(feature === "files" || restoring ? null : read, {
+    const houseResidents = feature === "residents" && app.role === "landlord" && !!app.user;
+    const state = useApi(feature === "files" || houseResidents || restoring ? null : read, {
         query,
         all: feature === "verifications" || feature === "chats",
     });
     useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     // An active stay can outlast the lease. Only invitations require an active contract.
-    const tenantContracts = useApi((feature === "roommates" || feature === "changes") && app.role === "tenant" ? 101 : null,
-        { query: feature === "changes" ? { status: "ACTIVE" } : undefined, all: true });
+    const showHome = feature === "contracts" && app.role === "tenant" && !!app.user;
+    const tenantContracts = useApi((feature === "roommates" || feature === "changes" || showHome) && app.role === "tenant" ? 101 : null,
+        { query: feature === "roommates" ? undefined : { status: "ACTIVE" }, all: true });
+    const home = showHome && (currentHome(tenantContracts.result?.data, app.user?.id)
+        ?? currentHome(state.result?.data, app.user?.id));
     const canInvite = Array.isArray(tenantContracts.result?.data) && tenantContracts.result.data.filter(isRecord)
         .some(item => canInviteRoommate(item, app.user?.id, app.role));
     const favorites = useApi(
@@ -338,7 +371,7 @@ export function FeatureScreen({
                   ["UNPAID", "Chưa thanh toán"],
                   ["OVERDUE", "Quá hạn"],
                   ["PAID", "Đã thanh toán"],
-                  ["DRAFT", "Bản nháp"],
+                  ...(app.role === "landlord" ? [["DRAFT", "Bản nháp"] as [string, string]] : []),
                   ["CANCELLED", "Đã hủy"],
               ]
             : feature === "verifications"
@@ -413,10 +446,10 @@ export function FeatureScreen({
             ...options,
         });
     }
-    function footerFor(item: RecordValue) {
+    function footerFor(item: RecordValue, endpointId = read) {
         if ((read === 91 || read === 95) && viewingActionsAvailable(item, app.user?.id, app.role, read === 91))
             return <ViewingActions key={String(item.id)} viewing={item} proposal={read === 91} navigation={navigation} />;
-        const allowedActions = listActions(feature, read, item, app.user?.id, app.role)
+        const allowedActions = listActions(feature, endpointId, item, app.user?.id, app.role)
             .filter((action) =>
                 allowed(endpoint(action.id), app.user?.roles ?? [], app.role),
             );
@@ -468,6 +501,7 @@ export function FeatureScreen({
         if (read === 117) return "join";
         return config.kind;
     }
+    if (houseResidents) return <ResidentsScreen footerFor={footerFor} initialStatus={initialStatus} />;
     if (feature === "profile")
         return (
             <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
@@ -605,7 +639,6 @@ export function FeatureScreen({
                         />
                     </>
                 )}
-                <WorkflowActions feature="profile" />
                 <Text style={ui.eyebrow}>Thiết lập</Text>
                 <Pressable
                     accessibilityRole="button"
@@ -669,7 +702,10 @@ export function FeatureScreen({
             refreshControl={
                 <RefreshControl
                     refreshing={state.loading && !!state.result}
-                    onRefresh={state.refresh}
+                    onRefresh={() => {
+                        state.refresh();
+                        if (showHome) tenantContracts.refresh();
+                    }}
                     tintColor={colors.teal}
                 />
             }
@@ -940,14 +976,14 @@ export function FeatureScreen({
                             secondary={roomSort !== key} onPress={() => { setRoomSort(key); setPage(1); }} />)}
                     </ScrollView>
                 </>
-            ) : feature === "dashboard" ? null : (
+            ) : feature === "dashboard" || feature === "roommates" ? null : (
                 <Heading
                     title={config.title}
                     description={config.subtitle}
                     compact={route.name === "Feature"}
                     accessory={refreshAction}
                     action={
-                        createAllowed && feature !== "roommates" ? (
+                        createAllowed ? (
                             <Button
                                 compact
                                 title={
@@ -956,15 +992,7 @@ export function FeatureScreen({
                                         : actionTitle(endpoint(create))
                                 }
                                 icon="plus"
-                                onPress={() => {
-                                    operation(
-                                        create as number,
-                                        {},
-                                        {},
-                                        undefined,
-                                        create === 63,
-                                    );
-                                }}
+                                onPress={() => operation(create)}
                             />
                         ) : undefined
                     }
@@ -977,33 +1005,19 @@ export function FeatureScreen({
                     onPress={() => navigation.navigate("InvoiceBatch")}
                 />
             )}
-            {feature === "residents" && app.role === "landlord" && app.user && (
-                <Button secondary icon="download" title="Xuất danh sách" onPress={() => operation(116)} />
-            )}
             {feature === "contracts" && app.role === "landlord" && app.user && (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                     <Button compact secondary title="Xem mẫu hợp đồng" onPress={() => navigation.navigate("Feature", { feature: "templates" })} />
                     <Button compact secondary title="Nhập hợp đồng giấy" onPress={() => operation(113)} />
                 </View>
             )}
-            {feature === "contracts" && app.role === "tenant" && app.user && (
+            {home && <CurrentHomeCard contract={home} />}
+            {showHome && (
                 <Button secondary title="Yêu cầu vào ở" onPress={() => navigation.navigate("Feature", { feature: "changes" })} />
             )}
-            {feature === "roommates" && canInvite && (
-                <Button title={inviteRoommateTitle} icon="user-plus" onPress={() => operation(118)} />
-            )}
             {config.alternate && (
-                <ScrollView
-                    horizontal
-                    style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }}
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{
-                        gap: 4,
-                        padding: 4,
-                        backgroundColor: "#E9EFEB",
-                        borderRadius: 12,
-                    }}
-                >
+                <FeatureTabs accessory={feature === "roommates" ? refreshAction : undefined}
+                    showFirst={feature === "roommates" && read === 68}>
                     {(feature === "viewings"
                         ? [
                               { id: 95, title: "Tất cả", status: "" },
@@ -1028,13 +1042,7 @@ export function FeatureScreen({
                                   ...item,
                                   status: "",
                                   title:
-                                      feature === "roommates"
-                                          ? ((
-                                                {
-                                                    62: "Hồ sơ",
-                                                } as Record<number, string>
-                                            )[item.id] ?? item.title)
-                                          : feature === "verifications"
+                                      feature === "verifications"
                                             ? item.id === 12
                                                 ? "Danh tính"
                                                 : "Chủ trọ"
@@ -1068,16 +1076,18 @@ export function FeatureScreen({
                                 minHeight: 40,
                                 paddingVertical: 10,
                                 paddingHorizontal: 12,
+                                justifyContent: "center",
                                 backgroundColor:
                                     isTabSelected(item)
                                         ? colors.white
                                         : "transparent",
                             }}
                         >
-                            <Text
+                            <Text numberOfLines={1}
                                 style={{
                                     fontFamily: fonts.medium,
                                     fontSize: 12,
+                                    textAlign: "center",
                                     color:
                                         isTabSelected(item)
                                             ? colors.teal
@@ -1088,7 +1098,7 @@ export function FeatureScreen({
                             </Text>
                         </Pressable>
                     ))}
-                </ScrollView>
+                </FeatureTabs>
             )}
             {!!statusOptions.length && (
                 <ScrollView
@@ -1171,7 +1181,8 @@ export function FeatureScreen({
             {read === 62 && (state.result || state.error?.status === 404) ? (
                 <RoommateProfilePanel profile={state} contracts={tenantContracts} onSaved={() => { setTab(68); setPage(1); }} />
             ) : read === 68 && (state.result || state.error?.status === 404) ? (
-                <RoommateSwipePanel state={state} onOpen={openItem} onEdit={() => { setTab(62); setPage(1); }} />
+                <RoommateSwipePanel state={state}
+                    onOpen={openItem} onEdit={() => { setFilters({}); setTab(62); setPage(1); }} />
             ) : restoring || (state.loading && !state.result) ? (
                 <Loading />
             ) : state.error ? (
@@ -1330,7 +1341,6 @@ export function FeatureScreen({
                     />
                 </View>
             )}
-            <WorkflowActions feature={feature} />
             <Modal
                 transparent
                 visible={filterOpen}
@@ -1375,12 +1385,10 @@ export function FeatureScreen({
                                     accessibilityLabel={f.title}
                                     style={ui.input}
                                     value={String(draftFilters[f.key] ?? "")}
-                                    onChangeText={(v) =>
-                                        setDraftFilters((x) => ({
-                                            ...x,
-                                            [f.key]: v,
-                                        }))
-                                    }
+                                    onChangeText={value => updateDraft(
+                                        f.key === "amenities" ? undefined : inputKind("decimal", f.key),
+                                        value, next => setDraftFilters(current => ({ ...current, [f.key]: next })),
+                                    )}
                                     keyboardType={
                                         f.key === "amenities"
                                             ? "default"

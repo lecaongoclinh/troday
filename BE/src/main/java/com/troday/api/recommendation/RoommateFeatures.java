@@ -12,6 +12,7 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -19,9 +20,42 @@ public final class RoommateFeatures {
 
     public record Direction(double score, double coverage, int compared) {}
 
-    public record Pair(double[] values, List<String> explanations) {}
+    public record Pair(double[] values, List<String> explanations, Direction viewer) {}
 
     private RoommateFeatures() {}
+
+    public static boolean compatibleProfiles(
+            RoommateProfile a, String genderA, RoommateProfile b, String genderB) {
+        return compatibleHousing(a, b)
+                && acceptsGender(a.getPreferredGender(), genderB)
+                && acceptsGender(b.getPreferredGender(), genderA);
+    }
+
+    private static boolean compatibleHousing(RoommateProfile a, RoommateProfile b) {
+        return a.getHousingStatus() != null
+                && b.getHousingStatus() != null
+                && ("NO_ACCOMMODATION".equals(a.getHousingStatus())
+                        || "NO_ACCOMMODATION".equals(b.getHousingStatus()));
+    }
+
+    public static String genderCode(String value) {
+        String code = value == null ? "" : value.strip().toUpperCase(Locale.ROOT);
+        return switch (code) {
+            case "NAM" -> "MALE";
+            case "NỮ" -> "FEMALE";
+            case "GIỚI TÍNH THỨ BA", "PHI NHỊ NGUYÊN" -> "NON_BINARY";
+            default -> code;
+        };
+    }
+
+    private static boolean acceptsGender(String preferred, String actual) {
+        String wanted = genderCode(preferred);
+        return switch (wanted) {
+            case "", "ANY" -> true;
+            case "MALE", "FEMALE", "NON_BINARY" -> wanted.equals(genderCode(actual));
+            default -> false;
+        };
+    }
 
     public static boolean compatible(
             Map<Long, Preference> preferences, Map<Long, Preference> candidate) {
@@ -87,11 +121,7 @@ public final class RoommateFeatures {
                                                                 a.getAvailableFrom(),
                                                                 b.getAvailableFrom()))
                                                 / 30.0);
-        boolean housing =
-                a.getHousingStatus() != null
-                        && b.getHousingStatus() != null
-                        && ("NO_ACCOMMODATION".equals(a.getHousingStatus())
-                                || "NO_ACCOMMODATION".equals(b.getHousingStatus()));
+        boolean housing = compatibleHousing(a, b);
         Direction ab = direction(first, second), ba = direction(second, first);
         var explanations = new ArrayList<String>();
         if (budget > 0) explanations.add("Khoảng ngân sách có phần giao nhau");
@@ -114,7 +144,7 @@ public final class RoommateFeatures {
                     (ab.coverage() + ba.coverage()) / 2,
                     ab.compared() + ba.compared()
                 },
-                explanations);
+                explanations, ab);
     }
 
     static double overlap(BigDecimal a, BigDecimal b, BigDecimal c, BigDecimal d) {

@@ -1,101 +1,135 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { isOnListPage } from '../data/api';
-import { dateLabel, money, visibleContracts } from '../data/selectors';
-import OccupantJoinRequests from '../components/OccupantJoinRequests';
-import { Badge, Button, Icon, PageHeader, Section, Table, Tabs } from '../components/ui';
+import { contractLocation, dateLabel, money, visibleContracts } from '../data/selectors';
+import { useOccupantJoinRequests } from '../components/OccupantJoinRequests';
+import ListControls from '../components/ListControls';
+import { Badge, Button, Icon, PageHeader, Table, Tabs } from '../components/ui';
+
+const changeTypes = { RENEWAL: 'Gia hạn hợp đồng', TRANSFER: 'Chuyển phòng', TERMINATION: 'Kết thúc hợp đồng' };
+const changeStates = {
+  PENDING: 'Chờ chủ trọ duyệt', APPROVED_WAITING_CONFIRMATION: 'Chờ người thuê xác nhận',
+  READY_TO_APPLY: 'Đủ xác nhận · Chờ áp dụng', COMPLETED: 'Đã áp dụng', EXPIRED: 'Hết hạn',
+};
+const openChanges = ['PENDING', 'APPROVED_WAITING_CONFIRMATION', 'READY_TO_APPLY'];
+const openJoins = ['PENDING_CONSENT', 'PENDING_LANDLORD', 'APPROVED'];
+
+function RequestGroup({ title, icon, rows, pending, children, empty, note }) {
+  const [expanded, setExpanded] = useState(false);
+  const current = rows.filter(row => pending.includes(row.status));
+  const history = rows.filter(row => !pending.includes(row.status));
+  const ordered = [...current, ...history];
+  return <section className="contract-requests">
+    <h2><Icon name={icon} />{title}<span>{rows.length}</span></h2>
+    {note && <small>{note}</small>}
+    {!rows.length && <p>{empty}</p>}
+    {(expanded ? ordered : ordered.slice(0, 1)).map(children)}
+    {rows.length > 1 && <button type="button" className="contract-expand" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Thu gọn' : 'Xem thêm ' + (rows.length - 1) + ' yêu cầu'}<Icon name="chevron-down" />
+    </button>}
+  </section>;
+}
+
+function ContractRequests({ contracts, changes }) {
+  const { role, me, room, house, person, openDialog, data, route } = useApp();
+  const { landlord, requests, actions } = useOccupantJoinRequests();
+  const scoped = route.listQuery.q || route.listQuery.status || data.pagination?.totalPages > 1;
+  return <aside className="contract-sidebar" aria-label="Yêu cầu liên quan">
+    <RequestGroup title={landlord ? 'Yêu cầu vào ở' : 'Yêu cầu và lời mời vào ở'} icon="users"
+      rows={requests} pending={openJoins} empty="Chưa có yêu cầu vào ở.">
+      {j => {
+        const contract = contracts.find(c => c.id === j.contractId);
+        const location = contractLocation(contract || j, room, house);
+        const status = {
+          PENDING_CONSENT: j.representativeConsented ? 'Chờ người được mời' : 'Chờ các bên đồng ý',
+          PENDING_LANDLORD: 'Chờ duyệt', APPROVED: 'Đang giữ chỗ', COMPLETED: 'Đã vào ở', EXPIRED: 'Hết hạn',
+        }[j.status];
+        return <article key={j.id}>
+          <header><strong>{j.applicantName || person(j.applicantId).name}</strong><Badge status={j.status}>{status}</Badge></header>
+          <div>{j.contractNumber || contract?.number || '#' + j.contractId}<small>{location}</small></div>
+          <div className="contract-date"><Icon name="calendar-days" />Dự kiến vào ở {dateLabel(j.plannedMoveInDate)}</div>
+          {j.message && <p>{j.message}</p>}
+          {j.rejectionReason && <p>Lý do từ chối: {j.rejectionReason}</p>}
+          {actions(j)}
+        </article>;
+      }}
+    </RequestGroup>
+    <RequestGroup title="Thay đổi hợp đồng" icon="file-text" rows={changes} pending={openChanges}
+      empty="Chưa có yêu cầu thay đổi." note={scoped ? 'Theo các hợp đồng trên trang này' : ''}>
+      {change => {
+        const contract = contracts.find(c => c.id === change.contractId);
+        return <article key={change.id}>
+          <header><strong>{changeTypes[change.type] || 'Thay đổi hợp đồng'}</strong>
+            <Badge status={change.status}>{changeStates[change.status]}</Badge></header>
+          <div>{contract.number}<small>{contractLocation(contract, room, house)}</small></div>
+          <div className="contract-date"><Icon name="calendar-days" />Ngày hiệu lực {dateLabel(change.effective)}</div>
+          {change.note && <p>{change.note}</p>}
+          {change.newEndDate && <p>Kết thúc mới {dateLabel(change.newEndDate)}</p>}
+          <div className="table-actions">
+            <Button variant="small" onClick={() => openDialog('review-change', { id: change.id })}>Xem phương án</Button>
+            {landlord && change.status === 'PENDING' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'changeRequests', id: change.id, status: 'REJECTED', title: 'Từ chối yêu cầu', reason: true })}>Từ chối</Button>}
+            {role === 'tenant' && change.requestedById === me && openChanges.includes(change.status) && <Button variant="small" onClick={() => openDialog('cancel-change', { id: change.id })}>Rút đề nghị</Button>}
+          </div>
+        </article>;
+      }}
+    </RequestGroup>
+  </aside>;
+}
 
 export default function Contracts() {
   const { data, route, role, me, room, house, person, openDialog, setListQuery } = useApp();
-  const filter = route.listQuery.status || 'all';
   const contracts = visibleContracts(data, me, role);
   const rows = contracts.filter(contract => isOnListPage(data, contract.id));
   const current = contracts.find(contract => contract.status === 'ACTIVE' && contract.tenantId === me)
     || contracts.find(contract => contract.status === 'ACTIVE' && contract.members.some(m => m.tenantId === me && m.status === 'ACTIVE'));
-  const currentRoom = room(current?.roomId);
-  const currentHouse = house(current?.houseId || currentRoom?.houseId);
-  const changes = data.changeRequests.filter(change => contracts.some(contract => contract.id === change.contractId));
+  const currentAddress = current?.houseAddress || house(current?.houseId || room(current?.roomId)?.houseId)?.address;
+  const changes = data.changeRequests.filter(change => rows.some(contract => contract.id === change.contractId));
   const linkedContractId = contracts.find(contract => contract.id === route.id)?.id;
 
   useEffect(() => {
     if (linkedContractId) openDialog('contract-detail', { id: linkedContractId });
   }, [linkedContractId, openDialog]);
 
-  return (
-    <>
-      <PageHeader title="Hợp đồng thuê trọ" description="Mọi thỏa thuận đều rõ ràng, mọi hành trình đều an tâm.">
-        {role === 'landlord' && <><Button icon="plus" variant="primary" onClick={() => openDialog('contract')}>Lập từ lịch đã xem</Button><Button onClick={() => openDialog('contract-templates')}>Xem mẫu hợp đồng</Button><Button onClick={() => openDialog('paper-import')}>Nhập hợp đồng giấy</Button></>}
-      </PageHeader>
-
-      {role === 'tenant' && current && (
-        <div className="rental-summary">
-          <span className="quick-icon"><Icon name="home" /></span>
-          <div>
-            <span className="eyebrow">Ngôi nhà hiện tại của bạn</span>
-            <h2>{[currentRoom?.code || `Phòng #${current.roomId}`, currentHouse?.name].filter(Boolean).join(' · ')}</h2>
-            {currentHouse?.address && <p>{currentHouse.address}</p>}
-          </div>
-          <Badge status="ACTIVE" />
-          {current.tenantId === me && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}
+  return <div className="contracts-page">
+    <PageHeader title="Hợp đồng thuê trọ">
+      {role === 'landlord' && <>
+        <Button icon="plus" variant="primary" onClick={() => openDialog('contract')}>Lập từ lịch đã xem</Button>
+        <Button onClick={() => openDialog('contract-templates')}>Xem mẫu hợp đồng</Button>
+        <Button onClick={() => openDialog('paper-import')}>Nhập hợp đồng giấy</Button>
+      </>}
+    </PageHeader>
+    {role === 'tenant' && current && (
+      <div className="rental-summary">
+        <span className="quick-icon"><Icon name="home" /></span>
+        <div className="rental-location">
+          <span className="eyebrow">Ngôi nhà hiện tại của bạn</span>
+          <h2>{contractLocation(current, room, house)}</h2>
+          {currentAddress && <p>{currentAddress}</p>}
         </div>
-      )}
-
-      <div className="filter-bar">
-        <Tabs
-          value={filter}
-          onChange={value => setListQuery({ status: value === 'all' ? '' : value })}
-          items={[
-            ['all', 'Tất cả'],
-            ['ACTIVE', 'Đang hiệu lực'],
-            ['PENDING_CONFIRMATION', 'Chờ xác nhận'],
-            ['TERMINATED', 'Đã kết thúc'],
-          ]}
-        />
+        <Badge status="ACTIVE" />
+        {current.tenantId === me && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}
       </div>
-      <Table
-        rows={rows}
-        columns={[
-          { label: 'Hợp đồng', render: contract => <><strong>{contract.number}</strong><span className="cell-sub">{room(contract.roomId)?.code} · {person(contract.tenantId).name}</span></> },
-          { label: 'Thời hạn', render: contract => <>{dateLabel(contract.start)}<span className="cell-sub">đến {dateLabel(contract.end)}</span></> },
-          { label: 'Tiền thuê', render: contract => money(contract.rent) },
-          { label: 'Trạng thái', render: contract => <Badge status={contract.status} /> },
-          {
-            actions: true,
-            render: contract => (
-              <Button
-                variant="small"
-                aria-label={`Chi tiết hợp đồng ${contract.number}`}
-                onClick={() => openDialog('contract-detail', { id: contract.id })}
-              >
-                Chi tiết
-              </Button>
-            ),
-          },
-        ]}
-      />
-
-      <OccupantJoinRequests />
-      {changes.length > 0 && (
-        <Section title="Yêu cầu thay đổi hợp đồng">
-          <Table
-            rows={changes}
-            columns={[
-              { label: 'Yêu cầu', render: change => <>{({ RENEWAL: 'Gia hạn hợp đồng', TRANSFER: 'Chuyển phòng', TERMINATION: 'Kết thúc hợp đồng' })[change.type]}<small className="cell-sub">{contracts.find(c => c.id === change.contractId)?.number}</small></> },
-              { label: 'Nội dung', render: change => <>{change.note}{change.newEndDate && <small className="cell-sub">Kết thúc mới: {dateLabel(change.newEndDate)}</small>}</> },
-              { label: 'Ngày hiệu lực', render: change => dateLabel(change.effective) },
-              { label: 'Trạng thái', render: change => <Badge status={change.status}>{({ PENDING: 'Chờ chủ trọ duyệt', APPROVED_WAITING_CONFIRMATION: 'Chờ người thuê xác nhận', READY_TO_APPLY: 'Đủ xác nhận · Chờ áp dụng', COMPLETED: 'Đã áp dụng', EXPIRED: 'Hết hạn' })[change.status]}</Badge> },
-              {
-                actions: true,
-                render: change => <div className="table-actions">
-                  <Button variant="small" onClick={() => openDialog('review-change', { id: change.id })}>Xem phương án</Button>
-                  {role === 'landlord' && change.status === 'PENDING' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'changeRequests', id: change.id, status: 'REJECTED', title: 'Từ chối yêu cầu', reason: true })}>Từ chối</Button>}
-                  {role === 'tenant' && change.requestedById === me && ['PENDING', 'APPROVED_WAITING_CONFIRMATION', 'READY_TO_APPLY'].includes(change.status) && <Button variant="small" onClick={() => openDialog('cancel-change', { id: change.id })}>Rút đề nghị</Button>}
-                </div>,
-              },
-            ]}
-          />
-        </Section>
-      )}
-    </>
-  );
+    )}
+    <div className="contracts-layout">
+      <section className="contract-register" aria-label="Danh sách hợp đồng">
+        <div className="contract-filters">
+          <Tabs label="Trạng thái hợp đồng" value={route.listQuery.status || 'all'}
+            onChange={value => setListQuery({ status: value === 'all' ? '' : value })}
+            items={[['all', 'Tất cả'], ['ACTIVE', 'Đang hiệu lực'], ['PENDING_CONFIRMATION', 'Chờ xác nhận'], ['TERMINATED', 'Đã kết thúc']]} />
+        </div>
+        <ListControls searchLabel="Tìm mã hợp đồng" />
+        <Table rows={rows} empty="Không tìm thấy hợp đồng" columns={[
+          { label: 'Hợp đồng', render: c => <><strong>{c.number}</strong><span className="cell-sub contract-location">{contractLocation(c, room, house)}</span></> },
+          { label: 'Người thuê', render: c => c.members.find(m => m.id === String(c.representativeRoomTenantId))?.name || (c.tenantId ? person(c.tenantId).name : '—') },
+          { label: 'Thời hạn', render: c => <>{dateLabel(c.start)}<span className="cell-sub">đến {dateLabel(c.end)}</span></> },
+          { label: 'Tiền thuê', render: c => money(c.rent) },
+          { label: 'Trạng thái', render: c => <Badge status={c.status} /> },
+          { actions: true, render: c => <Button variant="small" aria-label={'Chi tiết hợp đồng ' + c.number}
+            onClick={() => openDialog('contract-detail', { id: c.id })}>Chi tiết</Button> },
+        ]} />
+      </section>
+      <ContractRequests contracts={contracts} changes={changes} />
+    </div>
+  </div>;
 }

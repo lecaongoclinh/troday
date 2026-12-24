@@ -12,6 +12,7 @@ import com.troday.api.repository.*;
 import com.troday.api.repository.jdbc.ContractQueries;
 import com.troday.api.repository.jdbc.ContractPricingQueries.RatePeriod;
 import com.troday.api.support.JsonCodec;
+import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
@@ -73,9 +74,10 @@ public class ContractService {
 
     public Map<String, Object> list(OperationContext r) {
         Long me = r.actor().requireUserId();
+        var page = queries.findContractsPageForList(List.of(me, me), r);
+        var locations = queries.locationsForContracts(page.items());
         return pages.apply(
-                queries.findContractsPageForList(List.of(me, me), r)
-                        .map(id -> contractData(contracts.findById(id).orElseThrow()))
+                page.map(id -> contractData(contracts.findById(id).orElseThrow(), locations.get(id)))
                         .asMap(),
                 r);
     }
@@ -260,7 +262,7 @@ public class ContractService {
         ArrayNode ids = mapper.createArrayNode();
         for (JsonNode value : b.get("memberIds")) {
             if (!value.asText().matches("[1-9][0-9]{0,18}")) throw bad("memberIds không hợp lệ");
-            ids.add(value.asLong());
+            ids.add(InputNumbers.id(value, "memberIds"));
         }
         queries.confirmMoveIn(id, ids.toString(), date(b, "moveInDate"), r.actor().requireUserId());
         return contractData(contracts.findById(id).orElseThrow());
@@ -414,11 +416,21 @@ public class ContractService {
     }
 
     private Map<String, Object> contractData(Contract c) {
+        var location = queries.locationsForContracts(List.of(c.getId())).get(c.getId());
+        return contractData(c, location);
+    }
+
+    private Map<String, Object> contractData(Contract c, ContractQueries.Location location) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.getId());
         m.put("contractNumber", c.getContractNumber());
         m.put("roomId", c.getRoomId());
         m.put("houseId", c.getHouseId());
+        if (location != null) {
+            m.put("houseName", location.houseName());
+            m.put("roomCode", location.roomCode());
+            m.put("houseAddress", location.houseAddress());
+        }
         m.put("landlordId", c.getLandlordId());
         m.put("viewingId", c.getViewingId());
         m.put("viewingTenantId", c.getViewingTenantId());
@@ -519,16 +531,12 @@ public class ContractService {
 
     private BigDecimal decimal(JsonNode b, String k, BigDecimal d) {
         if (!b.hasNonNull(k)) return d;
-        try {
-            return new BigDecimal(b.get(k).asText());
-        } catch (Exception e) {
-            throw bad(k + " không hợp lệ");
-        }
+        return InputNumbers.money(b.get(k), k);
     }
 
     private Long requiredLong(JsonNode b, String k) {
         if (b == null || !b.hasNonNull(k)) throw bad(k + " là bắt buộc");
-        return b.get(k).asLong();
+        return InputNumbers.id(b.get(k), k);
     }
 
     private String text(JsonNode b, String k) {

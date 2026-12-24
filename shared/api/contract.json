@@ -560,13 +560,13 @@
         "name": "previousReading",
         "type": "decimal",
         "required": false,
-        "rule": ""
+        "rule": "Số nguyên không âm, tối đa 9 chữ số. Dùng chỉ số cuối kỳ trước nếu có, nếu chưa có thì bắt buộc nhập."
       },
       {
         "name": "currentReading",
         "type": "decimal",
         "required": false,
-        "rule": ""
+        "rule": "Số nguyên không âm, tối đa 9 chữ số. Bắt buộc cho dịch vụ theo đồng hồ, từ chỉ số đầu trở lên."
       }
     ],
     "InvoiceDraft": [
@@ -600,8 +600,8 @@
           {
             "type": "SERVICE",
             "roomServiceId": "61",
-            "previousReading": "100.000",
-            "currentReading": "125.000"
+            "previousReading": "100",
+            "currentReading": "125"
           }
         ]
       },
@@ -4376,13 +4376,13 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
       "input": null,
       "inputFields": [],
-      "output": "Match[] {profile,score,similarity,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}",
+      "output": "Match[] {profile,score,similarity,lifestyleFit,viewerLifestyleCoverage,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}. profile.gender là giới tính của chủ hồ sơ nếu có, profile.preferredGender là giới tính bạn ghép mong muốn. profile.mandatoryCriteria là danh sách {code,label,value} với giá trị người được gợi ý yêu cầu ở bạn ghép.",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "reviewed",
       "pagination": "page",
-      "logic": "Kiểm tra tiêu chí bắt buộc hai chiều, so sánh embedding bằng cosine. Xếp hạng lại bằng Logistic Regression khi có mô hình tương thích. Gợi ý mặc định chỉ gồm phiên bản chưa đánh giá; dùng reviewed=liked để xem hồ sơ đã chọn.",
+      "logic": "Ít nhất một người đang tìm chỗ ở. Kiểm tra giới tính cá nhân theo mong muốn của đối phương và tiêu chí sinh hoạt bắt buộc theo cả hai chiều trước khi so sánh embedding bằng cosine. Xếp hạng lại bằng Logistic Regression khi có mô hình tương thích. Gợi ý mặc định chỉ gồm phiên bản chưa đánh giá; dùng reviewed=liked để xem hồ sơ đã chọn.",
       "flowIds": [
         "matching-criteria"
       ],
@@ -5897,7 +5897,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "Contract[] {id,number,status,room,dates,currentRepresentative}",
+      "output": "Contract[] {id,contractNumber,status,houseName,roomCode,houseAddress,startDate,endDate,representativeTenantId}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -5928,7 +5928,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "Contract,currentRevision,members,allowedActions",
+      "output": "Contract {houseName,roomCode,houseAddress,currentRevisionId,members}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -6628,20 +6628,22 @@
       "title": "Xuất danh sách cư dân đang ở",
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
-      "inputFields": [],
-      "output": "Resident[] (JSON); FE chuyển sang CSV khi xuất",
+      "inputFields": [
+        { "name": "houseId", "type": "id", "required": true, "rule": "Chọn nhà trọ để xuất danh sách người đang ở." }
+      ],
+      "output": "CSV UTF-8 BOM theo nhà trọ, gồm tiêu đề, địa chỉ và thông tin người đang ở",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "houseId,roomId,q",
       "pagination": null,
-      "logic": "Ngoại lệ JSON envelope: CSV scoped owner + ACTIVE, kể cả contract đóng sai. Chống CSV formula injection cho tên/chuỗi bắt đầu =,+,-,@. Không xuất CCCD mặc định.",
+      "logic": "Bắt buộc houseId thuộc chủ trọ, chỉ lấy người đang ở (ACTIVE). Chống CSV formula injection cho tên/chuỗi bắt đầu =,+,-,@. Không xuất CCCD mặc định.",
       "flowIds": [
         "residents"
       ],
       "group": "residents",
       "errorCodes": [
-        "400 BAD_REQUEST",
+        "422 VALIDATION_ERROR",
         "401 UNAUTHENTICATED",
         "403 FORBIDDEN",
         "404 RESOURCE_NOT_FOUND"
@@ -7879,7 +7881,7 @@
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "contractId,billingPeriod,status",
+      "query": "contractId,billingPeriod,status,audience",
       "pagination": "page",
       "logic": "Owner theo landlord; tenant theo payer/participant có quyền. Người trả cũ vẫn được xem sau bàn giao; không chỉ lọc current representative.",
       "flowIds": [
@@ -7966,8 +7968,8 @@
             {
               "type": "SERVICE",
               "roomServiceId": "61",
-              "previousReading": "100.000",
-              "currentReading": "125.000"
+              "previousReading": "100",
+              "currentReading": "125"
             }
           ]
         },
@@ -8039,8 +8041,8 @@
             {
               "type": "SERVICE",
               "roomServiceId": "61",
-              "previousReading": "100.000",
-              "currentReading": "125.000"
+              "previousReading": "100",
+              "currentReading": "125"
             }
           ],
           "requiredOnPatch": true
@@ -8226,8 +8228,8 @@
             {
               "type": "SERVICE",
               "roomServiceId": "61",
-              "previousReading": "100.000",
-              "currentReading": "125.000"
+              "previousReading": "100",
+              "currentReading": "125"
             }
           ]
         }
@@ -9302,13 +9304,13 @@
       "access": "LANDLORD: chủ nhà trọ",
       "input": null,
       "inputFields": [],
-      "output": "{houseId,billingPeriod,rooms:[{contractId,roomId,roomCode,contractNumber,baseTotal,previewVersion,services,invoiceId,invoiceStatus,blockedReason}]}",
+      "output": "{houseId,billingPeriod,rooms:[{contractId,roomId,roomCode,contractNumber,rentAmount,baseTotal,occupantCountAtBilling,defaultPayerId,payers,previewVersion,services,fixedServices,invoiceId,invoiceStatus,invoiceTotal,blockedReason}]}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
       "query": "billingPeriod",
       "pagination": null,
-      "logic": "Lấy dịch vụ theo đồng hồ từ bảng giá đã ký trong kỳ. Trả chỉ số và tổng phần phí tự tính theo từng phòng. Nếu đã có hóa đơn còn hiệu lực trong kỳ, trả mã và trạng thái hóa đơn.",
+      "logic": "Trả tiền phòng, người trả, dịch vụ theo đồng hồ (services) và dịch vụ cố định (fixedServices) theo hợp đồng. baseTotal đã gồm tiền phòng và dịch vụ cố định. Phòng đã có hóa đơn trả mã, trạng thái và tổng tiền.",
       "flowIds": [
         "bill"
       ],
@@ -9328,9 +9330,9 @@
       "id": "API-179",
       "method": "POST",
       "path": "/houses/{houseId}/invoice-batches",
-      "title": "Tạo bản nháp hóa đơn theo nhà",
+      "title": "Tạo hóa đơn theo nhà",
       "access": "LANDLORD: chủ nhà trọ",
-      "input": "{billingPeriod,dueDate,rooms:[{contractId,previewVersion,readings:[{roomServiceId,previousReading,currentReading}]}]}",
+      "input": "{billingPeriod,dueDate,issueImmediately?,rooms:[{contractId,previewVersion,payerRoomTenantId?,expectedTotal?,extras?:[{name,quantity,unitPrice}],readings:[{roomServiceId,previousReading,currentReading}]}]}",
       "inputFields": [],
       "output": "{created:[{contractId,roomCode,invoice}],skipped:[{contractId,reason}]}",
       "headers": [
@@ -9340,7 +9342,7 @@
       ],
       "query": "",
       "pagination": null,
-      "logic": "Kiểm tra lại phương án và nhập đủ chỉ số từng phòng. Tạo bản nháp riêng theo hợp đồng và trả kết quả đúng đợt nhập.",
+      "logic": "Mặc định tạo bản nháp. Khi issueImmediately là true, bắt buộc gửi expectedTotal từng phòng để đối chiếu và phát hành trong cùng giao dịch. Mỗi phòng có giao dịch riêng. Trả danh sách thành công và lý do bỏ qua từng phòng.",
       "flowIds": [
         "bill"
       ],

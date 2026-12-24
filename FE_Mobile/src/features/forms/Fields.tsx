@@ -1,3 +1,5 @@
+import { personalGenderChoices } from "../../../../shared/api/roommate-profile.ts";
+import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import { View, Text, TextInput, Pressable, Switch } from "react-native";
 import type { FieldSpec, RecordValue } from "../../api/types";
@@ -72,16 +74,18 @@ export function Fields({
       {visibleFields.map((field) => {
         const name = field.name,
           path = prefix + name,
-          value = values[name],
+          value = name === "previousReading" ? values.inheritedReading ?? values[name] : values[name],
           error = errors[path];
-        const title = schema === "OtpConfirm" && name === "code" ? "Mã xác nhận" : label(name);
+        const kind = inputKind(field.type, name, schema);
+        const title = schema === "Post" && name === "content" ? "Mô tả thêm"
+          : schema === "OtpConfirm" && name === "code" ? "Mã xác nhận" : label(name);
         const child = childSchema(schema, field),
           children = nestedFields[child] ?? schemas[child];
         const isNullable = field.type.includes("|null"),
           nullable = value === null;
-        const options = field.type.startsWith("enum")
-          ? enumOptions(schema, field)
-          : [];
+        const options = schema === "PersonalProfile" && name === "gender"
+          ? personalGenderChoices.map(([key]) => key)
+          : field.type.startsWith("enum") ? enumOptions(schema, field) : [];
         const complex =
           field.type.startsWith("object") ||
           (field.type.endsWith("[]") && children);
@@ -120,8 +124,8 @@ export function Fields({
                   Thông tin bổ sung này đang chờ thống nhất cấu trúc với máy
                   chủ.
                 </Text>
-              ) : schema === "Post" && name === "content" ? (
-                <PostEditor value={String(value ?? "")} disabled={disabled}
+              ) : name === "content" && ["Post", "ContractTemplate", "ContractRevision", "TransferProposal"].includes(schema) ? (
+                <PostEditor value={String(value ?? "")} disabled={disabled} contract={schema !== "Post"}
                   onChange={async content => update(name, content)} dom={{ matchContents: true }} />
               ) : field.type === "boolean" ? (
                 <View style={ui.between}>
@@ -280,7 +284,7 @@ export function Fields({
               ) : (
                 <TextInput
                   accessibilityLabel={title}
-                  editable={!disabled}
+                  editable={!disabled && !(name === "previousReading" && values.inheritedReading != null)}
                   style={[
                     ui.input,
                     error && { borderColor: colors.red },
@@ -303,7 +307,7 @@ export function Fields({
                         ? ""
                         : String(value)
                   }
-                  onChangeText={(v) => update(name, v)}
+                  onChangeText={v => updateDraft(kind, v, next => update(name, next))}
                   placeholder={
                     field.type === "date"
                       ? "YYYY-MM-DD"
@@ -333,11 +337,11 @@ export function Fields({
                     !visibleSecrets[path]
                   }
                   keyboardType={
-                    ["money", "decimal", "integer", "id"].includes(field.type)
-                      ? "decimal-pad"
-                      : name === "email"
-                        ? "email-address"
-                        : "default"
+                    kind === "phone" ? "phone-pad"
+                      : kind === "integer" || kind === "meter" || kind === "id" || kind === "otp" ? "number-pad"
+                      : kind === "coordinate" || kind === "id[]" ? "default"
+                      : kind ? "decimal-pad"
+                      : name === "email" ? "email-address" : "default"
                   }
                   multiline={[
                     "content",

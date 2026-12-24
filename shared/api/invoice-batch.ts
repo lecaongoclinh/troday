@@ -8,6 +8,12 @@ export interface BatchRoom {
     contractNumber: string;
     invoiceId?: string;
     invoiceStatus?: string;
+    invoiceTotal?: string;
+    rentAmount?: string;
+    fixedServices: InvoiceService[];
+    occupantCount: number;
+    defaultPayerId?: string;
+    payers: { id: string; name: string }[];
     blockedReason?: string;
     previewVersion: string;
     baseTotal: string;
@@ -39,6 +45,12 @@ export function parseBatchPreview(data: unknown) {
         contractNumber: String(room.contractNumber),
         invoiceId: room.invoiceId == null ? undefined : String(room.invoiceId),
         invoiceStatus: typeof room.invoiceStatus === "string" ? room.invoiceStatus : undefined,
+        invoiceTotal: room.invoiceTotal == null ? undefined : String(room.invoiceTotal),
+        rentAmount: room.rentAmount == null ? undefined : String(room.rentAmount),
+        fixedServices: Array.isArray(room.fixedServices) ? room.fixedServices.filter(isRecord).map(parseInvoiceService) : [],
+        occupantCount: Number(room.occupantCountAtBilling ?? 0),
+        defaultPayerId: room.defaultPayerId == null ? undefined : String(room.defaultPayerId),
+        payers: Array.isArray(room.payers) ? room.payers.filter(isRecord).map(p => ({ id: String(p.id), name: String(p.name) })) : [],
         blockedReason: typeof room.blockedReason === "string" ? room.blockedReason : undefined,
         previewVersion: String(room.previewVersion ?? ""),
         baseTotal: String(room.baseTotal ?? "0"),
@@ -48,10 +60,9 @@ export function parseBatchPreview(data: unknown) {
 }
 
 export function prepareBatchRoom(room: BatchRoom, readings: Record<string, MeterInput> = {}) {
-    const lines = room.services.flatMap(service => {
-        const line = serviceInvoiceLine(service, 0, readings[service.roomServiceId]);
-        return line ? [line] : [];
-    });
+    const meterLines = room.services.map(service =>
+        serviceInvoiceLine(service, room.occupantCount, readings[service.roomServiceId]));
+    const lines = meterLines.filter(line => line !== undefined);
     const total = invoiceServiceTotal([{ quantity: "1", unitPrice: room.baseTotal }, ...lines]);
     const complete = !room.invoiceId && !room.blockedReason && !!room.previewVersion && room.services.length > 0
         && room.services.length === lines.length;
@@ -64,14 +75,14 @@ export function prepareBatchRoom(room: BatchRoom, readings: Record<string, Meter
             ...(room.services[index].previousReading === null ? { previousReading: line.previousReading } : {}),
         })),
     } : undefined;
-    return { total, submission };
+    return { total, submission, meterLines };
 }
 
 export function markBatchCreated(rooms: BatchRoom[], created: BatchResult["created"]): BatchRoom[] {
     const invoices = new Map(created.map(row => [row.contractId, row.invoice]));
     return rooms.map(room => {
         const invoice = invoices.get(room.contractId);
-        return invoice ? { ...room, invoiceId: String(invoice.id), invoiceStatus: String(invoice.status ?? "DRAFT") } : room;
+        return invoice ? { ...room, invoiceId: String(invoice.id), invoiceStatus: String(invoice.status ?? "DRAFT"), invoiceTotal: String(invoice.total) } : room;
     });
 }
 

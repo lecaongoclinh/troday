@@ -39,7 +39,7 @@ function pageNumbers(current, total) {
   return [1, null, current - 1, current, current + 1, null, total];
 }
 
-export function TablePagination({ resultsRef }) {
+export function TablePagination({ resultsRef, resource = 'tin đăng', unit = 'tin' }) {
   const { data, route, loading, setListQuery } = useApp();
   const pagination = data.pagination;
   if (!pagination || pagination.endpoint !== primaryEndpoint(route)) return null;
@@ -55,16 +55,16 @@ export function TablePagination({ resultsRef }) {
     }
   }
 
-  return <nav className="table-pagination" aria-label="Phân trang tin đăng">
+  return <nav className="table-pagination" aria-label={`Phân trang ${resource}`}>
     <span className="page-range" role="status">
-      {totalItems > 0 ? <><strong>{first}–{last}</strong> trong <strong>{totalItems}</strong> tin đăng</> : '0 tin đăng'}
+      {totalItems > 0 ? <><strong>{first}–{last}</strong> trong <strong>{totalItems}</strong> {resource}</> : `0 ${resource}`}
     </span>
     <label className="page-size">
       <span className="page-size-select">
         <PageSize value={pageSize} disabled={loading} onChange={size => goTo(1, size)} />
         <Icon name="chevron-down" />
       </span>
-      tin / trang
+      {unit} / trang
     </label>
     {totalPages > 0 && <div className="page-numbers">
       <button type="button" aria-label="Trang trước" title="Trang trước" disabled={loading || page <= 1}
@@ -80,14 +80,14 @@ export function TablePagination({ resultsRef }) {
   </nav>;
 }
 
-export default function ListControls({ busy = false }) {
+export default function ListControls({ busy = false, searchLabel = 'Tìm trong danh sách' }) {
   const { data, route, setListQuery, loading: fetching } = useApp();
   const loading = busy || fetching;
   const page = data.pagination;
   const recommendationPage = route.view === 'discover' && page?.endpoint === '/recommendations/rooms';
   if (!page || (!recommendationPage && page.endpoint !== primaryEndpoint(route))) return null;
   return <section className="server-list-controls" aria-label="Tìm kiếm và phân trang">
-    {route.view !== 'discover' && <ListSearch busy={busy} />}
+    {route.view !== 'discover' && <ListSearch busy={busy} label={searchLabel} />}
     <div className="list-paging">
       <span>{page.totalItems} kết quả · Trang {page.page} / {Math.max(1, page.totalPages)}</span>
       {!recommendationPage && <label>Số dòng <PageSize value={page.pageSize} disabled={loading} onChange={pageSize => setListQuery({ pageSize, page: 1 })} /></label>}

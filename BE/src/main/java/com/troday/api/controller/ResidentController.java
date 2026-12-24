@@ -36,6 +36,7 @@ public class ResidentController {
     public ResponseEntity<byte[]> export(OperationContext r) {
         return ResponseEntity.ok()
                 .header("Content-Type", "text/csv; charset=UTF-8")
+                .header("Cache-Control", "private, no-store")
                 .header("Content-Disposition", "attachment; filename=residents.csv")
                 .body(service.exportCsv(r));
     }
