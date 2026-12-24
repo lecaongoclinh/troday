@@ -16,10 +16,22 @@ Expo in QR trong terminal. Điện thoại và máy tính cần ở cùng Wi-Fi;
 
 Để chạy stack trong nền: `docker compose --profile mobile up -d --build db ai api web mobile`, sau đó xem QR/log bằng `docker compose logs -f mobile`. Dừng bằng `docker compose --profile mobile down`; không thêm `-v` nếu cần giữ DB và cache E5.
 
+### Chạy Expo Go trực tiếp từ thư mục FE_Mobile
+
 ```powershell
 npm.cmd ci
 npm.cmd start
 ```
+
+Để trống `LAN_IP` trong `.env` gốc để tự nhận IP Wi-Fi của máy tính. Trên iPhone, bật quyền **Mạng cục bộ** cho Expo Go. Thử mở `http://<IP-máy-tính>:8082/status` trong Safari. Khi Metro sẵn sàng, trang trả về `packager-status:running`. Nếu đổi cổng Metro, dùng cổng hiện trong QR.
+
+Nếu BE chỉ lắng nghe trên `127.0.0.1:8081`, chạy lệnh dưới đây trên Wi-Fi tin cậy. Thay IP ví dụ bằng IPv4 của điện thoại trong phần thông tin Wi-Fi.
+
+```powershell
+npm.cmd start -- --phone-ip 192.168.1.50
+```
+
+Trong phiên này, launcher chỉ chuyển tiếp kết nối đến cổng API trên IP LAN của máy tính từ IP điện thoại đã nhập. Metro có thể nén bundle iOS khi trả về một lần thay vì gửi kèm tiến độ tải. Nhấn `Ctrl+C` để dừng phiên và đóng đường chuyển tiếp. Khi IP điện thoại thay đổi, khởi động lại với IP mới. Bỏ `--phone-ip` nếu BE đã mở cổng LAN, dùng Docker hoặc đã đặt `EXPO_PUBLIC_API_BASE_URL`.
 
 Nếu điện thoại báo `Failed to download remote update` khi mở qua LAN, có thể chạy ngrok tunnel:
 

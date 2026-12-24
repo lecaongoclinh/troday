@@ -217,6 +217,16 @@ export function lifestyleDisplay(value: unknown, code?: unknown) {
     return lifestyleScales.get(String(code))?.choices.find(([key]) => key === score)?.[1] ?? score;
 }
 
+function cardCriteria(rows: unknown) {
+    return Array.isArray(rows) ? rows.filter(isRecord)
+        .filter(item => item.value != null && item.value !== "")
+        .map(item => ({
+            code: String(item.code),
+            label: lifestyleName(item.code, item.label),
+            value: lifestyleDisplay(item.value, item.code),
+        })) : [];
+}
+
 // Both clients use the public profile in the match response. Ranking metadata stays outside the card.
 export function roommateCardData(profile: Record<string, unknown>) {
     const name = String(profile.displayName || "Người thuê").trim();
@@ -229,20 +239,17 @@ export function roommateCardData(profile: Record<string, unknown>) {
     const housing = profile.housingStatus === "IN_SYSTEM" ? "Có phòng trên trọDay"
         : profile.housingStatus === "EXTERNAL" ? "Có chỗ ở ngoài trọDay" : "Đang tìm chỗ ở";
     const gender = genderChoices.find(([key]) => key === profile.preferredGender)?.[1];
-    const habits = Array.isArray(profile.lifestyles) ? profile.lifestyles.filter(isRecord)
-        .filter(item => item.value != null && item.value !== "")
-        .map(item => ({
-            code: String(item.code),
-            label: lifestyleName(item.code, item.label),
-            value: lifestyleDisplay(item.value, item.code),
-        })) : [];
     return {
-        name, initials, housing, habits,
+        name, initials, housing,
+        personalGender: personalGenderChoices.find(([key]) => key === profile.gender)?.[1] ?? "Chưa chia sẻ",
+        habits: cardCriteria(profile.lifestyles),
+        mandatoryCriteria: cardCriteria(profile.mandatoryCriteria),
         location: String(profile.preferredLocation || "Chưa chia sẻ khu vực"),
         budget: budget ? budget + " đ" : "Chưa chia sẻ",
         available: typeof profile.availableFrom === "string" && profile.availableFrom
             ? profile.availableFrom.split("-").reverse().join("/") : "Chưa xác định",
         gender: gender ?? "Chưa chia sẻ",
+        genderRequired: gender !== undefined && profile.preferredGender !== "ANY",
     };
 }
 

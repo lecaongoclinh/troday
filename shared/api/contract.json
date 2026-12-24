@@ -4376,7 +4376,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
       "input": null,
       "inputFields": [],
-      "output": "Match[] {profile,score,similarity,lifestyleFit,viewerLifestyleCoverage,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}",
+      "output": "Match[] {profile,score,similarity,lifestyleFit,viewerLifestyleCoverage,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}. profile.gender là giới tính của chủ hồ sơ nếu có, profile.preferredGender là giới tính bạn ghép mong muốn. profile.mandatoryCriteria là danh sách {code,label,value} với giá trị người được gợi ý yêu cầu ở bạn ghép.",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],

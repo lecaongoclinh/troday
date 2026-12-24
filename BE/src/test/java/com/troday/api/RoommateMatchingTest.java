@@ -125,11 +125,17 @@ class RoommateMatchingTest {
             active.put(id, new ActiveProfile(1, "User " + id, id == 2 ? "MALE" : "FEMALE",
                     id == 1 || id == 3 ? id : null));
         }
+        all.get(5).setPreferredGender("ANY");
+        active.put(6L, new ActiveProfile(1, "User 6", "Nữ", null));
         var latest = new HashMap<>(active);
         latest.put(4L, new ActiveProfile(1, "User 4", "MALE", null));
         latest.put(5L, new ActiveProfile(1, "User 5", "FEMALE", 5L));
         when(profiles.findByTenantId(1L)).thenReturn(Optional.of(all.get(0)));
         when(profiles.findByActiveTrue()).thenReturn(all);
+        when(queries.findProfileLifestylesForPreferences()).thenReturn(Map.of(
+                1L, Map.of(1L, pref("PETS", "BOOLEAN", false, null, 0, false)),
+                6L, Map.of(1L, pref("PETS", "BOOLEAN", true, false, 0, true),
+                           2L, pref("PRIVACY", "BOOLEAN", null, true, 5, false))));
         when(queries.findRoommateProfilesForActiveProfiles()).thenReturn(active).thenReturn(latest);
         when(vectors.compare(any(), anyList())).thenAnswer(invocation -> {
             assertThat(invocation.<List<?>>getArgument(1)).hasSize(3);
@@ -138,6 +144,11 @@ class RoommateMatchingTest {
         var context = new OperationContext(new Actor(1L, null, false), Map.of(), null);
         var result = mapper.valueToTree(service.matches(context));
         assertThat(result.findValuesAsText("id")).containsExactly("6");
+        assertThat(result.findValue("gender").asText()).isEqualTo("FEMALE");
+        assertThat(result.findValue("preferredGender").asText()).isEqualTo("ANY");
+        assertThat(result.findValue("mandatoryCriteria")).isEqualTo(mapper.valueToTree(
+                List.of(Map.of("code", "PETS", "label", "PETS", "value", false))));
+        assertThat(result.findValue("lifestyles").get(0).get("value").booleanValue()).isTrue();
         assertThat(all.get(0).getHousingStatus()).isEqualTo("NO_ACCOMMODATION");
         for (long id : List.of(4L, 5L)) {
             when(queries.findRoommateProfilesForFeedback(id)).thenReturn(id);

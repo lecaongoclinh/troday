@@ -61,7 +61,7 @@ test("bedtime is optional, round-trips HH:mm and can be mandatory at weight zero
 
 test("roommate card uses public information and preserves false values and partial budgets", () => {
     const card = roommateCardData({
-        displayName: "Phạm Gia Hân", preferredGender: "ANY", budgetMax: "3000000.00",
+        displayName: "Phạm Gia Hân", gender: "FEMALE", preferredGender: "ANY", budgetMax: "3000000.00",
         availableFrom: "2026-12-05", score: 0.92, similarity: 0.86,
         lifestyles: [
             { code: "PETS", label: "Nuôi thú cưng", value: false },
@@ -70,10 +70,30 @@ test("roommate card uses public information and preserves false values and parti
         ],
     });
     assert.equal(card.initials, "GH");
+    assert.equal(card.personalGender, "Nữ");
+    assert.equal(roommateCardData({ preferredGender: "MALE" }).personalGender, "Chưa chia sẻ");
     assert.equal(card.gender, "Không giới hạn");
+    assert.equal(card.genderRequired, false);
+    assert.equal(roommateCardData({}).genderRequired, false);
+    assert.equal(roommateCardData({ preferredGender: "FEMALE" }).genderRequired, true);
     assert.equal(card.budget, "Tối đa 3.000.000 đ");
     assert.equal(card.available, "05/12/2026");
     assert.deepEqual(card.habits.map(h => h.value), ["Không", "Khá gọn gàng"]);
     assert.equal("score" in card || "similarity" in card, false);
     assert.deepEqual(roommateCardData({}).habits, []);
+});
+
+test("card requirements use the requested values independently of the person's habits", () => {
+    const card = roommateCardData({
+        lifestyles: [{ code: "PETS", label: "Nuôi thú cưng", value: true }],
+        mandatoryCriteria: [
+            { code: "PETS", label: "Nuôi thú cưng", value: false },
+            { code: "SLEEP_TIME", label: "Giờ ngủ", value: "23:30" },
+            { code: "CLEANLINESS", value: 5 },
+            { code: "PRIVACY", value: null },
+        ],
+    });
+    assert.equal(card.habits[0].value, "Có");
+    assert.deepEqual(card.mandatoryCriteria.map(item => item.value), ["Không", "23:30", "Rất gọn gàng"]);
+    assert.deepEqual(roommateCardData({}).mandatoryCriteria, []);
 });

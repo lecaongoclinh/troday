@@ -7,6 +7,7 @@ import {
     Platform,
 } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
@@ -90,11 +91,11 @@ function Navigation() {
                     />
                     <Stack.Screen
                         name="Feature"
-                        options={({ route }) => ({
-                            title: Object.hasOwn(features, route.params.feature)
-                                ? features[route.params.feature].title
-                                : "trọDay",
-                        })}
+                        options={({ route }) => {
+                            const { feature } = route.params;
+                            if (feature === "roommates") return { title: "" };
+                            return { title: Object.hasOwn(features, feature) ? features[feature].title : "trọDay" };
+                        }}
                     >
                         {({ route }) => (
                             <FeatureScreen
@@ -228,7 +229,7 @@ export default function App() {
     });
     return (
         <SafeAreaProvider>
-            <View
+            <GestureHandlerRootView
                 style={{
                     flex: 1,
                     backgroundColor: "#E9EEE4",
@@ -257,7 +258,7 @@ export default function App() {
                         )}
                     </ErrorBoundary>
                 </View>
-            </View>
+            </GestureHandlerRootView>
         </SafeAreaProvider>
     );
 }

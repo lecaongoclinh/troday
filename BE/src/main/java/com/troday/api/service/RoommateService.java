@@ -289,7 +289,11 @@ public class RoommateService {
             if (!active.get(candidate.getId()).equals(latest.get(candidate.getId()))) continue;
             Map<String, Object> item = new LinkedHashMap<>();
             Map<String, Object> summary = publicProfileData(candidate);
-            summary.put("displayName", latest.get(candidate.getId()).displayName());
+            var person = latest.get(candidate.getId());
+            summary.put("displayName", person.displayName());
+            String gender = RoommateFeatures.genderCode(person.gender());
+            if (Set.of("MALE", "FEMALE", "NON_BINARY").contains(gender))
+                summary.put("gender", gender);
             summary.put(
                     "lifestyles",
                     match.preferences().values().stream()
@@ -299,6 +303,13 @@ public class RoommateService {
                                             Map.of(
                                                     "code", p.code(), "label", p.name(), "value",
                                                     p.self()))
+                            .toList());
+            summary.put(
+                    "mandatoryCriteria",
+                    match.preferences().values().stream()
+                            .filter(Preference::mandatory)
+                            .filter(p -> p.preferred() != null && !p.preferred().isNull())
+                            .map(p -> Map.of("code", p.code(), "label", p.name(), "value", p.preferred()))
                             .toList());
             item.put("profile", summary);
             item.put(

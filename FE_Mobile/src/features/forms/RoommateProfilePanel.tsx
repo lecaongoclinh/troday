@@ -3,11 +3,12 @@ import React, { useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
 import { isRecord } from "../../api/types";
-import { Button, ErrorState, Heading, Icon, Loading } from "../../components/common";
-import { RecordDetails } from "../../components/DataView";
+import { Button, ErrorState, Heading, Icon, Loading, Tag } from "../../components/common";
 import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
-import { colors, ui } from "../../theme";
+import { colors, fonts, ui } from "../../theme";
+import { money } from "../../utils/format";
+import { dateLabel } from "../presentation";
 import {
     activeHousingLabel, blankHabit, criterionOptions, roommateFilterGuide, habitGuide, sleepGuide, sleepTimeInput, genderChoices, housingChoices, importanceChoices, roommateAreas,
     roommateDraft, roommateHousingStatus, roommateProfileBody, searchRoommateAreas,
@@ -18,6 +19,70 @@ type Query = ReturnType<typeof useApi>;
 
 function rows(value: unknown) {
     return isRecord(value) && Array.isArray(value.items) ? value.items : value;
+}
+
+function choiceLabel(choices: Choice[] | undefined, value: string) {
+    return choices?.find(([key]) => key === value)?.[1] ?? value;
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+    return <View style={styles.detail}>
+        <Text style={[ui.muted, { flex: 1 }]}>{label}</Text>
+        <Text style={styles.value}>{value || "Chưa chia sẻ"}</Text>
+    </View>;
+}
+
+function HabitDetails({ criterion, habit }: { criterion: LifestyleCriterion; habit?: HabitDraft }) {
+    const display = (value: string) => criterion.valueType === "RANGE"
+        ? value.split(",").join(" – ") : choiceLabel(criterion.choices, value);
+    return <View style={[ui.card, styles.detailsCard]}>
+        <View style={ui.between}>
+            <Text style={styles.criterion}>{criterion.name}</Text>
+            {habit?.mandatory && <Tag text="Bắt buộc" tone="warning" />}
+        </View>
+        <Detail label="Bản thân" value={habit?.self ? display(habit.self) : "Chưa chia sẻ"} />
+        <Detail label="Mong muốn ở bạn ghép" value={habit?.preferred ? display(habit.preferred) : "Không yêu cầu"} />
+        <Detail label="Mức quan trọng" value={habit ? choiceLabel(importanceChoices, habit.importance) : "Chưa thiết lập"} />
+        {!habit?.mandatory && <Detail label="Bắt buộc" value="Không" />}
+    </View>;
+}
+
+function RoommateProfileDetails({ saved, housing, options, areas, onEdit }: {
+    saved: RoommateDraft; housing: string; options: LifestyleCriterion[];
+    areas: ReturnType<typeof roommateAreas>; onEdit: () => void;
+}) {
+    const area = areas.find(item => item.code === saved.preferredAreaCode);
+    const province = areas.find(item => item.code === area?.provinceCode);
+    const locality = area && province && area.code !== province.code
+        ? area.label.replace(`, ${province.label}`, "") : "";
+    return <View style={styles.summary} testID="roommate-profile-details">
+        <View style={[ui.card, styles.detailsCard]}>
+            <View style={ui.between}>
+                <Text accessibilityRole="header" style={[ui.section, { flex: 1 }]}>Hồ sơ ở ghép</Text>
+                <Button title="Sửa hồ sơ" icon="edit-2" compact secondary onPress={onEdit} />
+            </View>
+            <Detail label="Tình trạng chỗ ở" value={housing === "IN_SYSTEM" ? activeHousingLabel : choiceLabel(housingChoices, housing)} />
+            {housing === "EXTERNAL" && <View style={styles.field}>
+                <Text style={ui.muted}>Mô tả chỗ ở</Text>
+                <Text style={ui.text}>{saved.externalContext || "Chưa chia sẻ"}</Text>
+            </View>}
+            {province ? <>
+                <Detail label="Tỉnh / thành phố muốn ở" value={province.label} />
+                <Detail label="Phường / xã" value={locality || "Chưa chọn"} />
+            </> : <Detail label="Khu vực muốn ở" value={saved.preferredLocation} />}
+            <Detail label="Có thể ở ghép từ" value={dateLabel(saved.availableFrom)} />
+            <View style={styles.budget}>
+                <Text style={ui.muted}>Ngân sách mỗi người / tháng</Text>
+                <Detail label="Tối thiểu" value={saved.budgetMin && money(saved.budgetMin)} />
+                <Detail label="Tối đa" value={saved.budgetMax && money(saved.budgetMax)} />
+            </View>
+            <Detail label="Giới tính bạn ở ghép mong muốn" value={choiceLabel(genderChoices, saved.preferredGender)} />
+            <Detail label="Hiển thị hồ sơ trong gợi ý" value={saved.active ? "Có" : "Không"} />
+        </View>
+        <Text accessibilityRole="header" style={ui.section}>Nếp sinh hoạt</Text>
+        {options.map(criterion => <HabitDetails key={criterion.id} criterion={criterion} habit={saved.habits[criterion.id]} />)}
+        {!options.length && <Text style={ui.muted}>Chưa có tiêu chí sinh hoạt.</Text>}
+    </View>;
 }
 
 function ChoiceField({ label, value, choices, onChange, disabled }: {
@@ -76,7 +141,7 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
     const [open, setOpen] = useState(false);
     const [provinceQuery, setProvinceQuery] = useState<string | null>(null);
     const [localityQuery, setLocalityQuery] = useState<string | null>(null);
-    const areas = useApi(open ? 186 : null);
+    const areas = useApi(current || open ? 186 : null);
     const [draft, setDraft] = useState<RoommateDraft>(() => roommateDraft(null, null));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
@@ -85,7 +150,8 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
     const loading = !contracts.result || !criteria.result || (Boolean(current) && !lifestyle.result);
     const failed = contracts.error ?? criteria.error ?? lifestyle.error;
     const retry = () => { contracts.refresh(); criteria.refresh(); lifestyle.refresh(); };
-    const selected = !open && isRecord(current) ? current.housingStatus : draft.housingStatus;
+    const saved = roommateDraft(current, rows(lifestyle.result?.data));
+    const selected = open ? draft.housingStatus : saved.housingStatus;
     const housingStatus = roommateHousingStatus(rows(contracts.result?.data), app.user?.id, selected);
     const change = <K extends keyof RoommateDraft>(key: K, value: RoommateDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
     const editLabel = current ? "Sửa hồ sơ ở ghép" : "Tạo hồ sơ ở ghép";
@@ -99,7 +165,7 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
     const localityChoices = localityQuery?.trim() ? searchRoommateAreas(localities, localityQuery) : [];
 
     function edit() {
-        setDraft(roommateDraft(current, rows(lifestyle.result?.data)));
+        setDraft(saved);
         setError("");
         setProvinceQuery(null);
         setLocalityQuery(null);
@@ -133,14 +199,12 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
         ["budgetMin", "Ngân sách tối thiểu (đ/người/tháng)", ""],
         ["budgetMax", "Ngân sách tối đa (đ/người/tháng)", ""],
     ] as const;
-    return <View style={current ? ui.card : undefined}>
-        {isRecord(current) && housingStatus && <RecordDetails data={{ ...current, housingStatus,
-            externalContext: housingStatus === "EXTERNAL" ? current.externalContext : null }} />}
+    return <View>
         {failed ? <ErrorState error={failed} retry={retry} />
             : loading ? <Loading />
             : !housingStatus ? <Button title="Kiểm tra lại tình trạng cư trú" onPress={contracts.refresh} />
-            : <Button title={current ? editLabel : "Hồ sơ của tôi"}
-                icon={current ? undefined : "plus"} compact={!current} secondary={Boolean(current)} onPress={edit} />}
+            : current ? <RoommateProfileDetails saved={saved} housing={housingStatus} options={options} areas={areaRows} onEdit={edit} />
+            : <Button title={editLabel} icon="plus" compact onPress={edit} />}
         <Modal visible={open} transparent animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
             <View style={styles.backdrop}>
                 <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -236,6 +300,12 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
 }
 
 const styles = StyleSheet.create({
+    summary: { gap: 12 },
+    detailsCard: { gap: 10 },
+    detail: { flexDirection: "row", alignItems: "center", gap: 12 },
+    value: { maxWidth: "56%", fontFamily: fonts.semibold, color: colors.ink, fontSize: 13, lineHeight: 20, textAlign: "right" },
+    criterion: { flex: 1, color: colors.teal, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22 },
+    budget: { gap: 5, padding: 12, borderRadius: 12, backgroundColor: colors.soft },
     field: { gap: 6 },
     choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#15382E66" },

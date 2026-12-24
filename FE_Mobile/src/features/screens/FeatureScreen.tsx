@@ -45,7 +45,6 @@ import { DashboardOverview } from "../../components/DashboardOverview";
 import { InlineActions } from "../../components/ManagementCard";
 import { canInviteRoommate, listActions } from "../resource-actions";
 import { displayValue } from "../forms/labels";
-import { WorkflowActions } from "../../components/WorkflowActions";
 import { QuickActionButton } from "../../components/QuickActionButton";
 import { NotificationCard } from "../../components/NotificationCard";
 import { InvitationResponse, RoommateInvitation } from "../../components/RoommateInvitation";
@@ -74,6 +73,31 @@ const roomSortOptions = [
     ["rentDesc", "Giá cao đến thấp"],
     ["areaDesc", "Diện tích lớn nhất"],
 ] as const;
+
+function FeatureTabs({ children, accessory, showFirst }: {
+    children: React.ReactNode; accessory?: React.ReactNode; showFirst?: boolean;
+}) {
+    const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+    React.useEffect(() => {
+        if (showFirst) scroll.current?.scrollTo({ x: 0, animated: true });
+    }, [showFirst]);
+    const bar = { gap: 4, padding: 4, backgroundColor: "#E9EFEB", borderRadius: 12 };
+    return (
+        <View style={ui.row}>
+            <ScrollView
+                ref={scroll}
+                testID={accessory ? "roommate-tabs" : undefined}
+                horizontal
+                style={{ flex: 1, minWidth: 0, borderRadius: 12 }}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={bar}
+            >
+                {children}
+            </ScrollView>
+            {accessory}
+        </View>
+    );
+}
 
 async function roomSearchWithLocation(values: RecordValue, q: string) {
     const params = validateQuickRoomSearch(roomSearchParams({ ...values, q }));
@@ -131,11 +155,9 @@ export function FeatureScreen({
     if (feature === "dashboard" && app.role === "admin") read = 176;
     if (feature === "reports" && app.role === "admin") read = 158;
     const invitationDirection = filters.direction === "outgoing" ? "outgoing" : "incoming";
-    const liked = feature === "roommates" && read === 68 && filters.reviewed === "liked";
-    const isTabSelected = (item: { id: number; status: string; direction?: string; reviewed?: string }) =>
+    const isTabSelected = (item: { id: number; status: string; direction?: string }) =>
         read === item.id &&
         (feature !== "viewings" || String(filters.status ?? "") === item.status) &&
-        (feature !== "roommates" || item.id !== 68 || liked === (item.reviewed === "liked")) &&
         (feature !== "roommates" || item.id !== 71 || invitationDirection === item.direction);
     const e = endpoint(read);
     const query: RecordValue = {
@@ -150,7 +172,7 @@ export function FeatureScreen({
     const houseResidents = feature === "residents" && app.role === "landlord" && !!app.user;
     const state = useApi(feature === "files" || houseResidents || restoring ? null : read, {
         query,
-        all: feature === "verifications" || feature === "chats" || liked,
+        all: feature === "verifications" || feature === "chats",
     });
     useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     // An active stay can outlast the lease. Only invitations require an active contract.
@@ -617,7 +639,6 @@ export function FeatureScreen({
                         />
                     </>
                 )}
-                <WorkflowActions feature="profile" />
                 <Text style={ui.eyebrow}>Thiết lập</Text>
                 <Pressable
                     accessibilityRole="button"
@@ -955,14 +976,14 @@ export function FeatureScreen({
                             secondary={roomSort !== key} onPress={() => { setRoomSort(key); setPage(1); }} />)}
                     </ScrollView>
                 </>
-            ) : feature === "dashboard" ? null : (
+            ) : feature === "dashboard" || feature === "roommates" ? null : (
                 <Heading
                     title={config.title}
                     description={config.subtitle}
                     compact={route.name === "Feature"}
                     accessory={refreshAction}
                     action={
-                        createAllowed && feature !== "roommates" ? (
+                        createAllowed ? (
                             <Button
                                 compact
                                 title={
@@ -971,15 +992,7 @@ export function FeatureScreen({
                                         : actionTitle(endpoint(create))
                                 }
                                 icon="plus"
-                                onPress={() => {
-                                    operation(
-                                        create as number,
-                                        {},
-                                        {},
-                                        undefined,
-                                        create === 63,
-                                    );
-                                }}
+                                onPress={() => operation(create)}
                             />
                         ) : undefined
                     }
@@ -1003,17 +1016,8 @@ export function FeatureScreen({
                 <Button secondary title="Yêu cầu vào ở" onPress={() => navigation.navigate("Feature", { feature: "changes" })} />
             )}
             {config.alternate && (
-                <ScrollView
-                    horizontal
-                    style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }}
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{
-                        gap: 4,
-                        padding: 4,
-                        backgroundColor: "#E9EFEB",
-                        borderRadius: 12,
-                    }}
-                >
+                <FeatureTabs accessory={feature === "roommates" ? refreshAction : undefined}
+                    showFirst={feature === "roommates" && read === 68}>
                     {(feature === "viewings"
                         ? [
                               { id: 95, title: "Tất cả", status: "" },
@@ -1038,13 +1042,7 @@ export function FeatureScreen({
                                   ...item,
                                   status: "",
                                   title:
-                                      feature === "roommates"
-                                          ? ((
-                                                {
-                                                    62: "Hồ sơ",
-                                                } as Record<number, string>
-                                            )[item.id] ?? item.title)
-                                          : feature === "verifications"
+                                      feature === "verifications"
                                             ? item.id === 12
                                                 ? "Danh tính"
                                                 : "Chủ trọ"
@@ -1059,15 +1057,13 @@ export function FeatureScreen({
                                 selected: isTabSelected(item),
                             }}
                             aria-selected={isTabSelected(item)}
-                            key={`${item.id}:${item.status}:${"direction" in item ? item.direction : ""}:${"reviewed" in item ? item.reviewed : ""}`}
+                            key={`${item.id}:${item.status}:${"direction" in item ? item.direction : ""}`}
                             onPress={() => {
                                 setTab(item.id);
                                 setPage(1);
                                 setFilters(
                                     feature === "verifications"
                                         ? filters
-                                        : "reviewed" in item && item.reviewed
-                                          ? { reviewed: item.reviewed }
                                         : "direction" in item && item.direction
                                           ? { direction: item.direction }
                                           : item.status
@@ -1080,16 +1076,18 @@ export function FeatureScreen({
                                 minHeight: 40,
                                 paddingVertical: 10,
                                 paddingHorizontal: 12,
+                                justifyContent: "center",
                                 backgroundColor:
                                     isTabSelected(item)
                                         ? colors.white
                                         : "transparent",
                             }}
                         >
-                            <Text
+                            <Text numberOfLines={1}
                                 style={{
                                     fontFamily: fonts.medium,
                                     fontSize: 12,
+                                    textAlign: "center",
                                     color:
                                         isTabSelected(item)
                                             ? colors.teal
@@ -1100,7 +1098,7 @@ export function FeatureScreen({
                             </Text>
                         </Pressable>
                     ))}
-                </ScrollView>
+                </FeatureTabs>
             )}
             {!!statusOptions.length && (
                 <ScrollView
@@ -1183,7 +1181,7 @@ export function FeatureScreen({
             {read === 62 && (state.result || state.error?.status === 404) ? (
                 <RoommateProfilePanel profile={state} contracts={tenantContracts} onSaved={() => { setTab(68); setPage(1); }} />
             ) : read === 68 && (state.result || state.error?.status === 404) ? (
-                <RoommateSwipePanel key={liked ? "liked" : "suggestions"} liked={liked} state={state}
+                <RoommateSwipePanel state={state}
                     onOpen={openItem} onEdit={() => { setFilters({}); setTab(62); setPage(1); }} />
             ) : restoring || (state.loading && !state.result) ? (
                 <Loading />
@@ -1343,7 +1341,6 @@ export function FeatureScreen({
                     />
                 </View>
             )}
-            <WorkflowActions feature={feature} />
             <Modal
                 transparent
                 visible={filterOpen}
