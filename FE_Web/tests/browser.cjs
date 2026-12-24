@@ -107,8 +107,14 @@ async function mockBackend() {
   const roommateVotes = new Map();
   const roommateMatches = [[1801, 4, 'Phạm Gia Hân'], [1802, 5, 'Nguyễn Ngọc Mai'], [1803, 6, 'Lê Minh Phương']]
     .map(([id, tenantId, displayName]) => ({
-      profile: { id, tenantId, displayName, housingStatus: 'NO_ACCOMMODATION', availableFrom: '2026-12-01', preferredLocation: 'Hà Nội', budgetMin: 2000000, budgetMax: 4000000, active: true },
-      score: 0.75, feedbackRevision: `pair-v${id - 1800}`,
+      profile: { id, tenantId, displayName, housingStatus: 'NO_ACCOMMODATION', availableFrom: '2026-12-01', preferredLocation: 'Hà Nội', budgetMin: 2000000, budgetMax: 4000000, active: true,
+        preferredGender: "FEMALE", lifestyles: [
+          { code: "CLEANLINESS", label: "Gọn gàng", value: 4 },
+          { code: "PETS", label: "Nuôi thú cưng", value: false },
+          { code: "SMOKING", label: "Hút thuốc", value: "Không hút" },
+        ] },
+      explanations: ["Cùng khu vực mong muốn"],
+      method: "logistic-regression", similarity: 0.85, score: 0.75, lifestyleFit: 0.8, viewerLifestyleCoverage: 0.9, feedbackRevision: `pair-v${id - 1800}`,
     }));
   const roomSearchProfiles = new Map();
   const savedRoomSearches = new Map();
@@ -188,6 +194,7 @@ async function mockBackend() {
     if (route === '/lifestyle-criteria') return reply([
       { id: 1, code: 'SMOKING', name: 'Hút thuốc', valueType: 'BOOLEAN', allowedValues: '[true,false]', active: true },
       { id: 2, code: 'CLEANLINESS', name: 'Mức độ gọn gàng (1–5)', valueType: 'NUMBER', active: true },
+      { id: 4, code: 'SLEEP_TIME', name: 'Giờ ngủ thường ngày', valueType: 'TIME', active: true },
       { id: 3, code: 'NOISE_LEVEL', name: 'Mức độ tiếng ồn (1 yên tĩnh, 5 náo nhiệt)', valueType: 'NUMBER', active: true },
     ]);
     if (route === '/me/roommate-profile/lifestyles') { if (method === 'GET') return reply(lifestyles); lifestyles.splice(0, lifestyles.length, ...body.criteria.map(c => ({ ...c, selfValue: JSON.stringify(c.selfValue), preferredValue: JSON.stringify(c.preferredValue) }))); return reply({ profileVersion: 2, items: lifestyles }); }
@@ -805,6 +812,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await chooseHabit('2-preferredValue', 'Rất gọn gàng');
   await chooseHabit('2-importance', 'Khá quan trọng');
   await chooseHabit('3-preferredValue', 'Rất yên tĩnh');
+  await setInput('dialog input[name="4-selfValue"]', '23:30');
+  await setInput('dialog input[name="4-preferredValue"]', '00:30');
   await submit(); await waitFor('Boolean(__troday.getState().roommateProfile && document.querySelector(".roommate-swipe-card")) && !document.querySelector("dialog[open]")');
   const lifestyle = fixture.calls.find(c => c.method === 'PUT' && c.route === '/me/roommate-profile');
   assert.equal(lifestyle.body.housingStatus, 'IN_SYSTEM');
@@ -813,7 +822,13 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(!Object.hasOwn(lifestyle.body, 'preferredLocation'));
   assert.equal(lifestyle.body.criteria[0].selfValue, false); assert.equal(lifestyle.body.criteria[0].preferredValue, true);
   assert.deepEqual(lifestyle.body.criteria[1], { criterionId: '2', selfValue: 4, preferredValue: 5, isMandatory: false, importance: 4 });
-  assert.equal(lifestyle.body.criteria[2].preferredValue, 1);
+  assert.equal(lifestyle.body.criteria.find(row => row.criterionId === '3').preferredValue, 1);
+  assert.deepEqual(lifestyle.body.criteria.find(row => row.criterionId === '4'),
+    { criterionId: '4', selfValue: '23:30', preferredValue: '00:30', isMandatory: false, importance: 3 });
+  await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Phạm Gia Hân")');
+  const cardText = await evaluate('document.querySelector(".roommate-swipe-card").textContent');
+  assert.match(cardText, /Hà Nội/);
+  assert.doesNotMatch(cardText, /Cosine|Xác suất cả hai|mong muốn sinh hoạt|tổng trọng số|Cùng khu vực mong muốn/);
   const lease = fixture.contracts[0];
   const originalLease = { ...lease };
   lease.representativeTenantId = 4;
@@ -840,10 +855,31 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
       card.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX, clientY: 32, bubbles: true }));
     }
   })()`);
+  const face = 'document.querySelector(".roommate-swipe-card .roommate-face")';
+  const flipCard = async label => {
+    await waitFor(`!${face}.closest(".roommate-swipe-entry").getAnimations().some(a => a.playState === "running")`);
+    await evaluate(`(() => {
+      const el = ${face};
+      el.scrollIntoView({block: 'center', behavior: 'instant'});
+      const box = el.querySelector('h2').getBoundingClientRect();
+      const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!el.contains(target)) throw new Error("Card obscured by " + target?.outerHTML.slice(0, 140));
+      target.click();
+    })()`);
+    await waitFor(`${face}.textContent.includes(${JSON.stringify(label)}) && !${face}.parentElement.getAnimations().length`);
+  };
+  await shot('roommate-summary');
+  await flipCard("Khá gọn gàng");
+  assert.doesNotMatch(await evaluate(`${face}.innerText`), /Cosine|Xác suất cả hai|mong muốn sinh hoạt|Cùng khu vực mong muốn/);
+  await shot('roommate-details');
+  await flipCard("Lật thẻ xem chi tiết");
+  await flipCard("Quay lại mặt trước");
+  assert.equal(fixture.calls.some(c => c.route.endsWith('/feedback')), false);
   const releaseRoommateRefresh = fixture.delayNextPosts();
   try {
     await swipeRoommate(192, 80);
     await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Nguyễn Ngọc Mai")');
+    assert.match(await evaluate(`${face}.innerText`), /Lật thẻ xem chi tiết/);
     const skipped = fixture.calls.find(c => c.route === '/roommate-matches/1801/feedback');
     assert.deepEqual(skipped.body, { suitable: false, feedbackRevision: 'pair-v1' });
     assert.ok(await evaluate('!document.querySelector(".toast").textContent.includes("phản hồi không phù hợp")'));

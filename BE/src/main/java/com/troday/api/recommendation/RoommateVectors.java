@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 @Component
@@ -148,7 +147,7 @@ public class RoommateVectors {
             values.put("tuan:" + (week + 1), 0.5);
             text.add("Có thể ở ghép từ " + profile.getAvailableFrom());
         }
-        String genderCode = gender == null ? "" : gender.strip().toUpperCase(Locale.ROOT);
+        String genderCode = RoommateFeatures.genderCode(gender);
         String genderLabel =
                 switch (genderCode) {
                     case "FEMALE" -> "nữ";

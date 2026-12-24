@@ -268,7 +268,7 @@ export async function loadData(user, route, signal) {
     if (role === 'tenant' && route.view === 'roommates') {
       const loadMatches = async (path, liked) => list(await get(path)).forEach((match, rank) => {
         const p = roommateData(match.profile);
-        data.roommateProfiles[p.id] = { ...p, rank, liked, explanations: match.explanations, feedbackRevision: match.feedbackRevision };
+        data.roommateProfiles[p.id] = { ...p, rank, liked, feedbackRevision: match.feedbackRevision };
       });
       await Promise.all([
         get('/lifestyle-criteria').then(value => { data.criteria = list(value); }),

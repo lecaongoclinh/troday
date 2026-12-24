@@ -4262,6 +4262,9 @@ SET @seed_guests = LAST_INSERT_ID();
 INSERT INTO `lifestyle_criteria` (`code`, `name`, `category`, `value_type`, `allowed_values`) VALUES
   ('PETS', 'Nuôi thú cưng', 'Quy tắc ở chung', 'BOOLEAN', NULL);
 SET @seed_pets = LAST_INSERT_ID();
+INSERT INTO lifestyle_criteria (code, name, category, value_type, allowed_values) VALUES
+ ('SLEEP_TIME', 'Giờ ngủ thường ngày', 'Nếp sinh hoạt', 'TIME', NULL),
+ ('PRIVACY', 'Cần không gian riêng', 'Quy tắc ở chung', 'BOOLEAN', NULL);
 INSERT INTO `roommate_profiles` (`tenant_id`, `housing_status`, `current_room_tenant_id`, `external_context`, `available_from`, `budget_min`, `budget_max`, `preferred_location`, `preferred_area_code`, `preferred_gender`, `requirements_snapshot`, `active`) VALUES
   (@seed_tenant1, 'IN_SYSTEM', @seed_member0, NULL, @seed_today + INTERVAL 3 DAY, 1900000, 2400000, 'Diên Hồng, TP. Hồ Chí Minh', '27169', 'ANY', '{"sourceUserId":109331,"sourceAge":22}', TRUE);
 SET @seed_profile1 = LAST_INSERT_ID();

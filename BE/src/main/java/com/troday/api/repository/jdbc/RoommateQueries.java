@@ -130,7 +130,9 @@ WHERE high_profile_id=? AND high_profile_version=? AND high_suitable IS NOT NULL
     public Map<Long, ActiveProfile> findRoommateProfilesForActiveProfiles() {
         return jdbc.query(
                 """
-SELECT p.id,p.profile_version,u.full_name,person.gender FROM roommate_profiles p JOIN users u ON u.id=p.tenant_id
+SELECT p.id,p.profile_version,u.full_name,person.gender,
+       (SELECT MIN(rt.id) FROM room_tenants rt WHERE rt.tenant_id=p.tenant_id AND rt.status='ACTIVE') AS active_stay_id
+FROM roommate_profiles p JOIN users u ON u.id=p.tenant_id
 LEFT JOIN personal_profiles person ON person.user_id=u.id
 WHERE p.active=TRUE AND u.status='ACTIVE'
 """,
@@ -139,7 +141,9 @@ WHERE p.active=TRUE AND u.status='ACTIVE'
                     while (rs.next())
                         values.put(
                                 rs.getLong(1),
-                                new ActiveProfile(rs.getLong(2), rs.getString(3), rs.getString(4)));
+                                new ActiveProfile(
+                                        rs.getLong(2), rs.getString(3), rs.getString(4),
+                                        rs.getObject("active_stay_id", Long.class)));
                     return values;
                 });
     }
@@ -188,7 +192,7 @@ ORDER BY l.profile_id,l.criterion_id
 
     public List<Long> findRoomTenantsForApplyProfile(Long tenantId) {
         return jdbc.queryForList(
-                "SELECT id FROM room_tenants WHERE tenant_id=? AND status='ACTIVE'",
+                "SELECT id FROM room_tenants WHERE tenant_id=? AND status='ACTIVE' ORDER BY id LIMIT 1",
                 Long.class,
                 tenantId);
     }

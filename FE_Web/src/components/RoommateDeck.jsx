@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { send } from '../data/api';
-import { dateLabel, shortMoney } from '../data/selectors';
 import { Badge, Button, Empty, Icon } from './ui';
-import { lifestyleDisplay, lifestyleName, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeAxis, swipeDecision, swipeThreshold } from '../../../shared/api/roommate-profile.ts';
+import { roommateCardData, roommateFlip, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeAxis, swipeDecision, swipeThreshold } from '../../../shared/api/roommate-profile.ts';
 
 const housingLabel = { NO_ACCOMMODATION: 'Đang tìm chỗ ở', IN_SYSTEM: 'Có phòng trên trọDay', EXTERNAL: 'Có chỗ ở ngoài trọDay' };
 const guidesSeen = new Set();
@@ -35,6 +34,7 @@ export function RoommateSwipeGuide({ accountId }) {
   return <dialog ref={dialog} className="roommate-swipe-guide" aria-labelledby="roommate-guide-title"
     onCancel={event => { event.preventDefault(); dismiss(); }}>
     <h2 id="roommate-guide-title">{roommateSwipeGuide.title}</h2>
+    <p><Icon name="refresh-cw" />{roommateSwipeGuide.flip}</p>
     <p><Icon name="arrow-left" />{roommateSwipeGuide.left}</p>
     <p><Icon name="arrow-right" />{roommateSwipeGuide.right}</p>
     <small>{roommateSwipeGuide.buttons}</small>
@@ -48,24 +48,65 @@ export function RoommateCard({ profile: p }) {
     ((invitation.senderId === me && invitation.receiverId === p.tenantId)
       || (invitation.receiverId === me && invitation.senderId === p.tenantId))
       && ['PENDING', 'ACCEPTED'].includes(invitation.status));
-  const initials = p.displayName?.trim().split(/\s+/).slice(-2).map(part => part[0]).join('');
-  const budget = [p.budgetMin, p.budgetMax].filter(value => value != null).map(shortMoney);
-  return <>
-    <header className="roommate-card-top">
-      <span className="roommate-initials" aria-hidden="true">{initials || <Icon name="user-round" />}</span>
-      <Badge tone="green">{housingLabel[p.housingStatus] || 'Ở ghép'}</Badge>
-    </header>
-    <h2>{p.displayName || 'Người thuê'}</h2>
-    {p.location && <p><Icon name="map-pin" /> {p.location}</p>}
-    {budget.length > 0 && <div className="roommate-budget"><small>Ngân sách mỗi người/tháng</small><strong>{budget.join(' – ')}</strong></div>}
-    {p.available && <p>Có thể ở ghép từ {dateLabel(p.available)}</p>}
-    <div className="roommate-tags">{(p.lifestyles || []).map(habit =>
-      <span key={habit.code}>{lifestyleName(habit.code, habit.label)} · {lifestyleDisplay(habit.value, habit.code)}</span>)}</div>
-    {(p.explanations || []).map(reason => <p className="muted tiny" key={reason}>{reason}</p>)}
-    {existing
-      ? <Button onClick={() => navigate('roommates', existing.senderId === me ? 'outgoing' : 'incoming')}>Xem lời mời</Button>
-      : <Button onClick={() => openDialog('roommate-person', { id: p.id })}>Gửi lời mời kết nối</Button>}
-  </>;
+  const card = roommateCardData(p);
+  const [back, setBack] = useState(false);
+  const panel = useRef(null);
+  const turning = useRef(false);
+
+  async function flip() {
+    if (turning.current) return;
+    const node = panel.current;
+    if (!node.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setBack(!back);
+      return;
+    }
+    const turn = degrees => `perspective(1050px) rotateY(${degrees}deg)`;
+    const edge = back ? -90 : 90;
+    turning.current = true;
+    try {
+      await node.animate({ transform: [turn(0), turn(edge)] }, { duration: 150, easing: 'ease-in' }).finished;
+      if (!node.isConnected) return;
+      setBack(!back);
+      await node.animate({ transform: [turn(-edge), turn(0)] }, { duration: 170, easing: 'ease-out' }).finished;
+    } catch (error) {
+      if (error.name !== 'AbortError') throw error;
+    } finally {
+      turning.current = false;
+    }
+  }
+
+  return <div className="roommate-panel" ref={panel}>
+    <div className="roommate-face" role="button" tabIndex={0} aria-pressed={back}
+      onClick={flip} onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (!event.repeat) flip();
+        }
+      }}>
+      <header className="roommate-card-top">
+        <span className="roommate-initials" aria-hidden="true">{card.initials}</span>
+        <Badge tone="green">{card.housing}</Badge>
+      </header>
+      <h2>{card.name}</h2>
+      {back ? <>
+        <div className="roommate-fact"><span>{roommateFlip.gender}</span><strong>{card.gender}</strong></div>
+        <h3>{roommateFlip.habits}</h3>
+        {card.habits.length ? card.habits.map(habit =>
+          <div key={habit.code} className="roommate-fact"><span>{habit.label}</span><strong>{habit.value}</strong></div>
+        ) : <p className="muted">{roommateFlip.empty}</p>}
+      </> : <>
+        <p><Icon name="map-pin" />{card.location}</p>
+        <div className="roommate-budget"><small>{roommateFlip.budget}</small><strong>{card.budget}</strong></div>
+        <p><Icon name="calendar-days" />Có thể ở ghép từ {card.available}</p>
+      </>}
+      <div className="roommate-flip-hint"><Icon name="refresh-cw" />{back ? roommateFlip.back : roommateFlip.front}</div>
+    </div>
+    {(back || p.liked || existing) && <div className="roommate-contact">
+      {existing
+        ? <Button onClick={() => navigate('roommates', existing.senderId === me ? 'outgoing' : 'incoming')}>Xem lời mời</Button>
+        : <Button onClick={() => openDialog('roommate-person', { id: p.id })}>Gửi lời mời kết nối</Button>}
+    </div>}
+  </div>;
 }
 
 export function RoommateDeck({ profiles, edit }) {
@@ -77,6 +118,7 @@ export function RoommateDeck({ profiles, edit }) {
   const [nextRevision, setNextRevision] = useState(null);
   const [error, setError] = useState('');
   const drag = useRef(null);
+  const moved = useRef(false);
   const pending = useRef(false);
   const available = profiles.filter(candidate => !dismissed.has(candidate.feedbackRevision));
   const profile = saving?.profile ?? (available.find(candidate => candidate.feedbackRevision === nextRevision) || available[0]);
@@ -113,20 +155,22 @@ export function RoommateDeck({ profiles, edit }) {
   }
 
   function startDrag(event) {
+    moved.current = false;
     if (pending.current || drag.current || !profile.feedbackRevision || event.button !== 0
       || event.target.closest('button, a')) return;
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function moveDrag(event) {
     const start = drag.current;
     if (start?.id !== event.pointerId) return;
     const dx = event.clientX - start.x;
+    if (Math.hypot(dx, event.clientY - start.y) > 10) moved.current = true;
     if (!start.horizontal) {
       const axis = swipeAxis(dx, event.clientY - start.y);
       if (axis === 'vertical') clearDrag();
       if (axis !== 'horizontal') return;
+      if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
       start.horizontal = true;
       setDragging(true);
     }
@@ -136,6 +180,7 @@ export function RoommateDeck({ profiles, edit }) {
   function endDrag(event) {
     const start = drag.current;
     if (start?.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) moved.current = true;
     const decision = swipeDecision(event.clientX - start.x, event.clientY - start.y);
     if (decision === undefined) clearDrag();
     else void vote(decision);
@@ -166,8 +211,11 @@ export function RoommateDeck({ profiles, edit }) {
             '--swipe-duration': `${swipeExitDuration}ms`,
           }}
           inert={Boolean(saving)}
+          onClickCapture={event => {
+            if (pending.current || (moved.current && event.detail > 0)) event.stopPropagation();
+          }}
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
-          onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
+          onPointerLeave={cancelDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
           <RoommateCard profile={profile} />
           <span className="roommate-swipe-label skip" aria-hidden="true"><Icon name="x" /> Bỏ qua</span>
           <span className="roommate-swipe-label invite" aria-hidden="true"><Icon name="heart" /> Gửi lời mời</span>

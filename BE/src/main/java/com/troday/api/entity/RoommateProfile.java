@@ -50,6 +50,27 @@ public class RoommateProfile {
     @Column(nullable = false)
     private boolean active;
 
+    // Moving in or out does not rewrite the saved profile. Keep the managed entity unchanged.
+    public RoommateProfile withCurrentStay(Long activeStayId) {
+        boolean inSystem = "IN_SYSTEM".equals(housingStatus);
+        if (activeStayId == null ? !inSystem : inSystem && activeStayId.equals(currentRoomTenantId))
+            return this;
+        var copy = new RoommateProfile();
+        copy.id = id;
+        copy.tenantId = tenantId;
+        copy.housingStatus = activeStayId == null ? "NO_ACCOMMODATION" : "IN_SYSTEM";
+        copy.currentRoomTenantId = activeStayId;
+        copy.availableFrom = availableFrom;
+        copy.budgetMin = budgetMin;
+        copy.budgetMax = budgetMax;
+        copy.preferredLocation = preferredLocation;
+        copy.preferredAreaCode = preferredAreaCode;
+        copy.preferredGender = preferredGender;
+        copy.profileVersion = profileVersion;
+        copy.active = active;
+        return copy;
+    }
+
     public Long getId() {
         return id;
     }

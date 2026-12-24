@@ -4376,13 +4376,13 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
       "input": null,
       "inputFields": [],
-      "output": "Match[] {profile,score,similarity,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}",
+      "output": "Match[] {profile,score,similarity,lifestyleFit,viewerLifestyleCoverage,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
-      "query": "",
+      "query": "reviewed",
       "pagination": "page",
-      "logic": "Kiểm tra tiêu chí bắt buộc hai chiều, so sánh embedding bằng cosine. Xếp hạng lại bằng Logistic Regression khi có mô hình tương thích. Gợi ý mặc định chỉ gồm phiên bản chưa đánh giá; dùng reviewed=liked để xem hồ sơ đã chọn.",
+      "logic": "Ít nhất một người đang tìm chỗ ở. Kiểm tra giới tính cá nhân theo mong muốn của đối phương và tiêu chí sinh hoạt bắt buộc theo cả hai chiều trước khi so sánh embedding bằng cosine. Xếp hạng lại bằng Logistic Regression khi có mô hình tương thích. Gợi ý mặc định chỉ gồm phiên bản chưa đánh giá; dùng reviewed=liked để xem hồ sơ đã chọn.",
       "flowIds": [
         "matching-criteria"
       ],

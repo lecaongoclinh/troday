@@ -9,7 +9,7 @@ import { useApp } from "../../contexts/AppContext";
 import { useApi } from "../../hooks/useApi";
 import { colors, ui } from "../../theme";
 import {
-    activeHousingLabel, blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas,
+    activeHousingLabel, blankHabit, criterionOptions, roommateFilterGuide, habitGuide, sleepGuide, sleepTimeInput, genderChoices, housingChoices, importanceChoices, roommateAreas,
     roommateDraft, roommateHousingStatus, roommateProfileBody, searchRoommateAreas,
     type Choice, type HabitDraft, type LifestyleCriterion, type RoommateDraft,
 } from "../../../../shared/api/roommate-profile.ts";
@@ -36,16 +36,23 @@ function HabitField({ criterion, value, onChange, disabled }: {
 }) {
     return <View style={ui.card}>
         <Text style={ui.section}>{criterion.name}</Text>
+        {criterion.code === "SLEEP_TIME" && <Text style={ui.muted}>{sleepGuide}</Text>}
         {(["self", "preferred"] as const).map(key => {
             const label = key === "self" ? "Bản thân" : "Mong muốn ở bạn ghép";
             if (criterion.choices) return <ChoiceField key={key} label={label} value={value[key]}
                 choices={[["", key === "self" ? "Chưa chia sẻ" : "Không yêu cầu"], ...criterion.choices]}
                 onChange={next => onChange({ ...value, [key]: next })} disabled={disabled} />;
+            if (criterion.valueType === "TIME") return <View key={key} style={styles.field}>
+                <Text style={ui.text}>{label}</Text>
+                <TextInput accessibilityLabel={`${criterion.name} · ${label}`} style={ui.input}
+                    value={value[key]} keyboardType="number-pad" placeholder="HH:mm" editable={!disabled}
+                    onChangeText={next => onChange({ ...value, [key]: sleepTimeInput(next) })} />
+            </View>;
             return <View key={key} style={styles.field}>
                 <Text style={ui.text}>{label}</Text>
                 <TextInput accessibilityLabel={`${criterion.name} · ${label}`} style={ui.input} value={value[key]}
                     autoCapitalize="none" keyboardType={criterion.valueType === "NUMBER" ? "decimal-pad" : "default"}
-                    placeholder={criterion.valueType === "TIME" ? "HH:mm" : criterion.valueType === "RANGE" ? "Ví dụ 1, 3" : undefined}
+                    placeholder={criterion.valueType === "RANGE" ? "Ví dụ 1, 3" : undefined}
                     editable={!disabled} onChangeText={text => updateDraft(
                         criterion.valueType === "NUMBER" ? "number" : criterion.valueType === "RANGE" ? "range" : undefined,
                         text, next => onChange({ ...value, [key]: next }))} />
@@ -209,7 +216,9 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
                     {housingStatus === "EXTERNAL" && <TextInput accessibilityLabel="Mô tả chỗ ở"
                         style={[ui.input, styles.notes]} value={draft.externalContext} placeholder="Mô tả chỗ ở"
                         maxLength={1000} multiline editable={!saving} onChangeText={value => change("externalContext", value)} />}
+                    <Text style={ui.muted}>{roommateFilterGuide}</Text>
                     <Text accessibilityRole="header" style={ui.section}>Nếp sinh hoạt</Text>
+                    <Text style={ui.muted}>{habitGuide}</Text>
                     {options.map(criterion => <HabitField key={criterion.id} criterion={criterion} disabled={saving}
                         value={draft.habits[criterion.id] ?? blankHabit}
                         onChange={value => setDraft(previous => ({ ...previous, habits: { ...previous.habits, [criterion.id]: value } }))} />)}

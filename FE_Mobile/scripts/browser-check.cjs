@@ -225,6 +225,12 @@ async function main() {
             id: 26,
             tenantId: 8,
             displayName: "Phạm Gia Hân",
+            preferredGender: "FEMALE",
+            lifestyles: [
+                { code: "CLEANLINESS", label: "Gọn gàng", value: 4 },
+                { code: "PETS", label: "Nuôi thú cưng", value: false },
+                { code: "SMOKING", label: "Hút thuốc", value: "Không hút" },
+            ],
             housingStatus: "NO_ACCOMMODATION",
             active: true,
             preferredLocation: "Cầu Giấy, Hà Nội",
@@ -236,6 +242,7 @@ async function main() {
             "Khoảng ngân sách có phần giao nhau",
             "Cùng khu vực mong muốn",
         ],
+        method: "embedding-cosine", similarity: 0.853, lifestyleFit: 0.75, viewerLifestyleCoverage: 0.8,
         feedbackRevision: "fixture-revision-26",
     };
     const roommateInvitations = [
@@ -617,6 +624,7 @@ async function main() {
             if (url.pathname === "/api/v1/lifestyle-criteria")
                 return respond([
                     { id: 1, code: "CLEANLINESS", name: "Mức độ gọn gàng (1–5)", valueType: "NUMBER", active: true },
+                    { id: 3, code: "SLEEP_TIME", name: "Giờ ngủ thường ngày", valueType: "TIME", active: true },
                     { id: 2, code: "NOISE_LEVEL", name: "Mức độ tiếng ồn (1 yên tĩnh, 5 náo nhiệt)", valueType: "NUMBER", active: true },
                 ]);
             if (url.pathname === "/api/v1/me/roommate-profile/lifestyles")
@@ -1589,12 +1597,12 @@ async function main() {
             await waitFor(
                 `document.body.innerText.includes('Cầu Giấy, Hà Nội')`,
             );
-            assert.equal(await evaluate(`!!(${byLabel("Không phù hợp")}) || !!(${byLabel("Gửi lời mời")})`), false);
+            assert.ok(await evaluate(`!!(${byLabel("Không phù hợp")}) && !!(${byLabel("Gửi lời mời")})`));
             for (const phrase of [
                 "2.000.000",
                 "3.000.000",
                 "05/12/2026",
-                "Cùng khu vực mong muốn",
+                "Phạm Gia Hân",
             ])
                 assert.ok(
                     (await evaluate("document.body.innerText")).includes(
@@ -1602,6 +1610,11 @@ async function main() {
                     ),
                     phrase,
                 );
+            const checkProfileOnly = async () => assert.doesNotMatch(
+                await evaluate("document.body.innerText"),
+                /Mời người ở ghép vào phòng|Cosine|Xác suất cả hai|mong muốn sinh hoạt|tổng trọng số|Cùng khu vực mong muốn|Khoảng ngân sách có phần giao nhau/,
+            );
+            await checkProfileOnly();
             await screenshot("roommate-list-redesign");
             assert.equal(await evaluate(`Boolean(${byLabel("Tiêu chí", "tab")}) || Boolean(${byLabel("Lời mời", "tab")})`), false);
             await click(byLabel("Lời mời đã nhận", "tab"));
@@ -1657,6 +1670,8 @@ async function main() {
             assert.equal(await evaluate(`Boolean(${byLabel("Đang tìm chỗ ở")}) || Boolean(${byLabel("Có chỗ ở ngoài trọDay")})`), false);
             assert.equal(await evaluate(`!!(${byLabel("1")}) || !!(${byLabel("5")})`), false);
             const habitChoice = (field, label) => `[...document.querySelectorAll('[aria-label="' + ${JSON.stringify(field)} + '"] [role="button"]')].find(el => el.getAttribute("aria-label") === ${JSON.stringify(label)})`;
+            await input("Giờ ngủ thường ngày · Bản thân", "2330");
+            await input("Giờ ngủ thường ngày · Mong muốn ở bạn ghép", "00:30");
             await click(habitChoice("Bản thân", "Rất gọn gàng"));
             await click(habitChoice("Mong muốn ở bạn ghép", "Rất yên tĩnh"));
             await click(byLabel("Khá quan trọng"));
@@ -1667,6 +1682,7 @@ async function main() {
             assert.equal(profileChange.body.externalContext, null);
             assert.deepEqual(profileChange.body.criteria, [
                 { criterionId: "1", selfValue: 5, preferredValue: 4, isMandatory: false, importance: 0 },
+                { criterionId: "3", selfValue: "23:30", preferredValue: "00:30", isMandatory: false, importance: 3 },
                 { criterionId: "2", selfValue: 3, preferredValue: 1, isMandatory: false, importance: 4 },
             ]);
             checks.push("Lifestyle levels use Vietnamese labels and save numeric values, including existing zero weights");
@@ -1696,10 +1712,33 @@ async function main() {
             const centered = `Math.abs(new DOMMatrixReadOnly(getComputedStyle(${frontCard}).transform).m41) < 0.5`;
             const feedbackCount = () => fixtureCalls.filter(call => /roommate-matches\/\d+\/feedback$/.test(call.path)).length;
             const beforeShortDrag = feedbackCount();
+            const tapCard = async () => {
+                const point = await evaluate(`(() => {
+                    const heading = (${frontCard}).querySelector('[role="heading"]');
+                    heading.scrollIntoView({ block: "center" });
+                    const box = heading.getBoundingClientRect();
+                    return { x: Math.round(innerWidth / 2), y: Math.round(box.top + box.height / 2) };
+                })()`);
+                await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+                await endSwipe();
+            };
+            await tapCard();
+            await waitFor(frontHas("Khá gọn gàng"));
+            await checkProfileOnly();
+            await new Promise(resolve => setTimeout(resolve, 350));
+            await screenshot("roommate-details");
+            await tapCard();
+            await waitFor(frontHas("Lật thẻ xem chi tiết"));
+            await new Promise(resolve => setTimeout(resolve, 300));
+            assert.equal(feedbackCount(), beforeShortDrag, "Tapping either face never submits a swipe");
             await dragRoommate("Phạm Gia Hân", 1, true);
             await endSwipe();
             await waitFor(centered);
             assert.equal(feedbackCount(), beforeShortDrag, "A short drag springs back without sending feedback");
+            assert.ok(await evaluate(frontHas("Lật thẻ xem chi tiết")), "Short drag must not flip");
+            await tapCard();
+            await waitFor(frontHas("Quay lại mặt trước"));
+            await new Promise(resolve => setTimeout(resolve, 300));
             await dragRoommate("Phạm Gia Hân", -1);
             await waitFor(`Number(getComputedStyle(document.querySelector('[data-testid="roommate-swipe-skip"]')).opacity) > 0.5`);
             await screenshot("roommate-swipe-left");
@@ -1707,6 +1746,7 @@ async function main() {
             assert.ok(await evaluate(`Number(getComputedStyle(document.querySelector('[data-testid="roommate-swipe-skip"]')).opacity) > 0.5`));
             await endSwipe();
             await waitFor(frontHas("Nguyễn Ngọc Mai"));
+            assert.ok(await evaluate(frontHas("Lật thẻ xem chi tiết")), "Next profile starts on the front");
             assert.deepEqual(fixtureCalls.find((c) => c.path.endsWith("/26/feedback")).body,
                 { suitable: false, feedbackRevision: "fixture-revision-26" });
             assert.ok(await evaluate(`!document.body.innerText.includes("Đã lưu phản hồi không phù hợp")`));
@@ -1727,6 +1767,13 @@ async function main() {
             assert.ok(await evaluate(frontHas("Lê Minh Phương")), "Failed feedback restores the same profile");
             assert.equal(roommateVotes.has(28), false);
             await screenshot("roommate-swipe-error-restored");
+            await click(byLabel("Bạn quan tâm", "tab"));
+            await waitFor(`!Boolean(${frontCard}) && document.body.innerText.includes("Nguyễn Ngọc Mai")`);
+            await checkProfileOnly();
+            assert.ok(fixtureCalls.some(c => c.path === "/api/v1/roommate-matches" && c.query.reviewed === "liked"));
+            await screenshot("roommate-liked");
+            await click(byLabel("Gợi ý", "tab"));
+            await waitFor(frontHas("Lê Minh Phương"));
             await page("Emulation.setTouchEmulationEnabled", { enabled: false });
             checks.push("Swipe cards tilt with the finger and show X/heart overlays; short drags spring back, left skips, right sends one invitation, and API failures restore the profile");
             for (const width of [320, 390]) {
@@ -2123,7 +2170,7 @@ async function main() {
             assert.equal(uploadedPaper, "%PDF-1.4 mock contract");
             assert.ok(fixtureCalls.some(call => call.path === "/api/v1/files/302/complete"));
             checks.push("Paper contract flow uploads evidence through the authenticated relative API URL");
-            extraHouses.push({ id: 502, name: "Nhà An", address: "Hà Nội", landlordId: 8 });
+            extraHouses.push({ id: 503, name: "Nhà An", address: "Hà Nội", landlordId: 8 });
             fixtureJoins.push({ ...fixtureJoins[0], id: 2001, status: "PENDING_LANDLORD", applicantConsented: true });
             await openUtility("Người ở");
             await waitFor(`Boolean(${byLabel("Xuất danh sách")})`);
@@ -2142,7 +2189,7 @@ async function main() {
             await waitFor(`Boolean(${byLabel("Chọn Nhà An")}) && !(${byLabel("Chọn Nhà Hoa")})`);
             await click(byLabel("Chọn Nhà An"));
             await waitFor('document.body.innerText.includes("Nhà này chưa có người") && document.body.innerText.includes("Không có yêu cầu")');
-            assert.equal(fixtureCalls.findLast(c => c.path === "/api/v1/residents").query.houseId, "502");
+            assert.equal(fixtureCalls.findLast(c => c.path === "/api/v1/residents").query.houseId, "503");
             await focusHouseSearch();
             await input("Tìm nhà trọ", "cau giay");
             await waitFor(`Boolean(${byLabel("Chọn Nhà Hoa")}) && !(${byLabel("Chọn Nhà An")})`);

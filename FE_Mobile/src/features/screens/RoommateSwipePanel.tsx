@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Modal, PanResponder, Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
 import { endpoint } from "../../api/catalog";
@@ -8,8 +8,7 @@ import { Button, EmptyState, ErrorState, Icon, Loading, Tag } from "../../compon
 import { useApp } from "../../contexts/AppContext";
 import type { useApi } from "../../hooks/useApi";
 import { colors, fonts, ui } from "../../theme";
-import { money } from "../../utils/format";
-import { lifestyleDisplay, lifestyleName, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeDecision, swipeThreshold } from "../../../../shared/api/roommate-profile.ts";
+import { roommateCardData, roommateFlip, roommateSwipeBody, roommateSwipeGuide, roommateSwipeMessage, swipeDecision, swipeThreshold } from "../../../../shared/api/roommate-profile.ts";
 
 const guidesSeen = new Set<string>();
 
@@ -46,6 +45,7 @@ export function RoommateSwipeGuide() {
         <View style={styles.guideBackdrop}>
             <View style={[ui.card, styles.guide]} accessibilityViewIsModal>
                 <Text accessibilityRole="header" style={styles.name}>{roommateSwipeGuide.title}</Text>
+                <View style={ui.row}><Icon name="refresh-cw" /><Text style={[ui.text, { flex: 1 }]}>{roommateSwipeGuide.flip}</Text></View>
                 <View style={ui.row}><Icon name="arrow-left" /><Text style={ui.text}>{roommateSwipeGuide.left}</Text></View>
                 <View style={ui.row}><Icon name="arrow-right" /><Text style={ui.text}>{roommateSwipeGuide.right}</Text></View>
                 <Button title={roommateSwipeGuide.dismiss} onPress={dismiss} />
@@ -77,28 +77,69 @@ function useReducedMotion() {
     return reduced;
 }
 
-function ProfileContent({ match, onOpen, disabled = false }: {
-    match: RecordValue; onOpen: (value: RecordValue) => void; disabled?: boolean;
+function Fact({ label, value }: { label: string; value: string }) {
+    return <View style={styles.fact}>
+        <Text style={[ui.muted, styles.factLabel]}>{label}</Text>
+        <Text style={[ui.text, styles.factValue]}>{value}</Text>
+    </View>;
+}
+
+function ProfileContent({ match, onOpen, reducedMotion, disabled = false, liked = false }: {
+    match: RecordValue; onOpen: (value: RecordValue) => void; reducedMotion: boolean; disabled?: boolean; liked?: boolean;
 }) {
-    const profile = isRecord(match.profile) ? match.profile : {};
-    const name = String(profile.displayName || "Người thuê");
-    const location = String(profile.preferredLocation || "");
-    const budget = [profile.budgetMin, profile.budgetMax].filter(value => value != null).map(value => money(String(value)));
-    const habits = Array.isArray(profile.lifestyles) ? profile.lifestyles.filter(isRecord) : [];
-    const badge = profile.housingStatus === "IN_SYSTEM" ? "Có phòng trên trọDay"
-        : profile.housingStatus === "EXTERNAL" ? "Có chỗ ở ngoài trọDay" : "Đang tìm chỗ ở";
-    return <>
-        <View style={ui.between}><View style={styles.avatar}><Icon name="user" size={26} /></View><Tag text={badge} /></View>
-        <Text accessibilityRole="header" style={styles.name}>{name}</Text>
-        {location ? <Text style={ui.text}>{location}</Text> : null}
-        {budget.length ? <Text style={ui.text}>{budget.join(" – ")} / người / tháng</Text> : null}
-        {typeof profile.availableFrom === "string" && <Text style={ui.muted}>Có thể ở ghép từ {profile.availableFrom.split("-").reverse().join("/")}</Text>}
-        <View style={styles.tags}>{habits.map(habit =>
-            <Tag key={String(habit.code)} text={`${lifestyleName(habit.code, habit.label)} · ${lifestyleDisplay(habit.value, habit.code)}`} />)}</View>
-        {Array.isArray(match.explanations) && match.explanations.filter(value => typeof value === "string")
-            .map(reason => <Text key={reason} style={ui.muted}>{reason}</Text>)}
-        <Button secondary title="Xem hồ sơ" disabled={disabled} onPress={() => onOpen(match)} />
-    </>;
+    const card = roommateCardData(isRecord(match.profile) ? match.profile : {});
+    const [back, setBack] = useState(false);
+    const angle = useRef(new Animated.Value(0)).current;
+    const turning = useRef(false);
+    useEffect(() => () => angle.stopAnimation(), [angle]);
+    function flip() {
+        if (disabled || turning.current) return;
+        if (reducedMotion) { setBack(!back); return; }
+        turning.current = true;
+        const edge = back ? -90 : 90;
+        const timing = (toValue: number, duration: number, easing: (t: number) => number) =>
+            Animated.timing(angle, { toValue, duration, easing, useNativeDriver: Platform.OS !== "web" });
+        timing(edge, 150, Easing.in(Easing.quad)).start(({ finished }) => {
+            if (!finished) return;
+            angle.setValue(-edge);
+            setBack(!back);
+            timing(0, 170, Easing.out(Easing.quad)).start(() => { turning.current = false; });
+        });
+    }
+    const rotateY = angle.interpolate({ inputRange: [-90, 90], outputRange: ["-90deg", "90deg"] });
+    return <Animated.View style={[styles.panel, { transform: [{ perspective: 1050 }, { rotateY }] }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: back }} style={styles.face}
+            onPress={flip} disabled={disabled}>
+            <View style={ui.between}>
+                <View style={styles.avatar}><Text style={[ui.section, { color: colors.teal }]}>{card.initials}</Text></View>
+                <Tag text={card.housing} />
+            </View>
+            <Text accessibilityRole="header" style={[styles.name, { marginTop: 14, marginBottom: 6 }]}>{card.name}</Text>
+            {back ? <>
+                <Fact label={roommateFlip.gender} value={card.gender} />
+                <Text style={styles.subheading}>{roommateFlip.habits}</Text>
+                {card.habits.length ? card.habits.map((habit, i) =>
+                    <View key={habit.code}>
+                        {i > 0 && <View style={ui.divider} />}
+                        <Fact label={habit.label} value={habit.value} />
+                    </View>) : <Text style={ui.muted}>{roommateFlip.empty}</Text>}
+            </> : <>
+                <View style={ui.row}><Icon name="map-pin" size={16} /><Text style={[ui.muted, styles.factLabel]}>{card.location}</Text></View>
+                <View style={styles.budget}>
+                    <Text style={ui.muted}>{roommateFlip.budget}</Text>
+                    <Text style={styles.amount}>{card.budget}</Text>
+                </View>
+                <View style={ui.row}><Icon name="calendar" size={16} /><Text style={[ui.muted, styles.factLabel]}>Có thể ở ghép từ {card.available}</Text></View>
+            </>}
+            <View style={styles.flipHint}>
+                <Icon name="refresh-cw" size={16} />
+                <Text style={styles.flipText}>{back ? roommateFlip.back : roommateFlip.front}</Text>
+            </View>
+        </Pressable>
+        {(liked || back) && <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+            <Button secondary title="Xem hồ sơ" disabled={disabled} onPress={() => onOpen(match)} />
+        </View>}
+    </Animated.View>;
 }
 
 type SwipeVote = (suitable: boolean, animation: Promise<void>) => Promise<boolean>;
@@ -144,7 +185,7 @@ function Card({ match, nextMatch, onOpen, onVote, reducedMotion, disabled }: {
             } catch { await center(); }
             finally { busy.current = false; }
         };
-        return PanResponder.create({
+        const responder = PanResponder.create({
             onMoveShouldSetPanResponder: (_, gesture) => !busy.current && Boolean(settings.current.onVote)
                 && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > 1.35 * Math.abs(gesture.dy),
             onPanResponderGrant: () => position.stopAnimation(),
@@ -154,6 +195,7 @@ function Card({ match, nextMatch, onOpen, onVote, reducedMotion, disabled }: {
             onPanResponderRelease: (_, gesture) => { void release(gesture.dx, gesture.dy); },
             onPanResponderTerminate: () => { if (!busy.current) void center(); },
         });
+        return { responder, release };
     }, [position, opacity, nativeDriver]);
 
     const rotation = position.x.interpolate({ inputRange: [-240, 0, 240], outputRange: ["-15deg", "0deg", "15deg"], extrapolate: "clamp" });
@@ -164,17 +206,18 @@ function Card({ match, nextMatch, onOpen, onVote, reducedMotion, disabled }: {
     const webSwipeStyle = Platform.OS === "web" && onVote
         ? ({ touchAction: "pan-y", userSelect: "none" } as ViewStyle)
         : undefined;
-    return <View style={styles.stage}>
+    return <>
+    <View style={styles.stage}>
         {nextMatch && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
-            style={[ui.card, styles.preview, { transform: [{ translateY: previewOffset }, { scale: previewScale }] }]}>
-            <ProfileContent match={nextMatch} onOpen={onOpen} disabled />
+            style={[styles.preview, { transform: [{ translateY: previewOffset }, { scale: previewScale }] }]}>
+            <ProfileContent match={nextMatch} onOpen={onOpen} reducedMotion={reducedMotion} disabled />
         </Animated.View>}
         <Animated.View testID="roommate-swipe-card" onLayout={event => { cardWidth.current = event.nativeEvent.layout.width; }}
-            style={[ui.card, styles.card, webSwipeStyle, {
+            style={[styles.card, webSwipeStyle, {
                 opacity,
                 transform: [{ translateX: position.x }, { translateY: position.y }, { rotate: reducedMotion ? "0deg" : rotation }],
-            }]} {...pan.panHandlers}>
-            <ProfileContent match={match} onOpen={onOpen} disabled={disabled} />
+            }]} {...pan.responder.panHandlers}>
+            <ProfileContent match={match} onOpen={onOpen} reducedMotion={reducedMotion} disabled={disabled} />
             <Animated.View testID="roommate-swipe-invite" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
                 style={[styles.stamp, styles.inviteStamp, { opacity: inviteOpacity }]}>
                 <View style={styles.stampIcon}><Ionicons name="heart" size={64} color="#E84F69" /></View>
@@ -186,10 +229,18 @@ function Card({ match, nextMatch, onOpen, onVote, reducedMotion, disabled }: {
                 <Text style={styles.stampText}>Bỏ qua</Text>
             </Animated.View>
         </Animated.View>
-    </View>;
+    </View>
+    <View style={ui.row}>
+        <View style={{ flex: 1 }}><Button secondary icon="x" title="Không phù hợp" disabled={!onVote}
+            onPress={() => void pan.release(-swipeThreshold, 0)} /></View>
+        <View style={{ flex: 1 }}><Button icon="heart" title="Gửi lời mời" disabled={!onVote}
+            onPress={() => void pan.release(swipeThreshold, 0)} /></View>
+    </View>
+    </>;
 }
 
-export function RoommateSwipePanel({ state, onOpen, onEdit }: {
+export function RoommateSwipePanel({ state, onOpen, onEdit, liked }: {
+    liked: boolean;
     state: ReturnType<typeof useApi>; onOpen: (value: RecordValue) => void; onEdit: () => void;
 }) {
     const app = useApp();
@@ -235,6 +286,12 @@ export function RoommateSwipePanel({ state, onOpen, onEdit }: {
         <EmptyState icon="users" title="Tạo hồ sơ để nhận gợi ý" description="Thêm khu vực, ngân sách và nếp sinh hoạt của bạn." />
         <Button title="Tạo hồ sơ ở ghép" onPress={onEdit} />
     </View>;
+    if (liked) return <View style={styles.stack}>
+        {available.length ? available.map(match =>
+            <ProfileContent key={String(match.feedbackRevision)} match={match} onOpen={onOpen}
+                reducedMotion={reducedMotion} liked />) : <EmptyState icon="users" title="Chưa có hồ sơ bạn quan tâm"
+                description="Vuốt phải ở mục Gợi ý để thêm bạn và gửi lời mời." />}
+    </View>;
     return <View style={styles.stack}>
         {next ? <>
                 <Card key={String(next.feedbackRevision)} match={next} nextMatch={preview} onOpen={onOpen}
@@ -258,7 +315,8 @@ export function RoommateSwipePanel({ state, onOpen, onEdit }: {
 const styles = StyleSheet.create({
     stack: { gap: 12 },
     stage: { marginHorizontal: -18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 20, overflow: "hidden" },
-    card: { zIndex: 2, borderColor: colors.line, borderRadius: 22, shadowColor: colors.dark, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
+    card: { zIndex: 2 },
+    panel: { borderWidth: 1, backgroundColor: colors.white, borderColor: colors.line, borderRadius: 22, shadowColor: colors.dark, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
     preview: { position: "absolute", top: 12, left: 18, right: 18, bottom: 20, borderRadius: 22, backgroundColor: "#E5EEE8", borderColor: "#D4E2D9", overflow: "hidden" },
     stamp: { position: "absolute", top: 62, alignItems: "center", gap: 4 },
     inviteStamp: { left: 22, transform: [{ rotate: "-14deg" }] },
@@ -267,7 +325,15 @@ const styles = StyleSheet.create({
     stampText: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink, backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
     avatar: { width: 52, height: 52, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: "#E4F0E6" },
     name: { fontFamily: fonts.bold, fontSize: 22, color: colors.ink },
-    tags: { flexDirection: "row", gap: 5, flexWrap: "wrap" },
+    face: { paddingHorizontal: 16, paddingTop: 16 },
+    budget: { marginVertical: 16, paddingHorizontal: 14, paddingVertical: 13, gap: 4, backgroundColor: colors.soft, borderRadius: 14 },
+    amount: { fontFamily: fonts.bold, color: colors.teal, fontSize: 17 },
+    fact: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+    factLabel: { flex: 1, fontSize: 13 },
+    factValue: { flex: 1, fontSize: 13, textAlign: "right", fontFamily: fonts.semibold },
+    subheading: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink, marginTop: 14, marginBottom: 2 },
+    flipHint: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, minHeight: 48, borderTopWidth: 1, borderColor: colors.line, marginTop: 16 },
+    flipText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.teal },
     guideBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 16, backgroundColor: "#16372E66" },
     guide: { width: "100%", maxWidth: 382, padding: 22, gap: 14 },
 });

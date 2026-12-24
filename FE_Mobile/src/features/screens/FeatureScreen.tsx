@@ -43,7 +43,7 @@ import { money } from "../../utils/format";
 import { CurrentHomeCard } from "../../components/ResourceCards";
 import { DashboardOverview } from "../../components/DashboardOverview";
 import { InlineActions } from "../../components/ManagementCard";
-import { canInviteRoommate, inviteRoommateTitle, listActions } from "../resource-actions";
+import { canInviteRoommate, listActions } from "../resource-actions";
 import { displayValue } from "../forms/labels";
 import { WorkflowActions } from "../../components/WorkflowActions";
 import { QuickActionButton } from "../../components/QuickActionButton";
@@ -131,9 +131,11 @@ export function FeatureScreen({
     if (feature === "dashboard" && app.role === "admin") read = 176;
     if (feature === "reports" && app.role === "admin") read = 158;
     const invitationDirection = filters.direction === "outgoing" ? "outgoing" : "incoming";
-    const isTabSelected = (item: { id: number; status: string; direction?: string }) =>
+    const liked = feature === "roommates" && read === 68 && filters.reviewed === "liked";
+    const isTabSelected = (item: { id: number; status: string; direction?: string; reviewed?: string }) =>
         read === item.id &&
         (feature !== "viewings" || String(filters.status ?? "") === item.status) &&
+        (feature !== "roommates" || item.id !== 68 || liked === (item.reviewed === "liked")) &&
         (feature !== "roommates" || item.id !== 71 || invitationDirection === item.direction);
     const e = endpoint(read);
     const query: RecordValue = {
@@ -148,7 +150,7 @@ export function FeatureScreen({
     const houseResidents = feature === "residents" && app.role === "landlord" && !!app.user;
     const state = useApi(feature === "files" || houseResidents || restoring ? null : read, {
         query,
-        all: feature === "verifications" || feature === "chats",
+        all: feature === "verifications" || feature === "chats" || liked,
     });
     useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     // An active stay can outlast the lease. Only invitations require an active contract.
@@ -1000,9 +1002,6 @@ export function FeatureScreen({
             {showHome && (
                 <Button secondary title="Yêu cầu vào ở" onPress={() => navigation.navigate("Feature", { feature: "changes" })} />
             )}
-            {feature === "roommates" && canInvite && (
-                <Button title={inviteRoommateTitle} icon="user-plus" onPress={() => operation(118)} />
-            )}
             {config.alternate && (
                 <ScrollView
                     horizontal
@@ -1060,13 +1059,15 @@ export function FeatureScreen({
                                 selected: isTabSelected(item),
                             }}
                             aria-selected={isTabSelected(item)}
-                            key={`${item.id}:${item.status}:${"direction" in item ? item.direction : ""}`}
+                            key={`${item.id}:${item.status}:${"direction" in item ? item.direction : ""}:${"reviewed" in item ? item.reviewed : ""}`}
                             onPress={() => {
                                 setTab(item.id);
                                 setPage(1);
                                 setFilters(
                                     feature === "verifications"
                                         ? filters
+                                        : "reviewed" in item && item.reviewed
+                                          ? { reviewed: item.reviewed }
                                         : "direction" in item && item.direction
                                           ? { direction: item.direction }
                                           : item.status
@@ -1182,7 +1183,8 @@ export function FeatureScreen({
             {read === 62 && (state.result || state.error?.status === 404) ? (
                 <RoommateProfilePanel profile={state} contracts={tenantContracts} onSaved={() => { setTab(68); setPage(1); }} />
             ) : read === 68 && (state.result || state.error?.status === 404) ? (
-                <RoommateSwipePanel state={state} onOpen={openItem} onEdit={() => { setTab(62); setPage(1); }} />
+                <RoommateSwipePanel key={liked ? "liked" : "suggestions"} liked={liked} state={state}
+                    onOpen={openItem} onEdit={() => { setFilters({}); setTab(62); setPage(1); }} />
             ) : restoring || (state.loading && !state.result) ? (
                 <Loading />
             ) : state.error ? (

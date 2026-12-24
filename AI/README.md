@@ -37,15 +37,18 @@ Nếu chạy Spring Boot trực tiếp trên máy và AI bằng Docker Compose, 
 
 | Endpoint | Đầu vào | Kết quả |
 | --- | --- | --- |
+| `GET /health` | — | `embeddingVersion`, `roommateModelVersion`, `roommateFeatureVersion`. Các trường của mô hình chưa nạp có giá trị `null`. |
 | `GET /ready` | — | HTTP 200 khi embedding E5 đã nạp; HTTP 503 nếu chưa sẵn sàng |
 | `POST /embed` | `texts` chứa từ 1 đến 17 văn bản có tiền tố `query: ` hoặc `passage: ` | `modelVersion` và `vectors`, mỗi vector có 384 chiều và chuẩn L2 bằng 1 |
 | `POST /roommates/score` | `featureVersion` là `roommate-pair-v2` và `features` chứa từ 1 đến 256 cặp, mỗi cặp có 11 đặc trưng | `modelVersion` và `scores` trong khoảng 0–1, giữ nguyên thứ tự đầu vào |
 
 ### Gợi ý ở ghép
 
-1. Áp dụng các tiêu chí bắt buộc theo hai chiều, rồi lấy trung bình cosine giữa vector mong muốn của mỗi người và vector hồ sơ của đối phương. Dịch vụ AI dùng multilingual E5. Backend có vector đặc trưng cục bộ dựa trên khu vực, ngân sách, thời điểm, chỗ ở và thói quen để vẫn dùng cosine khi E5 chưa sẵn sàng. Web và Mobile hiển thị từng hồ sơ với thao tác quẹt và hai nút đánh giá tương ứng.
-2. Khi có mô hình tương thích, Logistic Regression xếp hạng lại tối đa 100 ứng viên có cosine cao nhất. Mô hình dùng độ giao trên hợp ngân sách, mức tương ứng khu vực, chênh lệch thời điểm, khả năng ghép theo trạng thái chỗ ở, mức đáp ứng sinh hoạt hai chiều và độ đầy đủ dữ liệu. Với ngân sách, mẫu số là `max(bu, bv) - min(au, av)`. Hai điểm ngân sách bằng nhau có độ giao bằng 1. Giá trị thiếu có cờ riêng.
+1. Backend chỉ giữ các cặp có ít nhất một người đang tìm chỗ ở và đáp ứng yêu cầu về giới tính, nếp sinh hoạt của cả hai bên. Lượt cư trú đang hoạt động được ưu tiên so với trạng thái đã lưu. Khi một bên yêu cầu giới tính cụ thể, bên kia phải có giới tính phù hợp trong hồ sơ cá nhân. Sau bước lọc, hệ thống lấy trung bình cosine giữa vector mong muốn của mỗi người và vector hồ sơ của đối phương. Dịch vụ AI dùng multilingual E5. Backend có vector đặc trưng cục bộ dựa trên khu vực, ngân sách, thời điểm, chỗ ở và thói quen để vẫn dùng cosine khi E5 chưa sẵn sàng. Web và Mobile hiển thị từng hồ sơ với thao tác quẹt và hai nút đánh giá tương ứng.
+2. Backend chỉ gửi tối đa 100 ứng viên có cosine cao nhất tới `/roommates/score` khi `/health` báo đã nạp mô hình Logistic Regression dùng `roommate-pair-v2`. Nếu phiên bản mô hình thay đổi giữa hai lần gọi hoặc điểm dự đoán không hợp lệ, backend giữ thứ tự cosine. Mô hình dùng độ giao trên hợp ngân sách, mức tương ứng khu vực, chênh lệch thời điểm, khả năng ghép theo trạng thái chỗ ở, mức đáp ứng sinh hoạt hai chiều và độ đầy đủ dữ liệu. Với ngân sách, mẫu số là `max(bu, bv) - min(au, av)`. Hai điểm ngân sách bằng nhau có độ giao bằng 1. Giá trị thiếu có cờ riêng.
 3. Vuốt trái ghi phản hồi không phù hợp. Vuốt phải ghi phản hồi phù hợp, đưa hồ sơ vào mục **Bạn quan tâm** và gửi lời mời ở ghép trong cùng giao dịch. Hai bên đánh giá độc lập trên đúng phiên bản hồ sơ đã xem. Phản hồi từ thao tác vuốt được dùng để gán nhãn huấn luyện. Người nhận xử lý lời mời trong mục **Lời mời**.
+
+Web và Mobile chỉ hiển thị hồ sơ cùng các thao tác ở ghép. Điểm cosine, xác suất dự đoán, mức đáp ứng, độ bao phủ và lý do gợi ý được giữ trong kết quả API để phục vụ kiểm tra. Khi đủ dữ liệu để đối chiếu ít nhất một tiêu chí, `lifestyleFit` là điểm đáp ứng có trọng số theo mong muốn của người xem và `viewerLifestyleCoverage` là tỷ lệ tổng trọng số có thể đối chiếu. Hai giá trị này thuộc khoảng 0–1. Trọng số 0 bỏ qua mong muốn khi tính điểm nhưng vẫn kiểm tra nếu tiêu chí là bắt buộc.
 
 ## Huấn luyện và nạp mô hình ở ghép
 

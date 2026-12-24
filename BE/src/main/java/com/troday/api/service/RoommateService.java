@@ -81,7 +81,7 @@ public class RoommateService {
     }
 
     public Map<String, Object> myProfile(OperationContext r) {
-        return pages.apply(profileData(my(r)), r);
+        return pages.apply(profileData(withCurrentStay(my(r))), r);
     }
 
     public Object areas(OperationContext r) {
@@ -117,23 +117,18 @@ public class RoommateService {
     }
 
     public Map<String, Object> publicProfile(OperationContext r, Long id) {
-        r.actor().requireUserId();
-        return pages.apply(
-                publicProfileData(
-                        profiles.findById(id)
-                                .filter(
-                                        p ->
-                                                p.isActive()
-                                                        || p.getTenantId()
-                                                                .equals(r.actor().requireUserId())
-                                                        || queries
-                                                                .existsRoommateRequestsForPublicProfile(
-                                                                        p.getTenantId(),
-                                                                        r.actor().requireUserId(),
-                                                                        r.actor().requireUserId(),
-                                                                        p.getTenantId()))
-                                .orElseThrow(() -> notFound("Không tìm thấy hồ sơ"))),
-                r);
+        Long actor = r.actor().requireUserId();
+        var profile = profiles.findById(id)
+                .filter(p -> p.isActive() || p.getTenantId().equals(actor)
+                        || queries.existsRoommateRequestsForPublicProfile(
+                                p.getTenantId(), actor, actor, p.getTenantId()))
+                .orElseThrow(() -> notFound("Không tìm thấy hồ sơ"));
+        return pages.apply(publicProfileData(withCurrentStay(profile)), r);
+    }
+
+    private RoommateProfile withCurrentStay(RoommateProfile profile) {
+        var active = queries.findRoomTenantsForApplyProfile(profile.getTenantId());
+        return profile.withCurrentStay(active.stream().findFirst().orElse(null));
     }
 
     public Map<String, Object> criterionList(OperationContext r) {
@@ -187,8 +182,10 @@ public class RoommateService {
                 throw bad("Mỗi tiêu chí cần giá trị bản thân hoặc mong muốn");
             validateValue(criterion, self, true);
             validateValue(criterion, preferred, false);
-            int importance = row.has("importance") ? InputNumbers.integer(row.get("importance"), "Mức độ quan trọng") : 1;
+            int importance = row.has("importance") ? InputNumbers.integer(row.get("importance"), "Mức độ quan trọng") : 3;
             if (importance < 0 || importance > 5) throw bad("Mức độ quan trọng phải từ 0 đến 5");
+            if (row.has("isMandatory") && !row.get("isMandatory").isBoolean())
+                throw bad("Cờ bắt buộc phải là true hoặc false");
             boolean mandatory = row.path("isMandatory").asBoolean(false);
             if (mandatory && preferred == null)
                 throw bad("Tiêu chí bắt buộc cần có giá trị mong muốn");
@@ -223,22 +220,24 @@ public class RoommateService {
             RoommateVectors.ProfileVectors vectors) {}
 
     public Object matches(OperationContext r) {
-        RoommateProfile mine = my(r);
-        if (!mine.isActive()) return pages.apply(List.of(), r);
+        var storedMine = my(r);
+        if (!storedMine.isActive()) return pages.apply(List.of(), r);
+        var active = activeProfiles();
+        RoommateProfile mine = matchingProfile(active, storedMine);
+        if (mine == null) return pages.apply(List.of(), r);
         var candidates =
                 profiles.findByActiveTrue().stream()
                         .filter(p -> !p.getId().equals(mine.getId()))
                         .toList();
         var inputs = preferences();
-        var active = activeProfiles();
-        if (!current(active, mine)) return pages.apply(List.of(), r);
         var first = inputs.getOrDefault(mine.getId(), Map.of());
         var viewer = RoommateVectors.profile(mine, first, active.get(mine.getId()).gender());
         var reviewed = reviewsBy(mine);
         boolean onlyLiked = "liked".equals(r.parameter("reviewed"));
         List<Match> matches = new ArrayList<>();
-        for (var candidate : candidates) {
-            if (!current(active, candidate)) continue;
+        for (var stored : candidates) {
+            var candidate = matchingProfile(active, stored);
+            if (candidate == null || !compatibleProfiles(active, mine, candidate)) continue;
             var second = inputs.getOrDefault(candidate.getId(), Map.of());
             if (RoommateFeatures.compatible(first, second)
                     && RoommateFeatures.compatible(second, first)) {
@@ -279,13 +278,15 @@ public class RoommateService {
                                         .map(index -> matches.get(index).pair().values())
                                         .toList());
         var latest = activeProfiles();
-        if (!current(latest, mine)) return pages.apply(List.of(), r);
+        // Gender and active tenancy may change without incrementing the roommate profile version.
+        if (!active.get(mine.getId()).equals(latest.get(mine.getId())))
+            return pages.apply(List.of(), r);
         var responses = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < shortlisted.size(); i++) {
             int index = shortlisted.get(i);
             Match match = matches.get(index);
             RoommateProfile candidate = match.profile();
-            if (!current(latest, candidate)) continue;
+            if (!active.get(candidate.getId()).equals(latest.get(candidate.getId()))) continue;
             Map<String, Object> item = new LinkedHashMap<>();
             Map<String, Object> summary = publicProfileData(candidate);
             summary.put("displayName", latest.get(candidate.getId()).displayName());
@@ -311,6 +312,12 @@ public class RoommateService {
                     "algorithmVersion",
                     prediction.map(InferenceClient.Scores::version).orElse(similarity.version()));
             item.put("method", prediction.isPresent() ? "logistic-regression" : "embedding-cosine");
+            // Show only the viewer's preferences, independently of the final ranking model.
+            var viewerFit = match.pair().viewer();
+            if (viewerFit.compared() > 0) {
+                item.put("lifestyleFit", viewerFit.score());
+                item.put("viewerLifestyleCoverage", viewerFit.coverage());
+            }
             item.put("explanations", match.pair().explanations());
             item.put("feedbackRevision", match.revision());
             responses.add(item);
@@ -347,12 +354,14 @@ public class RoommateService {
                         .orElseThrow(() -> notFound("Không tìm thấy hồ sơ"));
         if (actor.equals(peerOwner)) throw bad("Chọn hồ sơ của người khác");
         lockProfileOwners(actor, peerOwner);
-        RoommateProfile mine = my(r);
-        RoommateProfile peer =
-                profiles.findById(profileId).orElseThrow(() -> notFound("Không tìm thấy hồ sơ"));
         var active = activeProfiles();
-        if (!current(active, mine) || !current(active, peer))
-            throw conflict("Hồ sơ không còn khả dụng");
+        var mine = matchingProfile(active, my(r));
+        var storedPeer =
+                profiles.findById(profileId).orElseThrow(() -> notFound("Không tìm thấy hồ sơ"));
+        var peer = matchingProfile(active, storedPeer);
+        if (mine == null || peer == null) throw conflict("Hồ sơ không còn khả dụng");
+        if (!compatibleProfiles(active, mine, peer))
+            throw conflict("Giới tính hoặc tình trạng chỗ ở không còn phù hợp. Hãy tải lại gợi ý.");
         var inputs = preferences();
         var first = inputs.getOrDefault(mine.getId(), Map.of());
         var second = inputs.getOrDefault(peer.getId(), Map.of());
@@ -457,9 +466,17 @@ public class RoommateService {
                 InferenceClient.FEATURE_VERSION);
     }
 
-    private boolean current(Map<Long, ActiveProfile> active, RoommateProfile profile) {
+    private RoommateProfile matchingProfile(Map<Long, ActiveProfile> active, RoommateProfile profile) {
         ActiveProfile value = active.get(profile.getId());
-        return value != null && value.version() == profile.getProfileVersion();
+        if (!profile.isActive() || value == null || value.version() != profile.getProfileVersion())
+            return null;
+        return profile.withCurrentStay(value.activeStayId());
+    }
+
+    private boolean compatibleProfiles(
+            Map<Long, ActiveProfile> active, RoommateProfile mine, RoommateProfile peer) {
+        return RoommateFeatures.compatibleProfiles(
+                mine, active.get(mine.getId()).gender(), peer, active.get(peer.getId()).gender());
     }
 
     private Map<Long, ActiveProfile> activeProfiles() {
@@ -645,7 +662,11 @@ public class RoommateService {
         p.setExternalContext("EXTERNAL".equals(h) ? text(b, "externalContext") : null);
         p.setBudgetMin(decimal(b, "budgetMin"));
         p.setBudgetMax(decimal(b, "budgetMax"));
-        p.setPreferredGender(text(b, "preferredGender"));
+        String preferred = RoommateFeatures.genderCode(text(b, "preferredGender"));
+        if ((b.hasNonNull("preferredGender") && !b.get("preferredGender").isTextual())
+                || !Set.of("", "ANY", "MALE", "FEMALE", "NON_BINARY").contains(preferred))
+            throw bad("Giới tính bạn ở ghép mong muốn không hợp lệ");
+        p.setPreferredGender(preferred.isEmpty() ? "ANY" : preferred);
         p.setActive(b.path("active").asBoolean(false));
         if ("IN_SYSTEM".equals(h) && p.getCurrentRoomTenantId() == null)
             throw bad("IN_SYSTEM cần currentRoomTenantId");

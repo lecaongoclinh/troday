@@ -16,6 +16,8 @@ Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, á
 
 Sau V007, chạy [V008](migrations/V008__contract_service_terms.sql) để lưu bảng giá trên phiên bản hợp đồng. Đối chiếu các phiên bản còn thiếu theo [hướng dẫn nâng cấp](../docs/HOUSE_SERVICES.md#nâng-cấp-dữ-liệu). Sau đó chạy [V009](migrations/V009__align_upgraded_schema.sql) để tạo lại view `v5_current_residents` sau khi gỡ cột ở V005, đồng bộ thứ tự trigger kiểm tra hợp đồng và tên chỉ mục cũ. Chạy thử `SELECT COUNT(*) FROM v5_current_residents;` trước khi mở lại ứng dụng.
 
+Sau V009, chạy [V010](migrations/V010__roommate_sleep_privacy.sql) một lần trên CSDL cũ để bổ sung giờ ngủ dạng HH:mm và nhu cầu không gian riêng. Có thể chạy lại an toàn. Các tiêu chí mới là tùy chọn. Hồ sơ cũ giữ nguyên nhóm giờ giấc và các phản hồi đã ghi nhận.
+
 Nếu máy local đã nạp **đúng bộ mẫu cũ** và chưa có `tenant37` đến `tenant49`, có thể bổ sung riêng phần từ `-- BEGIN AN NHIEN DEMO` đến `-- END AN NHIEN DEMO` trong `BE/insert_data.sql`. Chạy một lần trong kết nối UTF-8, sau `SET time_zone = '+00:00'; START TRANSACTION;`, rồi `COMMIT;` nếu thành công. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Với hồ sơ cũ còn thiếu mã khu vực, dùng [roommate_preferred_area_demo.sql](seed/roommate_preferred_area_demo.sql) sau V002. CSDL mới đã có sẵn mã cho cả 72 hồ sơ.
 
 ### Bổ sung bốn nhà trên bản demo đã có An Nhiên

@@ -303,19 +303,38 @@ button.chat-room-current:hover, .chat-room-current[aria-expanded="true"] { backg
 .roommate-intro p { margin: 0; font-size: 10px; color: #84977b; }
 .roommate-avatars { display: flex; margin-left: auto; padding-right: 8px; }
 .roommate-avatars .avatar { margin-right: -8px; border: 3px solid #edf2e6; }
+.roommate-filter { margin-bottom: 16px; min-width: 0; }
+.roommate-filter .segmented { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+.roommate-filter .segmented button { flex: none; white-space: nowrap; min-height: 40px; font-size: 12px; }
+@media (max-width: 650px) {
+  .roommate-filter .segmented { display: flex; width: 100%; }
+  .roommate-filter + .roommate-deck { margin-top: 12px; }
+}
 .roommate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.roommate-card { padding: 23px; border: 1px solid var(--line); border-radius: 18px; background: white; }
-.roommate-card-top { display: flex; justify-content: space-between; align-items: center; }
-.roommate-card-top .avatar { width: 53px; height: 56px; border-radius: 18px; font-size: 17px; }
-.roommate-card h2 { font-size: 17px; font-weight: 600; margin: 18px 0 8px; }
-.roommate-card > p { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); }
-.roommate-card > p svg { width: 13px; height: 13px; }
-.roommate-budget { padding: 16px 0; margin-top: 15px; border-top: 1px solid var(--line); }
-.roommate-budget small { display: block; font-size: 7px; letter-spacing: .8px; color: #99a68f; margin-bottom: 5px; }
-.roommate-budget strong { color: var(--teal); font-size: 12px; font-weight: 600; }
-.roommate-tags { display: flex; gap: 5px; flex-wrap: wrap; min-height: 50px; align-content: flex-start; }
-.roommate-tags span { font-size: 8px; padding: 5px 7px; background: #f3f6ef; color: #869779; border-radius: 6px; }
-.roommate-card > .button { width: 100%; margin-top: 10px; font-size: 10px; }
+.roommate-card { min-width: 0; }
+.roommate-panel {
+  background: #fff; border: 1px solid var(--line); border-radius: 22px;
+  box-shadow: 0 6px 16px #17423510; overflow-wrap: anywhere;
+}
+.roommate-face { padding: clamp(16px, 4vw, 24px) clamp(16px, 4vw, 24px) 0; cursor: pointer; border-radius: inherit; }
+.roommate-face:focus-visible { outline: 3px solid var(--teal); outline-offset: -3px; }
+.roommate-card-top { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
+.roommate-card-top .pill { font-size: 12px; }
+.roommate-initials { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 18px; background: #e4f0e6; color: var(--teal); font-size: 18px; font-weight: 700; }
+.roommate-face h2 { font-size: 22px; font-weight: 700; margin: 14px 0 6px; }
+.roommate-face h3 { font-size: 15px; margin: 14px 0 2px; }
+.roommate-face p, .roommate-flip-hint { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 0; }
+.roommate-face svg { width: 16px; height: 16px; color: var(--teal); flex: none; }
+.roommate-budget { background: #edf5f0; padding: 13px 14px; margin: 16px 0; border-radius: 14px; }
+.roommate-budget small { display: block; font-size: 12px; color: #526b60; margin-bottom: 4px; }
+.roommate-budget strong { color: var(--teal); font-size: 17px; font-weight: 700; }
+.roommate-fact { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; padding: 8px 0; font-size: 13px; color: var(--muted); }
+.roommate-fact + .roommate-fact { border-top: 1px solid var(--line); }
+.roommate-fact strong { color: var(--ink); font-weight: 600; text-align: right; }
+.roommate-flip-hint { margin-top: 16px; border-top: 1px solid var(--line); min-height: 48px; justify-content: center; font-weight: 600; color: var(--teal); }
+.roommate-face:hover .roommate-flip-hint { text-decoration: underline; text-underline-offset: 3px; }
+.roommate-contact { padding: 0 16px 16px; }
+.roommate-contact .button { width: 100%; }
 .roommate-deck { display: grid; gap: 12px; width: min(100%, 460px); margin: 24px auto; }
 .roommate-swipe-stage { position: relative; isolation: isolate; overflow: clip; margin-inline: -12px; padding: 5px 12px 15px; }
 .roommate-swipe-stage.has-more { padding-bottom: 24px; }
@@ -331,8 +350,7 @@ button.chat-room-current:hover, .chat-room-current[aria-expanded="true"] { backg
 }
 .roommate-swipe-card {
   position: relative; touch-action: pan-y; user-select: none; cursor: grab;
-  border-color: #dce9e0; border-radius: 23px; background: linear-gradient(155deg, #edf7ee, white 62%);
-  box-shadow: 0 6px 16px #17423513; transform-origin: center 85%;
+  transform-origin: center 85%;
   transform: translateX(var(--swipe-x)) rotate(var(--swipe-angle));
   transition: transform 250ms cubic-bezier(.2, 1.26, .42, 1), opacity 180ms ease-out;
 }
@@ -355,11 +373,8 @@ button.chat-room-current:hover, .chat-room-current[aria-expanded="true"] { backg
 .roommate-swipe-guide p svg { width: 18px; color: var(--teal); flex: none; }
 .roommate-swipe-guide small { color: var(--muted); }
 .roommate-swipe-guide > .button { display: flex; width: 100%; margin-top: 18px; }
-.roommate-initials { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 18px; background: #dbeedb; color: var(--teal); font-size: 19px; font-weight: 700; }
-.roommate-deck .roommate-card h2 { font-size: 24px; }
-.roommate-deck .roommate-card > p, .roommate-deck .roommate-tags span, .roommate-editor label { font-size: 12px; }
+.roommate-editor label { font-size: 12px; }
 .roommate-housing .pill { justify-self: start; font-size: 12px; font-weight: 600; padding: 6px 10px; cursor: default; }
-.roommate-deck .roommate-budget small { font-size: 11px; }
 .roommate-habit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 10px 0 16px; }
 .roommate-habit { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
 .roommate-habit legend { font-size: 13px; font-weight: 600; }
@@ -381,7 +396,7 @@ button.chat-room-current:hover, .chat-room-current[aria-expanded="true"] { backg
 @media (max-width: 1350px) { .chat-shell { grid-template-columns: 235px minmax(0, 1fr); } .roommate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .contract-layout { grid-template-columns: 1fr; } .contract-layout > aside { display: grid; grid-template-columns: 1fr 1fr; align-items: start; } .house-toolbar { align-items: flex-start; flex-direction: column; gap: 13px; } .invoice-kpis .kpi-value { font-size: 21px; } }
 @media (max-width: 900px) { .nav-item-wrapper .nav-count, .nav-item-wrapper .nav-indicator { display: none; } .sidebar-nav { margin-top: 10px; } .roommate-intro { padding: 22px; } .roommate-intro p { max-width: 300px; line-height: 1.8; } }
-@media (max-width: 650px) { .padded { padding: 18px; } .rental-summary { padding: 20px; gap: 13px; flex-wrap: wrap; } .rental-summary .quick-icon { width: 43px; height: 43px; border-radius: 13px; } .rental-summary .eyebrow { font-size: 7px; } .rental-summary h2 { font-size: 15px; } .rental-summary p { font-size: 8px; } .rental-summary > .pill { margin-left: 56px; } .contract-layout { gap: 18px; } .contract-layout > aside { grid-template-columns: 1fr; } .invoice-kpis { grid-template-columns: 1fr 1fr; } .invoice-kpis .kpi:first-child { grid-column: 1 / -1; } .invoice-kpis .kpi-value { font-size: 25px; } .house-toolbar h2 { font-size: 19px; } .service-grid { grid-template-columns: 1fr; } .service-grid .section-bar { margin-top: 0; } .invoice-editor-row { grid-template-columns: 1fr 1fr auto; border-bottom: 1px solid var(--line); padding-bottom: 16px; } .invoice-editor-row > .field:first-child { grid-column: 1 / -1; } .invoice-editor-row .field input { padding: 10px; } .chat-shell { display: block; flex: 1; height: auto; } .chat-pane, .chat-contacts { height: 100%; } .chat-shell.thread-open .chat-contacts { display: none; } .chat-shell:not(.thread-open) .chat-pane { display: none; } .mobile-back { display: inline-grid; padding: 6px; border: 0; min-height: 30px; width: 26px; } .chat-pane-head { padding: 11px; gap: 8px; } .chat-person-name strong { font-size: 10px; } .chat-pane-head > .button.small { font-size: 8px; padding: 7px; gap: 4px; } .chat-pane-head .avatar { width: 31px; height: 33px; border-radius: 11px; font-size: 9px; } .chat-pane-head > .button svg { width: 15px; height: 15px; } .chat-pane-body { padding: 15px; } .chat-compose-row textarea { font-size: 16px; padding: 9px; } .chat-composer { padding: 10px; } .composer-help { display: none; } .message-bubble { max-width: 85%; font-size: 11px; } .chat-view .page-heading { flex-wrap: nowrap; } .roommate-intro { padding: 22px; gap: 13px; } .roommate-intro > span { font-size: 32px; } .roommate-intro h2 { font-size: 20px; } .roommate-intro p { font-size: 9px; } .roommate-avatars { display: none; } .roommate-grid { grid-template-columns: 1fr; gap: 18px; } .roommate-card { padding: 23px; } .invite-card { flex-wrap: wrap; padding: 20px; gap: 13px; } .invite-card > .table-actions { margin-left: 49px; } .profile-identity { padding: 20px; gap: 14px; } .profile-identity h2 { font-size: 17px; } .profile-identity .avatar { width: 48px; height: 50px; border-radius: 16px; font-size: 16px; } }
+@media (max-width: 650px) { .padded { padding: 18px; } .rental-summary { padding: 20px; gap: 13px; flex-wrap: wrap; } .rental-summary .quick-icon { width: 43px; height: 43px; border-radius: 13px; } .rental-summary .eyebrow { font-size: 7px; } .rental-summary h2 { font-size: 15px; } .rental-summary p { font-size: 8px; } .rental-summary > .pill { margin-left: 56px; } .contract-layout { gap: 18px; } .contract-layout > aside { grid-template-columns: 1fr; } .invoice-kpis { grid-template-columns: 1fr 1fr; } .invoice-kpis .kpi:first-child { grid-column: 1 / -1; } .invoice-kpis .kpi-value { font-size: 25px; } .house-toolbar h2 { font-size: 19px; } .service-grid { grid-template-columns: 1fr; } .service-grid .section-bar { margin-top: 0; } .invoice-editor-row { grid-template-columns: 1fr 1fr auto; border-bottom: 1px solid var(--line); padding-bottom: 16px; } .invoice-editor-row > .field:first-child { grid-column: 1 / -1; } .invoice-editor-row .field input { padding: 10px; } .chat-shell { display: block; flex: 1; height: auto; } .chat-pane, .chat-contacts { height: 100%; } .chat-shell.thread-open .chat-contacts { display: none; } .chat-shell:not(.thread-open) .chat-pane { display: none; } .mobile-back { display: inline-grid; padding: 6px; border: 0; min-height: 30px; width: 26px; } .chat-pane-head { padding: 11px; gap: 8px; } .chat-person-name strong { font-size: 10px; } .chat-pane-head > .button.small { font-size: 8px; padding: 7px; gap: 4px; } .chat-pane-head .avatar { width: 31px; height: 33px; border-radius: 11px; font-size: 9px; } .chat-pane-head > .button svg { width: 15px; height: 15px; } .chat-pane-body { padding: 15px; } .chat-compose-row textarea { font-size: 16px; padding: 9px; } .chat-composer { padding: 10px; } .composer-help { display: none; } .message-bubble { max-width: 85%; font-size: 11px; } .chat-view .page-heading { flex-wrap: nowrap; } .roommate-intro { padding: 22px; gap: 13px; } .roommate-intro > span { font-size: 32px; } .roommate-intro h2 { font-size: 20px; } .roommate-intro p { font-size: 9px; } .roommate-avatars { display: none; } .roommate-grid { grid-template-columns: 1fr; gap: 18px; } .invite-card { flex-wrap: wrap; padding: 20px; gap: 13px; } .invite-card > .table-actions { margin-left: 49px; } .profile-identity { padding: 20px; gap: 14px; } .profile-identity h2 { font-size: 17px; } .profile-identity .avatar { width: 48px; height: 50px; border-radius: 16px; font-size: 16px; } }
 .form-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .form-fieldset:disabled { opacity: .7; }
 .auth-form .form-fieldset { display: grid; gap: 18px; }

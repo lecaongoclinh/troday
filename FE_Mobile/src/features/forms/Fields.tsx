@@ -1,3 +1,4 @@
+import { personalGenderChoices } from "../../../../shared/api/roommate-profile.ts";
 import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import { View, Text, TextInput, Pressable, Switch } from "react-native";
@@ -82,9 +83,9 @@ export function Fields({
           children = nestedFields[child] ?? schemas[child];
         const isNullable = field.type.includes("|null"),
           nullable = value === null;
-        const options = field.type.startsWith("enum")
-          ? enumOptions(schema, field)
-          : [];
+        const options = schema === "PersonalProfile" && name === "gender"
+          ? personalGenderChoices.map(([key]) => key)
+          : field.type.startsWith("enum") ? enumOptions(schema, field) : [];
         const complex =
           field.type.startsWith("object") ||
           (field.type.endsWith("[]") && children);

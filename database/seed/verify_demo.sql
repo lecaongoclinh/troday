@@ -109,7 +109,9 @@ LEFT JOIN api_room_inquiries q ON q.conversation_id=p.conversation_id AND q.tena
 WHERE u.email REGEXP '^tenant(13[89]|14[0-9]|15[0-3])@troday[.]example$'
 UNION ALL
 SELECT 'Hồ sơ thiếu tiêu chí ở ghép',COUNT(*) FROM roommate_profiles p JOIN users u ON u.id=p.tenant_id
-WHERE u.email LIKE '%@troday.example' AND (SELECT COUNT(*) FROM profile_lifestyles l WHERE l.profile_id=p.id)<>6;
+WHERE u.email LIKE '%@troday.example' AND (SELECT COUNT(*) FROM profile_lifestyles l
+    JOIN lifestyle_criteria c ON c.id=l.criterion_id WHERE l.profile_id=p.id
+    AND c.code IN ('SLEEP_SCHEDULE','SMOKING','CLEANLINESS','NOISE_LEVEL','GUESTS','PETS'))<>6;
 
 -- So sánh hóa đơn đã hủy với bản thay thế ở A101 và hai kỳ giá ở A203.
 SELECT c.contract_number,i.billing_period,v.revision_number,i.status,t.rent_amount,t.service_amount,

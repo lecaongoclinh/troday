@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { request, send } from '../data/api';
 import { Badge, Button, Field, Icon } from './ui';
-import { activeHousingLabel, blankHabit, criterionOptions, genderChoices, housingChoices, importanceChoices, roommateAreas, roommateDraft, roommateHousingStatus, roommateProfileBody, searchRoommateAreas } from '../../../shared/api/roommate-profile.ts';
+import { activeHousingLabel, blankHabit, criterionOptions, roommateFilterGuide, habitGuide, sleepGuide, genderChoices, housingChoices, importanceChoices, roommateAreas, roommateDraft, roommateHousingStatus, roommateProfileBody, searchRoommateAreas } from '../../../shared/api/roommate-profile.ts';
 
 function Options({ choices, value, onChange, name }) {
   return <select name={name} value={value} onChange={event => onChange(event.target.value)}>
@@ -146,11 +146,14 @@ export default function RoommateProfileForm() {
           <textarea value={draft.externalContext} onChange={event => change('externalContext')(event.target.value)} maxLength={1000} />
         </Field>}
       </div>
+      <p className="muted">{roommateFilterGuide}</p>
       <h3>Nếp sinh hoạt</h3>
+      <p className="muted">{habitGuide}</p>
       <div className="roommate-habit-grid">{criteria.map(criterion => {
         const row = draft.habits[criterion.id] || blankHabit;
         return <fieldset key={criterion.id} className="roommate-habit">
           <legend>{criterion.name}</legend>
+          {criterion.code === 'SLEEP_TIME' && <p className="muted">{sleepGuide}</p>}
           <div className="form-grid">
             <Field label="Bản thân"><HabitInput criterion={criterion} value={row.self} onChange={value => editHabit(criterion.id, 'self', value)} /></Field>
             <Field label="Mong muốn ở bạn ghép"><HabitInput criterion={criterion} preferred value={row.preferred} onChange={value => editHabit(criterion.id, 'preferred', value)} /></Field>
