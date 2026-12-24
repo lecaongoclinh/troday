@@ -51,6 +51,19 @@ async function main() {
     await page('Page.enable'); await page('Runtime.enable'); await page('Network.enable');
     await page('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' });
     await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    if (!fixture.live) {
+      // Older WebKit has AbortController but lacks one or both static AbortSignal helpers.
+      const { identifier } = await page('Page.addScriptToEvaluateOnNewDocument', {
+        source: 'delete AbortSignal.any; delete AbortSignal.timeout;',
+      });
+      await page('Page.navigate', { url: origin });
+      await waitFor('Boolean(document.querySelector(".property-card, .flow-banner"))');
+      assert.equal(await evaluate('document.querySelector(".flow-banner")?.textContent ?? ""'), '', 'Guest discovery without AbortSignal helpers');
+      assert.equal(await evaluate('document.querySelectorAll(".property-card").length'), 1);
+      await page('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+      await page('Page.navigate', { url: 'about:blank' });
+      await waitFor('location.href === "about:blank"');
+    }
     await page('Page.navigate', { url: origin });
     await waitFor('Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading');
     await (fixture.live ? exerciseLive : exercise)({ assert, page, evaluate, waitFor, setInput, clickText, shot, origin, errors, badRequests, externalRequests, root, fixture });

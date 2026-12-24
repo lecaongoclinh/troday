@@ -25,6 +25,32 @@ export function storeSession(session) {
   memorySession = session;
   try { if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); else sessionStorage.removeItem(SESSION_KEY); } catch { /* An in-memory session still works. */ }
 }
+// Some iOS browsers support AbortController but not AbortSignal.any/timeout.
+async function fetchJson(path, options, timeoutMs = 20000) {
+  const { signal } = options;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
+  try {
+    const response = await fetch(`${base}${path}`, { ...options, signal: controller.signal });
+    const payload = response.status === 204 ? null : await response.json().catch(error => {
+      if (controller.signal.aborted) throw error;
+      return null;
+    });
+    return { response, payload };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const message = controller.signal.aborted
+      ? 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.'
+      : 'Không kết nối được máy chủ. Vui lòng thử lại.';
+    throw new ApiError(message, 0, path);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
 export async function request(path, { method = 'GET', body, token, signal, headers = {} } = {}) {
   const access = token === undefined ? storedSession()?.accessToken : token;
   let commandScope, commandKey;
@@ -33,17 +59,10 @@ export async function request(path, { method = 'GET', body, token, signal, heade
     commandScope = `${access || 'guest'}:${method}:${path}:${[...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')}`;
     commandKey = pendingCommands.get(commandScope) || crypto.randomUUID();pendingCommands.set(commandScope, commandKey);
   }
-  let response;
-  try {
-    response = await fetch(`${base}${path}`, {
-      method, headers: { Accept: 'application/json', ...(commandKey ? { 'Idempotency-Key': commandKey } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(access ? { Authorization: `Bearer ${access}` } : {}), ...headers },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new ApiError('Không kết nối được máy chủ. Vui lòng thử lại.', 0, path);
-  }
-  const payload = await response.json().catch(() => null);
+  const { response, payload } = await fetchJson(path, {
+    method, signal, headers: { Accept: 'application/json', ...(commandKey ? { 'Idempotency-Key': commandKey } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(access ? { Authorization: `Bearer ${access}` } : {}), ...headers },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
   if (!response.ok || payload?.success === false) {
     if (response.status < 500 && payload?.error?.code !== 'REQUEST_IN_PROGRESS') pendingCommands.delete(commandScope);
     if (response.status === 401 && access) window.dispatchEvent(new CustomEvent('troday:unauthorized', { detail: access }));
@@ -372,8 +391,10 @@ export async function uploadFile(file, purpose) {
   if (!file || !file.size || file.size > 20000000) throw new Error('Chọn tệp có dung lượng từ 1 byte đến 20 MB.');
   const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
   const session = await send('/files/upload-sessions', { purpose, originalName: file.name, mimeType: file.type, sizeBytes: file.size, sha256 });
-  const response = await fetch(`${base}/files/${session.fileId}/content`, { method: 'PUT', body: file, headers: { ...session.requiredHeaders, Authorization: `Bearer ${storedSession()?.accessToken}` }, signal: AbortSignal.timeout(60000) });
-  if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.detail || 'Không tải được nội dung tệp.'); }
+  const { response, payload } = await fetchJson(`/files/${session.fileId}/content`, {
+    method: 'PUT', body: file, headers: { ...session.requiredHeaders, Authorization: `Bearer ${storedSession()?.accessToken}` },
+  }, 60000);
+  if (!response.ok) throw new Error(payload?.detail || 'Không tải được nội dung tệp.');
   await send(`/files/${session.fileId}/complete`); return String(session.fileId);
 }
 export async function openFile(fileId) {
