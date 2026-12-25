@@ -287,7 +287,11 @@ async function mockBackend() {
     }
     if (/^\/viewings\/\d+\/rental-decision$/.test(route)) { const v = viewings.find(v => v.id === suffixId); v.rentalDecision = body.decision === 'AGREE' ? 'AGREED' : 'DECLINED'; return reply(v); }
     if (/^\/viewings\/\d+\/(?:attendance|cancel)$/.test(route)) { const v = viewings.find(v => v.id === suffixId); v.status = route.endsWith('/cancel') ? 'CANCELLED' : body.outcome === 'ATTENDED' ? 'COMPLETED' : 'NO_SHOW'; return reply(v); }
-    if (/^\/viewings\/\d+\/contract-impact$/.test(route)) return reply({ futureViewingsCount: 1, pendingProposalsCount: 0 });
+    if (/^\/viewings\/\d+\/contract-impact$/.test(route)) {
+      const viewing = viewings.find(v => v.id === suffixId);
+      const room = rooms.find(r => r.id === viewing.roomId);
+      return reply({ futureViewingsCount: 1, pendingProposalsCount: 0, rentAmount: room.rentAmount });
+    }
     if (route === '/houses') { if (method === 'POST') { const h = { ...body, id: ++sequence }; houses.push(h); return reply(h); } return reply(houses.map(h => ({ ...h, rooms: rooms.filter(r => r.houseId === h.id) }))); }
     if (/^\/houses\/\d+$/.test(route)) { const h = houses.find(h => h.id === suffixId); Object.assign(h, body); return reply(h); }
     if (/^\/houses\/\d+\/rooms$/.test(route)) { const r = { ...body, id: ++sequence, houseId: suffixId }; rooms.push(r); return reply(r); }
@@ -1092,6 +1096,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await click('Lập hợp đồng', '.viewing-bookings');
   await waitFor('Boolean(document.querySelector("dialog .contract-viewing input"))');
   assert.equal(await evaluate('document.querySelector("dialog .contract-viewing input").value'), 'Lịch #701 · Nhà từ API · Phòng P101 · Người thuê API');
+  assert.equal(await evaluate('document.querySelector("dialog input[name=rent]").value'), '3.000.000 đ');
+  assert.ok(await evaluate('document.querySelector("dialog input[name=rent]").readOnly'));
   await evaluate('document.querySelector("dialog .dialog-header button").click()');
   await click('Sau', '.viewing-proposals');
   assert.equal(await evaluate('document.querySelectorAll(".viewing-request").length'), 1);
@@ -1444,6 +1450,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('detail', String(richPost.id));
   await waitFor('document.querySelector(".post-description strong")?.textContent === "Nội dung kiểm thử"');
   assert.ok(await evaluate('document.body.innerText.includes("Mô tả thêm")'));
+  fixture.viewings.push({ ...fixture.viewings[0], id: 7903, roomId: 103 });
   await navigate('contracts');
   await click('Xem mẫu hợp đồng');
   await waitFor('Boolean(document.querySelector("dialog details summary"))');
@@ -1453,11 +1460,24 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const contractSearch = 'dialog .contract-viewing input';
   const viewingLabel = 'Lịch #701 · Nhà từ API · Phòng P101 · Người thuê API';
   assert.equal(await evaluate(`document.querySelector("${contractSearch}").value`), viewingLabel);
+  const sourceRoom = fixture.rooms.find(r => r.id === 103);
+  const previousPrice = sourceRoom.rentAmount;
+  sourceRoom.rentAmount = '4100000';
+  await focusSearch(contractSearch);
+  await setInput(contractSearch, '7903');
+  await chooseFirst();
+  await waitFor('document.querySelector("dialog input[name=rent]").value === "4.100.000 đ"');
+  assert.ok(await evaluate('document.querySelector("dialog input[name=rent]").readOnly'));
+  assert.ok(await evaluate('document.querySelector("dialog input[name=deposit]").matches(":read-write")'));
+  sourceRoom.rentAmount = previousPrice;
   await focusSearch(contractSearch);
   await setInput(contractSearch, 'nguoi thue api');
   await waitFor('document.querySelector("dialog button[type=submit]").disabled');
+  assert.equal(await evaluate('document.querySelector("dialog input[name=rent]").value'), '');
   await chooseFirst();
   assert.equal(await evaluate(`document.querySelector("${contractSearch}").value`), viewingLabel);
+  await waitFor('document.querySelector("dialog input[name=rent]").value === "3.000.000 đ"');
+  fixture.viewings.pop();
   await selectValue('dialog select[name=templateId]', '1302');
   await waitFor('document.querySelector("dialog .contract-editor .ql-editor")?.textContent === "Điều khoản thuê theo tháng"');
   assert.equal(await evaluate('document.querySelector("dialog input[name=terms]").value'), 'Điều khoản thuê theo tháng');
@@ -1477,9 +1497,11 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
     })()`), 'Bố cục lập hợp đồng ở chiều rộng ' + width);
   }
   await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await setInput('dialog input[name=rent]', '3000000'); await setInput('dialog input[name=deposit]', '3000000'); await submit(); await waitFor('__troday.getState().contracts.length === 2');
+  await setInput('dialog input[name=deposit]', '1500000'); await submit(); await waitFor('__troday.getState().contracts.length === 2');
   const contractPayload = fixture.calls.find(c => c.route === '/contracts' && c.method === 'POST').body;
   assert.equal(String(contractPayload.viewingId), '701');
+  assert.equal(contractPayload.rentAmount, 3000000);
+  assert.equal(contractPayload.depositAmount, 1500000);
   assert.equal(contractPayload.templateId, '1302');
   const createdContract = String(fixture.contracts.at(-1).id);
   await login('tenant'); await navigate('contracts', createdContract); await waitFor('Boolean(document.querySelector("dialog #contract-details"))'); await clickText('Xác nhận hợp đồng'); await waitFor('Boolean(document.querySelector("dialog form"))'); await submit(); await waitFor('__troday.getState().contracts.find(c => c.id === '+JSON.stringify(createdContract)+').status === "CONFIRMED"');

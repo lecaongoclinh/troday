@@ -2,7 +2,7 @@
 
 ## Tạo mới cho local và kiểm thử
 
-Nạp [BE/schema.sql](../BE/schema.sql), chọn `troday`, sau đó chạy [BE/insert_data.sql](../BE/insert_data.sql) một lần. Tệp [BE/schema_v2.sql](../BE/schema_v2.sql) giống hệt `BE/schema.sql`, chỉ dùng một trong hai. Mỗi tệp đã có 49 bảng và các thay đổi đến V009. Không nạp thêm migration trên database mới.
+Nạp [BE/schema.sql](../BE/schema.sql), chọn `troday`, sau đó chạy [BE/insert_data.sql](../BE/insert_data.sql) một lần. Tệp [BE/schema_v2.sql](../BE/schema_v2.sql) giống hệt `BE/schema.sql`, chỉ dùng một trong hai. Mỗi tệp đã có 49 bảng và các thay đổi đến V012. Không nạp thêm migration trên database mới.
 
 Chạy [verify_demo.sql](seed/verify_demo.sql) để đối chiếu số lượng và kiểm tra giá, chỉ số, sức chứa, người đại diện. Dùng [install_demo_files.py](seed/install_demo_files.py) để tạo các PDF mẫu trong kho tệp của BE. Xem [lệnh nạp và tài khoản thử](../BE/README.md#chạy-local).
 
@@ -17,6 +17,12 @@ Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, á
 Sau V007, chạy [V008](migrations/V008__contract_service_terms.sql) để lưu bảng giá trên phiên bản hợp đồng. Đối chiếu các phiên bản còn thiếu theo [hướng dẫn nâng cấp](../docs/HOUSE_SERVICES.md#nâng-cấp-dữ-liệu). Sau đó chạy [V009](migrations/V009__align_upgraded_schema.sql) để tạo lại view `v5_current_residents` sau khi gỡ cột ở V005, đồng bộ thứ tự trigger kiểm tra hợp đồng và tên chỉ mục cũ. Chạy thử `SELECT COUNT(*) FROM v5_current_residents;` trước khi mở lại ứng dụng.
 
 Sau V009, chạy [V010](migrations/V010__roommate_sleep_privacy.sql) một lần trên CSDL cũ để bổ sung giờ ngủ dạng HH:mm và nhu cầu không gian riêng. Có thể chạy lại an toàn. Các tiêu chí mới là tùy chọn. Hồ sơ cũ giữ nguyên nhóm giờ giấc và các phản hồi đã ghi nhận.
+
+Sau V010, chạy [V011](migrations/V011__contract_tenant_conflicts.sql) trước khi triển khai backend mới. Khi lập hợp đồng, hệ thống kiểm tra từng thành viên có tài khoản và còn ở hoặc dự kiến vào ở. Hợp đồng khác đang hiệu lực hoặc chờ xác nhận luôn chặn việc lập mới. Hợp đồng nháp hoặc đã xác nhận chỉ chặn nếu thời hạn trùng ít nhất một ngày. Người đã rời phòng và lượt ở đã hủy không tính vào kiểm tra.
+
+V011 giữ nguyên các giao dịch đã có. Riêng CSDL demo cũ có thể chạy [repair_tenant01_contract.sql](seed/repair_tenant01_contract.sql) để hủy bản chờ mẫu `HD-79-UVK-001`, trả phòng về trạng thái trống và giữ lịch sử của `tenant01`. Tệp chỉ tác động khi hợp đồng mẫu còn đúng phiên bản ban đầu và `HD-79-001` vẫn đang hiệu lực.
+
+Sau V011, chạy [V012](migrations/V012__new_rental_room_price.sql) để kiểm tra tiền thuê của hợp đồng mới lập từ lịch xem theo giá phòng ngay trong giao dịch. Nếu giá phòng thay đổi, hãy tải lại biểu mẫu trước khi gửi. Tiền cọc vẫn do chủ trọ nhập. Hợp đồng đã ký không bị thay đổi.
 
 Nếu máy local đã nạp **đúng bộ mẫu cũ** và chưa có `tenant37` đến `tenant49`, có thể bổ sung riêng phần từ `-- BEGIN AN NHIEN DEMO` đến `-- END AN NHIEN DEMO` trong `BE/insert_data.sql`. Chạy một lần trong kết nối UTF-8, sau `SET time_zone = '+00:00'; START TRANSACTION;`, rồi `COMMIT;` nếu thành công. Nếu có lỗi, chạy `ROLLBACK;` và đóng kết nối. Với hồ sơ cũ còn thiếu mã khu vực, dùng [roommate_preferred_area_demo.sql](seed/roommate_preferred_area_demo.sql) sau V002. CSDL mới đã có sẵn mã cho cả 72 hồ sơ.
 

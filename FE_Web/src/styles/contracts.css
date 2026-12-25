@@ -144,6 +144,7 @@ html:has(.contract-form-dialog[open]) { overflow: hidden; }
 .contract-form-dialog .contract-form-columns .form-grid { margin: 0; gap: 12px; }
 .contract-form-dialog .field { min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; }
 .contract-form-dialog .field :is(input, select) { min-width: 0; width: 100%; text-overflow: ellipsis; font-size: 13px; }
+.contract-form-dialog .field input[readonly] { background: #f4f7f6; font-weight: 600; }
 .contract-form-columns .contract-version { padding: 0; color: var(--teal); font-size: 12px; }
 .contract-form-columns .contract-terms { color: var(--ink); max-height: 25dvh; overflow: auto; }
 .contract-form-columns .post-editor.contract-editor :is(.ql-editor, textarea) {

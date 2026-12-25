@@ -1,5 +1,5 @@
--- Trọday | CSDL mới cho MySQL 8.0.16+ (InnoDB, utf8mb4), gồm các thay đổi đến V009.
--- 49 bảng (42 nghiệp vụ và 7 hỗ trợ API), 148 FK, 81 CHECK, 7 view, 36 trigger, 35 procedure.
+-- Trọday | CSDL mới cho MySQL 8.0.16+ (InnoDB, utf8mb4), gồm các thay đổi đến V012.
+-- 49 bảng (42 nghiệp vụ và 7 hỗ trợ API), 148 FK, 81 CHECK, 7 view, 36 trigger, 36 procedure.
 -- BE/schema.sql và BE/schema_v2.sql tương đương. Chỉ chạy MỘT tệp trên MySQL chưa có troday.
 -- Dừng ngay khi có lỗi. Không dùng --force, không nạp thêm migration hoặc api-support.sql.
 -- Sau khi tạo xong, có thể nạp BE/insert_data.sql một lần cho môi trường local/test.
@@ -1341,7 +1341,8 @@ DROP TRIGGER IF EXISTS trg_contracts_before_insert$$
 CREATE TRIGGER trg_contracts_before_insert BEFORE INSERT ON contracts FOR EACH ROW
 BEGIN
   DECLARE v_room_status VARCHAR(40);
-  SELECT status INTO v_room_status FROM rooms WHERE id = NEW.room_id FOR UPDATE;
+  DECLARE v_room_rent DECIMAL(15,2);
+  SELECT status, rent_price INTO v_room_status, v_room_rent FROM rooms WHERE id = NEW.room_id FOR UPDATE;
   IF NEW.status <> 'DRAFT' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Create a DRAFT contract before adding members and a revision'; END IF;
   IF v_room_status <> 'AVAILABLE' OR EXISTS (SELECT 1 FROM room_tenants WHERE room_id = NEW.room_id AND status = 'ACTIVE') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Room is not available for a new contract';
@@ -1353,6 +1354,9 @@ BEGIN
     SELECT 1 FROM room_viewing_requests WHERE id = NEW.viewing_id AND room_id = NEW.room_id
       AND tenant_id = NEW.viewing_tenant_id AND status = 'COMPLETED' AND rental_decision = 'AGREED'
   ) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'New rental requires a completed and agreed viewing'; END IF;
+  IF NEW.source = 'NEW_RENTAL' AND NOT (NEW.rent_amount <=> v_room_rent) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tiền thuê phải bằng giá hiện tại của phòng. Vui lòng tải lại thông tin phòng.';
+  END IF;
 END$$
 
 DROP TRIGGER IF EXISTS trg_contracts_before_update$$
@@ -1951,59 +1955,6 @@ BEGIN
   COMMIT;
 END$$
 
-DROP PROCEDURE IF EXISTS sp_create_rental_contract$$
-CREATE PROCEDURE sp_create_rental_contract(IN p_viewing BIGINT, IN p_actor BIGINT, IN p_number VARCHAR(100), IN p_start DATE, IN p_end DATE, IN p_rent DECIMAL(15,2), IN p_deposit DECIMAL(15,2), IN p_content LONGTEXT, IN p_template BIGINT, IN p_extra_members JSON, OUT p_contract BIGINT)
-SQL SECURITY DEFINER
-BEGIN
-  DECLARE v_started BOOLEAN DEFAULT FALSE;
-  DECLARE v_room BIGINT;
-  DECLARE v_house BIGINT;
-  DECLARE v_owner BIGINT;
-  DECLARE v_tenant BIGINT;
-  DECLARE v_status VARCHAR(40);
-  DECLARE v_decision VARCHAR(40);
-  DECLARE v_capacity INT;
-  DECLARE v_rep BIGINT;
-  DECLARE v_revision BIGINT;
-  DECLARE v_snapshot JSON;
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN IF v_started THEN ROLLBACK; END IF; RESIGNAL; END;
-  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
-  START TRANSACTION; SET v_started = TRUE;
-  SELECT room_id INTO v_room FROM room_viewing_requests WHERE id = p_viewing;
-  SELECT house_id, max_occupants INTO v_house, v_capacity FROM rooms WHERE id = v_room FOR UPDATE;
-  SELECT created_by_id, tenant_id, status, rental_decision INTO v_owner, v_tenant, v_status, v_decision FROM room_viewing_requests WHERE id = p_viewing FOR UPDATE;
-  IF v_owner IS NULL OR NOT (v_owner <=> p_actor) OR v_status <> 'COMPLETED' OR v_decision <> 'AGREED'
-    OR p_start IS NULL OR p_end IS NULL OR p_end < p_start OR p_rent IS NULL OR p_rent < 0 OR p_deposit IS NULL OR p_deposit < 0
-    OR NULLIF(TRIM(p_number),'') IS NULL OR NULLIF(TRIM(p_content),'') IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid completed viewing, owner or contract terms'; END IF;
-  SET p_extra_members = COALESCE(p_extra_members, JSON_ARRAY());
-  IF JSON_TYPE(p_extra_members) <> 'ARRAY' OR JSON_LENGTH(p_extra_members) + 1 > v_capacity THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Initial members exceed room capacity'; END IF;
-  IF EXISTS (SELECT 1 FROM JSON_TABLE(p_extra_members, '$[*]' COLUMNS(full_name VARCHAR(150) PATH '$.full_name' NULL ON EMPTY)) x WHERE NULLIF(TRIM(x.full_name),'') IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Each initial member needs a name'; END IF;
-  INSERT INTO contracts(contract_number,room_id,house_id,landlord_id,viewing_id,viewing_tenant_id,source,status,start_date,end_date,rent_amount,deposit_amount)
-    VALUES(p_number,v_room,v_house,p_actor,p_viewing,v_tenant,'NEW_RENTAL','DRAFT',p_start,p_end,p_rent,p_deposit);
-  SET p_contract = LAST_INSERT_ID();
-  INSERT INTO room_tenants(contract_id,room_id,tenant_id,full_name,status,intake_source,planned_move_in_date)
-    SELECT p_contract,v_room,u.id,u.full_name,'PLANNED','INITIAL_CONTRACT',p_start FROM users u WHERE u.id=v_tenant AND u.status='ACTIVE';
-  IF ROW_COUNT() <> 1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Representative account is not active'; END IF;
-  SET v_rep = LAST_INSERT_ID();
-  INSERT INTO room_tenants(contract_id,room_id,tenant_id,full_name,identity_number,date_of_birth,status,intake_source,planned_move_in_date)
-    SELECT p_contract,v_room,x.tenant_id,TRIM(x.full_name),x.identity_number,x.date_of_birth,'PLANNED','INITIAL_CONTRACT',p_start
-    FROM JSON_TABLE(p_extra_members,'$[*]' COLUMNS(
-      tenant_id BIGINT PATH '$.tenant_id' NULL ON EMPTY,
-      full_name VARCHAR(150) PATH '$.full_name' ERROR ON EMPTY,
-      identity_number VARCHAR(30) PATH '$.identity_number' NULL ON EMPTY,
-      date_of_birth DATE PATH '$.date_of_birth' NULL ON EMPTY
-    )) x;
-  SELECT JSON_ARRAYAGG(JSON_OBJECT('room_tenant_id',id,'tenant_id',tenant_id,'full_name',full_name,'identity_number',identity_number)) INTO v_snapshot FROM room_tenants WHERE contract_id=p_contract;
-  INSERT INTO contract_revisions(contract_id,revision_number,template_id,created_by_id,kind,status,start_date,end_date,effective_from,rent_amount,deposit_amount,content,members_snapshot,representative_room_tenant_id,landlord_confirmed_by_id,landlord_confirmed_at,sent_at)
-    VALUES(p_contract,1,p_template,p_actor,'INITIAL','PENDING_CONFIRMATION',p_start,p_end,p_start,p_rent,p_deposit,p_content,v_snapshot,v_rep,p_actor,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-  SET v_revision = LAST_INSERT_ID();
-  UPDATE contracts SET representative_room_tenant_id=v_rep,current_revision_id=v_revision,status='PENDING_CONFIRMATION',updated_at=UTC_TIMESTAMP(6) WHERE id=p_contract;
-  INSERT INTO notifications(user_id,type,title,content,resource_type,resource_id,event_key)
-    VALUES(v_tenant,'CONTRACT_SENT','Contract confirmation requested',p_number,'CONTRACT',p_contract,CONCAT('contract-sent:',v_revision));
-  CALL _v5_sync_room(v_room);
-  COMMIT;
-END$$
-
 DROP PROCEDURE IF EXISTS sp_confirm_contract$$
 CREATE PROCEDURE sp_confirm_contract(IN p_contract BIGINT, IN p_tenant BIGINT)
 SQL SECURITY DEFINER
@@ -2440,6 +2391,55 @@ BEGIN
 END$$
 
 -- Replaces the original routine without changing its public signature or historical migrations.
+-- Khóa tài khoản theo cùng thứ tự cho các chủ trọ lập hợp đồng ở những phòng khác nhau.
+-- Không mở giao dịch riêng. Bên gọi giữ khóa đến khi lưu xong hợp đồng và thành viên.
+DROP PROCEDURE IF EXISTS sp_check_contract_tenants$$
+CREATE PROCEDURE sp_check_contract_tenants(IN p_tenants JSON, IN p_start DATE, IN p_end DATE, IN p_contract BIGINT)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_tenant BIGINT;
+  DECLARE v_account BIGINT;
+  DECLARE v_conflict INT;
+  DECLARE v_done BOOLEAN DEFAULT FALSE;
+  DECLARE tenants_to_check CURSOR FOR
+    SELECT DISTINCT t.id FROM JSON_TABLE(p_tenants, '$[*]' COLUMNS(id BIGINT PATH '$')) t
+    WHERE t.id IS NOT NULL ORDER BY t.id;
+  DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = TRUE;
+
+  -- Khi gửi lại hoặc xác nhận, lấy thành viên từ hợp đồng hiện tại và loại chính hợp đồng đó.
+  IF p_contract IS NOT NULL THEN
+    SELECT COALESCE(JSON_ARRAYAGG(tenant_id), JSON_ARRAY()) INTO p_tenants
+    FROM room_tenants WHERE contract_id=p_contract AND status IN ('PLANNED','ACTIVE') AND tenant_id IS NOT NULL;
+  END IF;
+
+  OPEN tenants_to_check;
+  check_tenant: LOOP
+    FETCH tenants_to_check INTO v_tenant;
+    IF v_done THEN LEAVE check_tenant; END IF;
+    SELECT id INTO v_account FROM users WHERE id=v_tenant FOR UPDATE;
+    IF v_done THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không tìm thấy tài khoản người thuê.'; END IF;
+    -- Đọc bản mới nhất sau khi lấy khóa, kể cả khi giao dịch đã đọc dữ liệu trước đó.
+    SELECT MIN(CASE
+      WHEN c.status='ACTIVE' THEN 1
+      WHEN c.status='PENDING_CONFIRMATION' THEN 2
+      WHEN c.start_date<=p_end AND c.end_date>=p_start THEN 3
+    END) INTO v_conflict
+    FROM room_tenants m JOIN contracts c ON c.id=m.contract_id
+    WHERE m.tenant_id=v_tenant AND m.status IN ('PLANNED','ACTIVE')
+      AND c.status IN ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')
+      AND (p_contract IS NULL OR c.id<>p_contract)
+    FOR SHARE;
+    IF v_conflict=1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Người thuê đang có hợp đồng còn hiệu lực ở phòng khác.';
+    ELSEIF v_conflict=2 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Người thuê đã có hợp đồng khác đang chờ xác nhận.';
+    ELSEIF v_conflict=3 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Thời hạn thuê trùng với hợp đồng khác của người thuê.';
+    END IF;
+  END LOOP;
+  CLOSE tenants_to_check;
+END$$
+
 DROP PROCEDURE IF EXISTS sp_create_rental_contract$$
 CREATE PROCEDURE sp_create_rental_contract(IN p_viewing BIGINT, IN p_actor BIGINT, IN p_number VARCHAR(100), IN p_start DATE, IN p_end DATE, IN p_rent DECIMAL(15,2), IN p_deposit DECIMAL(15,2), IN p_content LONGTEXT, IN p_template BIGINT, IN p_extra_members JSON, OUT p_contract BIGINT)
 SQL SECURITY DEFINER
@@ -2476,6 +2476,9 @@ BEGIN
   SET p_extra_members=COALESCE(p_extra_members,JSON_ARRAY());
   IF JSON_TYPE(p_extra_members)<>'ARRAY' OR JSON_LENGTH(p_extra_members)+1>v_capacity THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Initial members exceed room capacity'; END IF;
   IF EXISTS (SELECT 1 FROM JSON_TABLE(p_extra_members,'$[*]' COLUMNS(full_name VARCHAR(150) PATH '$.full_name' NULL ON EMPTY)) x WHERE NULLIF(TRIM(x.full_name),'') IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Each initial member needs a name'; END IF;
+  CALL sp_check_contract_tenants(
+    JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(p_extra_members,'$[*].tenant_id'),JSON_ARRAY()), '$', v_tenant),
+    p_start, p_end, NULL);
   INSERT INTO contracts(contract_number,room_id,house_id,landlord_id,viewing_id,viewing_tenant_id,source,status,start_date,end_date,rent_amount,deposit_amount)
     VALUES(p_number,v_room,v_house,p_actor,p_viewing,v_tenant,'NEW_RENTAL','DRAFT',p_start,p_end,p_rent,p_deposit);
   SET p_contract=LAST_INSERT_ID();

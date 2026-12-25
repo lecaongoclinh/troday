@@ -26,7 +26,7 @@ SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE()
 SELECT COUNT(*) FROM lifestyle_criteria;
 SQL
 )"
-expected=$'49\n36\n35\n8'
+expected=$'49\n36\n36\n8'
 printf 'Tables, triggers, procedures and lifestyle criteria\n%s\n' "$counts"
 if [[ "$counts" != "$expected" ]]; then
   printf '::error::Database counts (tables, triggers, procedures, lifestyle criteria) expected [%s], got [%s]\n' \

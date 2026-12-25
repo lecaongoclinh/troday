@@ -373,6 +373,7 @@ function ContractEditor({ templates = [], draft }) {
       const roomName = unit?.code ? 'Phòng ' + unit.code : 'Chưa có số phòng';
       return {
         id: v.id,
+        rent: unit?.price,
         label: `Lịch #${v.id} · ${houseName} · ${roomName} · ${tenant}`,
         compactLabel: `Lịch #${v.id} · ${roomName}`,
         houseAndTenant: `${houseName} · ${tenant}`,
@@ -394,11 +395,15 @@ function ContractEditor({ templates = [], draft }) {
   }, []);
   const [impact, setImpact] = useState(null);
   const [impactError, setImpactError] = useState('');
+  const selectViewing = nextId => {
+    if (nextId === viewingId) return;
+    setViewingId(nextId);
+    setImpact(null);
+    setImpactError('');
+  };
   useEffect(() => {
     if (c || !viewingId) return;
     let active = true;
-    setImpact(null);
-    setImpactError('');
     request(`/viewings/${viewingId}/contract-impact`)
       .then(value => { if (active) setImpact(value); })
       .catch(error => { if (active) setImpactError(error.message || 'Không tải được bảng giá dịch vụ.'); });
@@ -406,28 +411,29 @@ function ContractEditor({ templates = [], draft }) {
   }, [c?.id, viewingId]);
   if (d.id && (!c || !draft)) return <Unavailable title="Chỉnh sửa hợp đồng">Người thuê cần gửi góp ý để tạo bản nháp chỉnh sửa trước khi gửi lại hợp đồng.</Unavailable>;
   if (!c && !eligible.length) return <Unavailable title="Lập hợp đồng">Chưa có lịch đã xem mà người thuê đồng ý thuê.</Unavailable>;
-  const initial = draft ? { start: draft.startDate, end: draft.endDate, rent: draft.rentAmount, deposit: draft.depositAmount } : { number: `HD-${Date.now()}`, start: day(), end: day(365) };
+  const rent = draft ? room(c.roomId)?.price ?? draft.rentAmount : impact?.rentAmount ?? selected?.rent;
+  const hasRent = rent != null && rent !== '' && Number.isFinite(Number(rent)) && Number(rent) >= 0;
+  const initial = draft ? { start: draft.startDate, end: draft.endDate, deposit: draft.depositAmount } : { number: `HD-${Date.now()}`, start: day(), end: day(365) };
   const fields = [
     ...(!c ? [text('number', 'Số hợp đồng', { full: true })] : []),
     text('start', 'Ngày bắt đầu', { type: 'date' }),
     text('end', 'Ngày kết thúc', { type: 'date' }),
-    number('rent', 'Tiền phòng / tháng (đ)'),
     number('deposit', 'Tiền đặt cọc (đ)'),
     text('terms', 'Điều khoản', { type: 'contract-content', editorKey: 'terms-' + appliedTemplateId, value: terms, onChange: setTerms }),
   ];
   const submit = v => {
     if (v.end <= v.start) throw new Error('Ngày kết thúc phải sau ngày bắt đầu.');
     if (!c && templateId !== appliedTemplateId) throw new Error('Hãy dùng nội dung mẫu vừa chọn hoặc chọn Tự soạn để giữ điều khoản đã nhập.');
-    const body = { startDate: v.start, endDate: v.end, rentAmount: v.rent, depositAmount: v.deposit, content: v.terms };
+    const body = { startDate: v.start, endDate: v.end, rentAmount: Number(rent), depositAmount: v.deposit, content: v.terms };
     return execute(async () => { if (!c) return send('/contracts', { ...body, contractNumber: v.number, viewingId, ...(templateId ? { templateId } : {}) }); await send(`/contracts/${c.id}/revisions/${draft.id}`, body, 'PATCH'); return send(`/contracts/${c.id}/revisions/${draft.id}/submit`); });
   };
   return <Editor title={c ? 'Chỉnh sửa và gửi lại hợp đồng' : 'Lập hợp đồng từ lịch đã xem'}
     initial={initial} fields={fields} onSubmit={submit} submitLabel="Gửi hợp đồng xác nhận"
-    submitDisabled={!c && !selected}
+    submitDisabled={!hasRent || (!c && (!selected || !impact))}
     layout={inputs => <div className="contract-form-body">
       {!c && <div className="contract-viewing">
         <SearchChoice label="Lịch đủ điều kiện" placeholder="Tìm mã lịch, nhà trọ, phòng hoặc người thuê…"
-          choices={eligible} selected={compact && selected ? { ...selected, label: selected.compactLabel } : selected} onSelect={setViewingId} />
+          choices={eligible} selected={compact && selected ? { ...selected, label: selected.compactLabel } : selected} onSelect={selectViewing} />
         {selected && <div className="contract-viewing-detail">
           <Icon name="calendar" /><div><strong>{selected.houseAndTenant}</strong>{selected.detail}</div>
         </div>}
@@ -436,7 +442,11 @@ function ContractEditor({ templates = [], draft }) {
         <section>
           <h3>Thông tin hợp đồng</h3>
           <div className="form-grid">
-            {inputs.number}{inputs.start}{inputs.end}{inputs.rent}{inputs.deposit}
+            {inputs.number}{inputs.start}{inputs.end}
+            <Field label="Tiền phòng / tháng (đ)">
+              <input name="rent" readOnly value={hasRent ? money(rent) : ''} placeholder="Chưa có giá phòng" />
+            </Field>
+            {inputs.deposit}
           </div>
           <div className="contract-prices">
             <h3>Dịch vụ kèm hợp đồng</h3>

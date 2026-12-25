@@ -60,6 +60,10 @@ public class ContractQueries {
                 contractTemplatesId);
     }
 
+    public void checkContractTenants(String tenantIds, LocalDate start, LocalDate end, Long contractId) {
+        jdbc.update("CALL sp_check_contract_tenants(?, ?, ?, ?)", tenantIds, start, end, contractId);
+    }
+
     public Long createRentalContract(
             Long argument1,
             Long argument2,
