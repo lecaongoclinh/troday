@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import { ApiError } from "../api/client";
 import { endpoint, allowed } from "../api/catalog";
 import type { ApiResult } from "../api/types";
@@ -14,8 +15,16 @@ export function useApi(
     [loading, setLoading] = useState(false),
     [reload, setReload] = useState(0);
   const key = JSON.stringify(options);
+  const focused = useIsFocused();
+  // Stack screens stay mounted. Defer invalidations while covered and reuse a
+  // completed read on return if neither its inputs nor the revision changed.
+  const read = useMemo(() => ({ id, key, client, revision, reload, role, user }),
+    [id, key, client, revision, reload, role, user]);
+  const completed = useRef<typeof read | null>(null);
   const previousScope = useRef("");
   useEffect(() => {
+    if (!focused || completed.current === read) return;
+    const { id, key, client, role, user } = read;
     let active = true;
     const controller = new AbortController();
     const scope = JSON.stringify([id, key, client.baseUrl, user?.id, role]);
@@ -41,7 +50,10 @@ export function useApi(
     client
       .request(spec, { ...JSON.parse(key), signal: controller.signal })
       .then((value) => {
-        if (active) setResult(value);
+        if (active) {
+          completed.current = read;
+          setResult(value);
+        }
       })
       .catch((error) => {
         if (active && error.code !== "CANCELLED")
@@ -58,7 +70,7 @@ export function useApi(
       active = false;
       controller.abort();
     };
-  }, [id, key, client, revision, reload, role, user]);
+  }, [focused, read]);
   return {
     result,
     error,

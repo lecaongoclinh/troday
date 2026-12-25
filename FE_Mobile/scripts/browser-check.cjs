@@ -941,6 +941,18 @@ async function main() {
         await click(byLabel("Bộ lọc phòng"));
         await waitFor(`document.body.innerText.includes('Áp dụng bộ lọc')`);
         await screenshot("filters-mobile");
+        const resizePhone = height => page("Emulation.setDeviceMetricsOverride", {
+            width: 390, height, deviceScaleFactor: 1, mobile: true,
+        });
+        await resizePhone(380);
+        await waitFor("innerHeight === 380");
+        await evaluate(`document.querySelector('input[aria-label="Bán kính tìm kiếm (km)"]').focus()`);
+        await waitFor(`(() => {
+            const field = document.activeElement.getBoundingClientRect();
+            return field.top >= 0 && field.bottom <= innerHeight;
+        })()`);
+        await resizePhone(844);
+        await waitFor("innerHeight === 844");
         await click(byLabel("Đóng"));
         await click(byLabel("Phòng đã lưu", "tab"));
         await waitFor(
@@ -1356,6 +1368,17 @@ async function main() {
                 const send = (${byLabel("Gửi tin nhắn")}).getBoundingClientRect();
                 return input.right <= send.left && Math.abs(input.bottom - send.bottom) < 2 && Math.abs(input.top - send.top) < 2;
             })()`), "The send button sits to the right of the mobile composer");
+            await resizePhone(380);
+            await waitFor(`(() => {
+                const composer = document.querySelector('[data-testid="chat-composer"]').getBoundingClientRect();
+                const log = document.querySelector('[data-testid="chat-message-log"]').getBoundingClientRect();
+                const send = (${byLabel("Gửi tin nhắn")}).getBoundingClientRect();
+                return innerHeight === 380 && log.height > 0 && log.bottom <= composer.top + 1 &&
+                    send.top >= composer.top && send.bottom <= innerHeight && composer.bottom <= innerHeight + 1;
+            })()`);
+            await resizePhone(844);
+            await waitFor("innerHeight === 844");
+            checks.push("Filter inputs and chat composer remain reachable in a short viewport");
             await waitFor(`document.querySelector('[data-testid="conversation-header"]')?.innerText.includes('Nguyễn Minh An')`);
             assert.ok(await evaluate(`document.querySelector('[data-testid="conversation-header"]').innerText.includes('Chủ trọ')`));
             await screenshot("conversation-header-landlord");
@@ -1587,8 +1610,7 @@ async function main() {
             appendIncoming(904, "Tin nhận qua nút tải lại");
             await click(byLabel("Tải lại"));
             await waitFor(`${chatLog}?.innerText.includes("Tin nhận qua nút tải lại") && ${chatAtBottom}`);
-            await waitFor(`!document.querySelector('[data-testid="chat-unread-badge"]') &&
-                (${byLabel("Tải lại")})?.getAttribute('aria-disabled') !== 'true'`);
+            await waitFor(`(${byLabel("Tải lại")})?.getAttribute('aria-disabled') !== 'true'`);
             holdRelatedHistory = true;
             const beforeIncoming = fixtureCalls.length;
             await click(byLabel("Tải lại"));
@@ -1601,7 +1623,10 @@ async function main() {
             fixtureMessages.splice(0, backlog.length);
             await click(`Array.from(document.querySelectorAll('a,button,[role="button"]')).find(el=>/back|quay lại/i.test(el.getAttribute('aria-label')||'')&&!el.closest('[aria-hidden="true"]')&&el.getClientRects().length)`);
             await waitFor(`!!(${byLabel("Xem Nguyễn Minh An")})`);
+            await waitFor(`!document.querySelector('[data-testid="chat-unread-badge"]')`);
+            assert.equal(chatReadData(401, fixtureMessages).unreadCount, 0);
             checks.push("Chat opens with the newest message visible, loads older messages only when scrolling up, and follows incoming messages at the bottom");
+            const beforeRoommates = fixtureCalls.length;
             await click(byLabel("Tìm bạn ở ghép", "tab"));
             await waitFor(
                 `document.body.innerText.includes('Vuốt phải để gửi lời mời ở ghép')`,
@@ -1613,6 +1638,8 @@ async function main() {
             assert.doesNotMatch(await evaluate("document.body.innerText"),
                 /Thao tác khác|Tìm bạn ở ghép|Tìm người có nhu cầu ở phù hợp với bạn/);
             assert.ok(await evaluate(`!!(${byLabel("Gợi ý", "tab")}) && !!(${byLabel("Tải lại")})`));
+            assert.ok(!fixtureCalls.slice(beforeRoommates).some(call => call.path === "/api/v1/contracts"),
+                "Roommate suggestions do not load the tenant's contract history");
             assert.ok(await evaluate(`!!(${byLabel("Không phù hợp")}) && !!(${byLabel("Gửi lời mời")})`));
             for (const phrase of [
                 "2.000.000",
@@ -1658,11 +1685,14 @@ async function main() {
                 assert.equal(calls[0].body.decision, decision);
                 assert.ok(calls[0].idempotencyKey);
             }
+            const beforeOutgoing = fixtureCalls.length;
             await click(byLabel("Lời mời đã gửi", "tab"));
             await waitFor(`document.body.innerText.includes("Lời mời gửi thử nghiệm") && document.body.innerText.includes("Lời mời đã rút thử nghiệm")`);
             assert.equal(await evaluate(`document.body.innerText.includes("Lời mời nhận thử nghiệm")`), false);
             assert.equal(await evaluate(`(${byLabel("Lời mời đã nhận", "tab")}).getAttribute("aria-selected")`), "false");
             assert.equal(await evaluate(`(${byLabel("Lời mời đã gửi", "tab")}).getAttribute("aria-selected")`), "true");
+            assert.ok(!fixtureCalls.slice(beforeOutgoing).some(call => call.path === "/api/v1/contracts"),
+                "Outgoing invitations do not load contracts");
             assert.ok(await evaluate(`Boolean(${byLabel("Rút lời mời")})`));
             assert.ok(await evaluate(`${invitationCard(1702)}.innerText.includes("Trần Thu Hà")`));
             assert.equal(await evaluate(`Boolean(${byLabel("Đồng ý")}) || Boolean(${byLabel("Từ chối")})`), false);

@@ -157,14 +157,25 @@ function DialogContent() {
       const v = data.viewingProposals.find(v => v.id === d.id);
       return <Editor title="Chấp nhận đề nghị xem phòng" onSubmit={() => decide('viewingProposals', d.id, { status: 'ACCEPTED' })} submitLabel="Xác nhận lịch hẹn"><p>{person(v?.tenantId).name} · phòng {room(v?.roomId)?.code} · {v?.time} {dateLabel(v?.date)}</p></Editor>;
     }
-    case 'contract-detail': return <Frame title={`Chi tiết hợp đồng ${contract(d.id)?.number || ''}`}><ContractDetails id={d.id} /></Frame>;
-    case 'contract': return <ContractEditor />;
-    case 'contract-templates': return <Frame title="Mẫu hợp đồng đang sử dụng">
-      {data.templates.filter(t => t.active).map(t => <details className="contract-version" key={t.id}>
-        <summary>{t.name} · Phiên bản mẫu {t.version}</summary><ContractTerms content={t.content} />
-      </details>)}
-      {!data.templates.some(t => t.active) && <Empty title="Chưa có mẫu hợp đồng đang sử dụng" />}
-    </Frame>;
+    case 'contract-detail': {
+      const title = `Chi tiết hợp đồng ${contract(d.id)?.number || ''}`;
+      return <DialogList title={title} path={`/contracts/${encodeURIComponent(d.id)}/revisions`}>
+        {rows => <Frame title={title}><ContractDetails id={d.id} revisions={rows} /></Frame>}
+      </DialogList>;
+    }
+    case 'contract':
+      if (d.id) return <ContractEditor draft={d.draft} />;
+      return <DialogList title="Lập hợp đồng" path="/contract-templates">
+        {rows => <ContractEditor templates={rows.filter(t => t.active)} />}
+      </DialogList>;
+    case 'contract-templates': return <DialogList title="Mẫu hợp đồng đang sử dụng" path="/contract-templates">
+      {rows => <Frame title="Mẫu hợp đồng đang sử dụng">
+        {rows.filter(t => t.active).map(t => <details className="contract-version" key={t.id}>
+          <summary>{t.name} · Phiên bản mẫu {t.version}</summary><ContractTerms content={t.content} />
+        </details>)}
+        {!rows.some(t => t.active) && <Empty title="Chưa có mẫu hợp đồng đang sử dụng" />}
+      </Frame>}
+    </DialogList>;
     case 'paper-import': return <PaperImportEditor />;
     case 'invoice': return <InvoiceEditor />;
     case 'invoice-batch': return <Frame title="Nhập chỉ số theo nhà"><InvoiceBatch /></Frame>;
@@ -329,9 +340,29 @@ function ViewingEditor() {
     });
   }} submitLabel={landlord ? 'Tạo lịch hẹn' : 'Gửi đề nghị'} />;
 }
-function ContractEditor() {
+function DialogList({ title, path, children }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    allPages(path, { signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setRows(list(value).map(row => ({ ...row, id: id(row.id) })));
+    }).catch(e => {
+      if (!controller.signal.aborted) setError(e.message);
+    });
+    return () => controller.abort();
+  }, [path, retry]);
+  if (rows) return children(rows);
+  return <Frame title={title}>{error
+    ? <div role="alert">{error} <Button onClick={() => setRetry(n => n + 1)}>Thử lại</Button></div>
+    : <p role="status">Đang tải dữ liệu…</p>}</Frame>;
+}
+
+function ContractEditor({ templates = [], draft }) {
   const { data, dialog: d, execute, room, house } = useApp();
-  const c = data.contracts.find(c => c.id === d.id), draft = c?.revisions.find(r => r.status === 'DRAFT');
+  const c = data.contracts.find(c => c.id === d.id);
   const eligible = data.viewings
     .filter(v => v.status === 'COMPLETED' && v.decision === 'AGREED')
     .map(v => {
@@ -348,7 +379,6 @@ function ContractEditor() {
         detail: [v.time, dateLabel(v.date), building?.address].filter(Boolean).join(' · '),
       };
     });
-  const templates = data.templates.filter(t => t.active);
   const [templateId, setTemplateId] = useState(templates[0]?.id || '');
   const [appliedTemplateId, setAppliedTemplateId] = useState(templateId);
   const [terms, setTerms] = useState(draft?.content || (c ? '' : templates[0]?.content || ''));
@@ -374,7 +404,7 @@ function ContractEditor() {
       .catch(error => { if (active) setImpactError(error.message || 'Không tải được bảng giá dịch vụ.'); });
     return () => { active = false; };
   }, [c?.id, viewingId]);
-  if (c && !draft) return <Unavailable title="Chỉnh sửa hợp đồng">Người thuê cần gửi góp ý để tạo bản nháp chỉnh sửa trước khi gửi lại hợp đồng.</Unavailable>;
+  if (d.id && (!c || !draft)) return <Unavailable title="Chỉnh sửa hợp đồng">Người thuê cần gửi góp ý để tạo bản nháp chỉnh sửa trước khi gửi lại hợp đồng.</Unavailable>;
   if (!c && !eligible.length) return <Unavailable title="Lập hợp đồng">Chưa có lịch đã xem mà người thuê đồng ý thuê.</Unavailable>;
   const initial = draft ? { start: draft.startDate, end: draft.endDate, rent: draft.rentAmount, deposit: draft.depositAmount } : { number: `HD-${Date.now()}`, start: day(), end: day(365) };
   const fields = [

@@ -1,5 +1,6 @@
+import { FormScrollView } from "../../components/KeyboardForm";
 import React, { useRef, useState } from "react";
-import { ScrollView, View, Text, Modal, Linking } from "react-native";
+import { View, Text, Modal, Linking } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { randomUUID } from "expo-crypto";
 import type { RootStackParamList } from "../../navigation/types";
@@ -541,7 +542,7 @@ export function OperationScreen({
         );
     if (blocked || restrictedVersion)
         return (
-            <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
+            <FormScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={ui.body}>
                 <Heading title={route.params.title ?? e.title} />
                 <EmptyState
                     icon="clock"
@@ -551,10 +552,10 @@ export function OperationScreen({
                         "Cần đọc phiên bản dữ liệu mới nhất từ máy chủ trước khi cập nhật. Nếu máy chủ chưa trả ETag, tính năng này cần được backend hoàn thiện."
                     }
                 />
-            </ScrollView>
+            </FormScrollView>
         );
     return (
-        <ScrollView
+        <FormScrollView
             style={{ width: "100%", minWidth: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={ui.body}
@@ -869,6 +870,6 @@ export function OperationScreen({
                     </View>
                 </View>
             </Modal>
-        </ScrollView>
+        </FormScrollView>
     );
 }

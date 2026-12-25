@@ -1,0 +1,33 @@
+# EAS copies from the Git root. Only the Expo app and its shared imports are needed.
+/*
+!/FE_Mobile
+!/shared
+
+/FE_Mobile/*
+!/FE_Mobile/App.tsx
+!/FE_Mobile/app.json
+!/FE_Mobile/eas.json
+!/FE_Mobile/index.ts
+!/FE_Mobile/metro.config.js
+!/FE_Mobile/package.json
+!/FE_Mobile/package-lock.json
+!/FE_Mobile/tsconfig.json
+!/FE_Mobile/src
+!/FE_Mobile/assets
+
+/shared/*
+!/shared/api
+!/shared/editor
+
+# .easignore replaces .gitignore during packaging.
+.git
+.cache
+node_modules
+.env*
+*.pem
+*.key
+*.p12
+*.p8
+*.jks
+*.keystore
+*.mobileprovision

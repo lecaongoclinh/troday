@@ -4,6 +4,34 @@ Expo SDK 58 + React Native. API controller/service trong `../BE` là chuẩn; Mo
 
 Cần Node.js 22.13 trở lên; dùng Node 24 theo `.nvmrc` của repo. Giữ các phiên bản đã khóa trong package-lock. Expo Go/development build trên thiết bị cần tương thích SDK 58. Cách dựng BE + DB tự động: xem [README gốc](../README.md).
 
+### Cài bản demo trên điện thoại khi máy tính đã tắt
+
+Profile `demo` trong `eas.json` dùng API `https://troday.duckdns.org/api/v1` và kế thừa kiểu phân phối nội bộ của `preview`. Sau khi cài bản build, điện thoại chỉ cần Internet và VPS hoạt động. Dùng [Expo Build](https://docs.expo.dev/build/setup/) sẽ tải mã nguồn dự án lên Expo. Giữ thư mục `shared` ở cạnh `FE_Mobile`.
+
+Trong PowerShell ở `FE_Mobile`, đăng nhập tài khoản Expo của nhóm. Chạy `init` để liên kết với dự án đúng nếu chưa có `extra.eas.projectId` trong `app.json`.
+
+```powershell
+npx.cmd eas-cli@latest login
+npx.cmd eas-cli@latest init
+```
+
+**Android** — Tạo [APK cài trực tiếp](https://docs.expo.dev/build-reference/apk/) bằng lệnh sau. Nếu đây là lần phát hành đầu tiên và chưa có khóa ký, cho Expo tạo khóa. Giữ cùng khóa cho lần sau. Khi build xong, mở liên kết từ Expo trên Android và cài APK.
+
+```powershell
+npx.cmd eas-cli@latest build --platform android --profile demo
+```
+
+**iPhone** — Để [cài nội bộ qua Expo](https://docs.expo.dev/build/internal-distribution/), nhóm cần Apple Developer Program trả phí. Chạy lệnh đầu tiên, mở liên kết đăng ký thiết bị bằng Safari trên iPhone và hoàn thành đăng ký. Sau đó chạy lệnh thứ hai, chọn đúng thiết bị khi ký và mở liên kết cài đặt trên iPhone đó.
+
+```powershell
+npx.cmd eas-cli@latest device:create
+npx.cmd eas-cli@latest build --platform ios --profile demo
+```
+
+Nếu cần demo ngay trên iPhone, mở [web Trọday](https://troday.duckdns.org) bằng Safari rồi chọn Chia sẻ → Thêm vào Màn hình chính → Mở dưới dạng ứng dụng web → Thêm. Cách này dùng giao diện của `FE_Web`. Xem [hướng dẫn của Apple](https://support.apple.com/vi-vn/guide/iphone/iphea86e5236/ios).
+
+**Kiểm tra** — Tắt Metro, mở lại ứng dụng qua 4G và thử xem danh sách tin. Khi mã nguồn Mobile thay đổi, tạo và cài bản build mới. Quy trình CD trên VPS chỉ cập nhật các dịch vụ máy chủ và web.
+
 ### Chạy bằng Docker và quét QR bằng Expo Go
 
 Compose local có service `mobile` trong profile `mobile`. Nó chạy Metro trong container, publish cổng 8082 và giữ `node_modules` trong Docker volume. Từ thư mục gốc repo, chép `.env.example` thành `.env`, đặt `LAN_IP` thành IPv4 Wi-Fi của máy tính, rồi chạy:

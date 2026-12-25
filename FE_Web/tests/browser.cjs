@@ -106,7 +106,7 @@ async function mockBackend() {
   ];
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
-  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldPosts = null, heldOlderMessages = null;
+  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldRead = null, heldOlderMessages = null;
   const readCursors = new Map();
   const compareMessages = (a, b) => a.sentAt.localeCompare(b.sentAt) || a.id - b.id;
   const threadMessages = id => messages.filter(m => (m.conversationId || 501) === id).sort(compareMessages);
@@ -137,6 +137,11 @@ async function mockBackend() {
     const body = raw ? JSON.parse(raw) : undefined;
     calls.push({ method, route, query: Object.fromEntries(url.searchParams), body, authorization: req.headers.authorization,
       idempotencyKey: req.headers['idempotency-key'] });
+    if (method === 'GET' && heldRead?.routes.includes(route)) {
+      const pending = heldRead;
+      heldRead = null;
+      await pending.promise;
+    }
     const reply = (data, status = 200) => {
       let pagination;
       if (method === 'GET' && status < 400 && route !== '/roommate-areas' && !route.endsWith('/messages') && (Array.isArray(data) || Array.isArray(data?.items))) {
@@ -154,7 +159,7 @@ async function mockBackend() {
     if (route === '/auth/password-resets') return reply({ selector: 'otp-selector', retryAfterSeconds: 60 });
     if (route === '/auth/password-resets/verify') return reply({ resetGrant: 'verified-reset-grant' });
     if (route === '/auth/password-resets/complete') return reply({ passwordChanged: true });
-    if (method === 'GET' && ['/posts', '/recommendations/rooms'].includes(route)) { const hold = heldPosts;heldPosts = null;if (hold) await hold;return reply(url.searchParams.get('q') === 'missing' ? [] : posts.filter(p => p.status === 'APPROVED').map(post)); }
+    if (method === 'GET' && ['/posts', '/recommendations/rooms'].includes(route)) { return reply(url.searchParams.get('q') === 'missing' ? [] : posts.filter(p => p.status === 'APPROVED').map(post)); }
     if (method === 'GET' && /^\/posts\/\d+$/.test(route)) { const p = posts.find(p => p.id === Number(route.split('/')[2]) && p.status === 'APPROVED'); return p ? reply(post(p)) : reply('Không tìm thấy tin', 404); }
     if (method === 'GET' && /^\/rooms\/\d+$/.test(route)) return reply(rooms.find(r => r.id === Number(route.split('/')[2])));
     if (!user || expired) return reply('Phiên đã hết hạn', 401);
@@ -419,19 +424,36 @@ async function mockBackend() {
     if (route === '/admin/users') return reply(users);
     if (/^\/admin\/users\/\d+\/(?:lock|unlock)$/.test(route)) { const u = users.find(u => u.id === suffixId); u.status = route.endsWith('/unlock') ? 'ACTIVE' : 'LOCKED'; audit.push({ id: ++sequence, actorUserId: user.id, action: 'USER_LOCK', beforeSnapshot: JSON.stringify({ status: 'ACTIVE' }), afterSnapshot: JSON.stringify({ status: u.status }), reason: body?.reason || 'Mở khóa', occurredAt: '2026-11-13T12:00:00' }); return reply(u); }
     if (route === '/admin/moderation-actions') return reply(audit);
-    if (route === '/admin/dashboard' || route === '/landlord/dashboard') return reply({ userCount: users.length, roomCount: rooms.length });
+    if (route === '/admin/dashboard') return reply({
+      userCount: users.length, pendingIdentityCount: 0, pendingLandlordCount: 0, pendingHouseCount: 0,
+      pendingPostCount: posts.filter(p => p.status === 'PENDING_REVIEW').length,
+      pendingReportCount: reports.filter(r => r.status === 'PENDING').length,
+    });
+    if (route === '/landlord/dashboard') return reply({ roomCount: rooms.length });
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages, delayNextPosts: () => { let release;heldPosts = new Promise(resolve => { release = resolve; });return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
+  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages, delayNextRead: (...routes) => { let release; heldRead = { routes, promise: new Promise(resolve => { release = resolve; }) }; return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
 async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
   const navigate = async (view, id = null) => {
+    const start = fixture.calls.length;
     await evaluate(`__troday.navigate(${JSON.stringify(view)}, ${JSON.stringify(id)})`);
     await waitFor(`__troday.getState().view === ${JSON.stringify(view)}`);
     await new Promise(r => setTimeout(r, 50));
     await waitFor('!__troday.getState().loading');
+    const reads = fixture.calls.slice(start).filter(call => call.method === 'GET');
+    if (['chats', 'invoices', 'viewings', 'roommates', 'contracts', 'services', 'properties', 'detail', 'dashboard'].includes(view)) {
+      assert.ok(!reads.some(c => c.route === '/posts'), view + ' should not load the public catalog');
+      if (view !== 'contracts') assert.ok(!reads.some(c => /\/(revisions|change-requests)$/.test(c.route)), view + ' should not load contract history');
+      if (view === 'contracts' && !id) {
+        assert.ok(!reads.some(c => c.route.endsWith('/revisions') || c.route === '/contract-templates'),
+          'The contract list defers revisions and templates until opening a dialog');
+      }
+      if (view === 'roommates') assert.ok(!reads.some(c => c.route === '/conversations'), 'Invitations include participant names');
+      if (['chats', 'viewings', 'roommates'].includes(view)) assert.ok(!reads.some(c => c.route === '/invoices' || c.route === '/me/sessions'), view + ' should not load billing or sessions');
+    }
   };
   const click = async (label, area = 'main') => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(area + ' button')})].find(b => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw Error('Missing button: '+${JSON.stringify(label)}); b.click(); })()`);
   const submit = async () => { await evaluate('document.querySelector("dialog form").requestSubmit()'); await waitFor('!document.querySelector("dialog[open]") || Boolean(document.querySelector("dialog [role=alert]"))'); };
@@ -474,6 +496,9 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(await pasteBlocked('input[name=phoneNumber]', '09abc123'));
   assert.ok(!await pasteBlocked('input[name=phoneNumber]', '+84912345678'));
   await login('tenant');
+  await waitFor('document.querySelector(".notification-badge")?.textContent === "3"');
+  assert.ok(fixture.calls.some(c => c.route === '/me/notification-counts'));
+  assert.ok(!fixture.calls.some(c => c.route === '/me/notifications'), 'Only open the inbox after clicking the bell');
   const openNotifications = async () => {
     await evaluate('document.querySelector(".notification-button").click()');
     await waitFor('Boolean(document.querySelector("dialog[open] .notification-list"))');
@@ -696,7 +721,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('document.querySelector(".viewing-room-summary")?.textContent.includes("Tin từ API 201")');
   assert.equal(await evaluate('!!document.querySelector("dialog select[name=contextId]")'), false);
   await submit();
-  await waitFor('__troday.getState().viewingProposals.length === 1');
+  assert.equal(fixture.proposals.length, 1);
   const proposed = fixture.calls.find(c => c.method === 'POST' && c.route === '/viewing-proposals');
   assert.equal(proposed.body.durationMinutes, 60);
   assert.ok(proposed.body.startsAt.endsWith('+07:00'));
@@ -704,6 +729,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(String(proposed.body.roomId), '101');
   assert.equal(String(fixture.calls.findLast(c => c.route === '/conversations/room-inquiries').body.postId), '201');
   await navigate('chats', '501');
+  assert.equal(await evaluate('__troday.getState().viewingProposals.length'), 1);
   assert.match(await evaluate('document.querySelector(".chat-viewing-toggle").textContent'), /Lịch xem phòng \(2\).*Chờ duyệt/);
   await shot('chat-viewings-pinned');
   await toggleViewings(true);
@@ -888,7 +914,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await flipCard("Lật thẻ xem chi tiết");
   await flipCard("Quay lại mặt trước");
   assert.equal(fixture.calls.some(c => c.route.endsWith('/feedback')), false);
-  const releaseRoommateRefresh = fixture.delayNextPosts();
+  const releaseRoommateRefresh = fixture.delayNextRead('/me/roommate-profile');
   try {
     await swipeRoommate(192, 80);
     await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Nguyễn Ngọc Mai")');
@@ -1743,7 +1769,14 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await click('Xem phương án'); await submit();
   await waitFor('__troday.getState().changeRequests[0]?.status === "COMPLETED"');
   await waitFor('__troday.getState().contracts.find(c => c.id === "601")?.end === "2028-10-31"');
+  const adminStart = fixture.calls.length;
   await login('admin');
+  await waitFor('!!__troday.getState().postCounts && !!__troday.getState().dashboard');
+  const dashboardCalls = fixture.calls.slice(adminStart).filter(c => c.method === 'GET');
+  assert.ok(!dashboardCalls.some(c => ['/admin/users', '/admin/reports', '/admin/identity-verifications'].includes(c.route)));
+  assert.ok(dashboardCalls.filter(c => c.route === '/admin/posts').every(c => c.query.pageSize === '1'));
+  assert.equal(await evaluate('__troday.getState().postCounts.total'), fixture.posts.length);
+  assert.equal(await evaluate('__troday.getState().postCounts.approved'), fixture.posts.filter(p => p.status === 'APPROVED').length);
   await navigate('templates');
   await waitFor('document.querySelector(".template-results .page-range")?.textContent === "1–2 trong 2 mẫu hợp đồng"');
   assert.ok(await evaluate('!document.querySelector("main .server-list-controls")'));
@@ -1814,7 +1847,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.deepEqual(await evaluate('__troday.getState().posts.map(post => post.id)'), ['4000']);
   fixture.posts.splice(-extraPosts.length);
   await navigate('reports'); await click('Xử lý'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog textarea[name=resolution]', 'Đang kiểm tra'); await submit(); await waitFor('__troday.getState().reports[0].status === "INVESTIGATING"');
-  await login('tenant');await navigate('discover');const releaseSearch = fixture.delayNextPosts();await setInput('input[name=query]', 'missing');await evaluate('document.querySelector(".discovery-search").requestSubmit()');await new Promise(resolve => setTimeout(resolve,80));
+  await login('tenant');await navigate('discover');const releaseSearch = fixture.delayNextRead('/posts', '/recommendations/rooms');await setInput('input[name=query]', 'missing');await evaluate('document.querySelector(".discovery-search").requestSubmit()');await new Promise(resolve => setTimeout(resolve,80));
   await login('admin');await navigate('moderation');const moderationBefore = await evaluate('JSON.stringify(__troday.getState().posts.map(p => p.id))');releaseSearch();await new Promise(resolve => setTimeout(resolve,150));assert.equal(await evaluate('JSON.stringify(__troday.getState().posts.map(p => p.id))'),moderationBefore,'FE-06: stale public search cannot replace moderation data');
   await navigate('forgot-password');await setInput('input[name=identifier]', 'tenant@test.example');await evaluate('document.querySelector(".auth-form").requestSubmit()');await waitFor('Boolean(document.querySelector("input[name=code]"))');await setInput('input[name=code]', '654321');await evaluate('document.querySelector(".auth-form").requestSubmit()');await waitFor('Boolean(document.querySelector("input[name=confirmPassword]"))');await setInput('input[name=password]', 'New-password-123');await setInput('input[name=confirmPassword]', 'New-password-123');await evaluate('document.querySelector(".auth-form").requestSubmit()');await waitFor('__troday.getState().view === "login"');assert.ok(fixture.calls.some(c => c.route === '/auth/password-resets/complete' && c.body.newPassword === 'New-password-123'),'FE-04: complete reset after grant');
   let screens = 0;

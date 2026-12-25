@@ -1,3 +1,4 @@
+import { FormScrollView, KeyboardSheet } from "../../components/KeyboardForm";
 import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
 import {
@@ -177,10 +178,14 @@ export function FeatureScreen({
     useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     // An active stay can outlast the lease. Only invitations require an active contract.
     const showHome = feature === "contracts" && app.role === "tenant" && !!app.user;
-    const tenantContracts = useApi((feature === "roommates" || feature === "changes" || showHome) && app.role === "tenant" ? 101 : null,
-        { query: feature === "roommates" ? undefined : { status: "ACTIVE" }, all: true });
-    const home = showHome && (currentHome(tenantContracts.result?.data, app.user?.id)
-        ?? currentHome(state.result?.data, app.user?.id));
+    const editingProfile = feature === "roommates" && read === 62;
+    const listedHome = showHome ? currentHome(state.result?.data, app.user?.id) : undefined;
+    const needsHomeLookup = showHome && !state.loading && !listedHome &&
+        (Boolean(state.error) || Boolean(state.result && (filters.status || query.q ||
+            (state.result.meta.pagination?.totalPages ?? 1) > 1)));
+    const tenantContracts = useApi(app.role === "tenant" && (editingProfile || feature === "changes" || needsHomeLookup) ? 101 : null,
+        { query: editingProfile ? undefined : { status: "ACTIVE" }, all: true });
+    const home = showHome && (listedHome ?? (needsHomeLookup && currentHome(tenantContracts.result?.data, app.user?.id)));
     const canInvite = Array.isArray(tenantContracts.result?.data) && tenantContracts.result.data.filter(isRecord)
         .some(item => canInviteRoommate(item, app.user?.id, app.role));
     const favorites = useApi(
@@ -695,7 +700,7 @@ export function FeatureScreen({
             />
         );
     return (
-        <ScrollView
+        <FormScrollView
             style={{ width: "100%", minWidth: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[ui.body, { width: "100%", minWidth: 0 }]}
@@ -704,7 +709,7 @@ export function FeatureScreen({
                     refreshing={state.loading && !!state.result}
                     onRefresh={() => {
                         state.refresh();
-                        if (showHome) tenantContracts.refresh();
+                        if (editingProfile || feature === "changes") tenantContracts.refresh();
                     }}
                     tintColor={colors.teal}
                 />
@@ -1347,14 +1352,8 @@ export function FeatureScreen({
                 animationType="slide"
                 onRequestClose={() => setFilterOpen(false)}
             >
-                <View
-                    style={{
-                        flex: 1,
-                        justifyContent: "flex-end",
-                        backgroundColor: "#15382E66",
-                    }}
-                >
-                    <ScrollView
+                <KeyboardSheet>
+                    <FormScrollView
                         contentContainerStyle={{ padding: 24, gap: 17 }}
                         keyboardShouldPersistTaps="handled"
                         style={{
@@ -1417,9 +1416,9 @@ export function FeatureScreen({
                             title="Đóng"
                             onPress={() => setFilterOpen(false)}
                         />
-                    </ScrollView>
-                </View>
+                    </FormScrollView>
+                </KeyboardSheet>
             </Modal>
-        </ScrollView>
+        </FormScrollView>
     );
 }

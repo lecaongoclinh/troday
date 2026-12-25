@@ -15,10 +15,15 @@ export function ServiceTerms({ terms }) {
   </div>;
 }
 
-export default function ContractDetails({ id }) {
+export default function ContractDetails({ id, revisions }) {
   const { data, role, me, room, house, person, openDialog, closeDialog } = useApp();
-  const contract = visibleContracts(data, me, role).find(contract => contract.id === id);
-  if (!contract) return <Empty title="Không tìm thấy hợp đồng">Hợp đồng không còn khả dụng trong tài khoản của bạn.</Empty>;
+  const row = visibleContracts(data, me, role).find(contract => contract.id === id);
+  if (!row) return <Empty title="Không tìm thấy hợp đồng">Hợp đồng không còn khả dụng trong tài khoản của bạn.</Empty>;
+  const current = revisions.find(r => r.id === String(row.currentRevisionId));
+  const draft = revisions.find(r => r.status === 'DRAFT');
+  const contract = { ...row, revisions: revisions.map(r => ({ ...r, version: r.revisionNumber })),
+    terms: current?.content || '', revisionNo: current?.revisionNumber,
+    feedback: revisions.find(r => r.tenantFeedback)?.tenantFeedback };
 
   const effectiveDates = new Map(data.changeRequests.filter(change => change.contractId === contract.id && change.proposal?.priceFrom)
     .map(change => [String(change.proposedRevisionId), change.proposal.priceFrom]));
@@ -73,8 +78,8 @@ export default function ContractDetails({ id }) {
               {['CONFIRMED', 'ACTIVE'].includes(contract.status) && role === 'landlord' && contract.members.some(member => member.status === 'PLANNED') && (
                 <Button variant="primary" onClick={() => openDialog('move-in', { id: contract.id })}>Xác nhận vào ở</Button>
               )}
-              {contract.status === 'DRAFT' && role === 'landlord' && contract.revisions.some(revision => revision.status === 'DRAFT') && (
-                <Button onClick={() => openDialog('contract', { id: contract.id })}>Chỉnh sửa và gửi lại</Button>
+              {contract.status === 'DRAFT' && role === 'landlord' && draft && (
+                <Button onClick={() => openDialog('contract', { id: contract.id, draft })}>Chỉnh sửa và gửi lại</Button>
               )}
               {contract.status === 'ACTIVE' && role === 'tenant' && contract.tenantId === me && (
                 <>

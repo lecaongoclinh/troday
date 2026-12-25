@@ -4,6 +4,7 @@ import {
     AppState,
     FlatList,
     Image,
+    Keyboard,
     Platform,
     Pressable,
     ScrollView,
@@ -97,6 +98,7 @@ export function Chat({
     const nativeLog = useRef<FlatList<React.JSX.Element>>(null);
     const followNewMessages = useRef(true);
     const [readingLatest, setReadingLatest] = useState(true);
+    const [compact, setCompact] = useState(false);
     const position = useRef({ offset: 0, height: 0, viewport: 0 });
     const prependPosition = useRef<typeof position.current | null>(null);
     const pullStart = useRef<number | null>(null);
@@ -287,7 +289,8 @@ export function Chat({
     ].filter(React.isValidElement);
 
     return (
-        <View style={{ flex: 1, backgroundColor: colors.page }}>
+        <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.page }}
+            onLayout={({ nativeEvent }) => setCompact(nativeEvent.layout.height < 410)}>
             {active.type === "ROOM_INQUIRY" && (
                 <ChatViewingContext key={activeId} conversation={active} peerId={String(peer.userId)} navigation={navigation} />
             )}
@@ -295,7 +298,7 @@ export function Chat({
                 <ScrollView
                     ref={webLog}
                     testID="chat-message-log"
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minHeight: 0 }}
                     contentContainerStyle={ui.body}
                     keyboardShouldPersistTaps="handled"
                     scrollEventThrottle={16}
@@ -331,7 +334,7 @@ export function Chat({
                     data={logRows.reverse()}
                     keyExtractor={row => String(row.key)}
                     renderItem={({ item }) => item}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minHeight: 0 }}
                     contentContainerStyle={[ui.body, { paddingTop: 28, paddingBottom: 18 }]}
                     maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 96 }}
                     keyboardShouldPersistTaps="handled"
@@ -340,9 +343,11 @@ export function Chat({
                 />
             )}
             <View
+                testID="chat-composer"
                 style={{
-                    padding: 12,
-                    gap: 8,
+                    flexShrink: 0,
+                    padding: compact ? 8 : 12,
+                    gap: compact ? 4 : 8,
                     backgroundColor: colors.white,
                     borderTopWidth: 1,
                     borderColor: colors.line,
@@ -364,7 +369,7 @@ export function Chat({
                 )}
                 {threads.length > 1 ? (
                     <View style={{ gap: 5 }}>
-                        <Text style={ui.muted}>Trao đổi về</Text>
+                        {!compact && <Text style={ui.muted}>Trao đổi về</Text>}
                         <ScrollView horizontal style={{ width: "100%", maxWidth: "100%", minWidth: 0, flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
                             {threads.map(item => {
                                 const selected = item.id === activeId;
@@ -387,7 +392,7 @@ export function Chat({
                             })}
                         </ScrollView>
                     </View>
-                ) : active.type === "ROOM_INQUIRY" && (
+                ) : !compact && active.type === "ROOM_INQUIRY" && (
                     <View style={ui.row}>
                         <Icon name="home" size={15} />
                         <Text style={[ui.muted, { flex: 1 }]} numberOfLines={1}>
@@ -400,7 +405,7 @@ export function Chat({
                         accessibilityLabel="Nội dung tin nhắn"
                         editable={!busy && !currentAttempt?.request.uncertain}
                         style={[ui.input, {
-                            flex: 1, minWidth: 0, minHeight: 48, maxHeight: 150,
+                            flex: 1, minWidth: 0, minHeight: 48, maxHeight: compact ? 84 : 150,
                             paddingVertical: 10, textAlignVertical: "center",
                             borderColor: colors.line, borderRadius: 16,
                         }]}
@@ -491,6 +496,10 @@ function ChatViewingContext({ conversation, peerId, navigation }: {
     const { role, user } = useApp();
     const landlord = role === "landlord";
     const [expanded, setExpanded] = useState(false);
+    useEffect(() => {
+        const listener = Keyboard.addListener("keyboardDidShow", () => setExpanded(false));
+        return () => listener.remove();
+    }, []);
     const { height } = useWindowDimensions();
     const conversationId = String(conversation.id);
     const roomId = String(conversation.roomId ?? "");

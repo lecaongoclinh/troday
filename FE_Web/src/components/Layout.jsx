@@ -30,7 +30,7 @@ export default function Layout({ children }) {
     : route.view === 'detail'
       ? role === 'tenant' ? 'discover' : role === 'admin' ? 'moderation' : 'listings'
       : route.view;
-  const unread = data.notifications.filter(notification => notification.userId === me && !notification.read).length;
+  const unread = data.notificationsUnread ?? 0;
   const messagesUnread = data.messagesUnread ?? 0;
   const mobile = role === 'tenant'
     ? ['discover', 'favorites', 'chats', 'contracts']

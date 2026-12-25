@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dateTime } from '../../../shared/api/format.ts';
 import { useApp } from '../context/AppContext';
-import { send } from '../data/api';
+import { loadNotifications, patchRecord, send } from '../data/api';
 import { NAV } from '../data/navigation';
 import { Button, Empty, Icon } from './ui';
 
@@ -46,13 +46,24 @@ function NotificationCard({ item, role, busy, onOpen }) {
 }
 
 export default function Notifications() {
-  const { data, role, me, busy, navigate, decide, execute, reload } = useApp();
+  const { data, role, busy, navigate, execute } = useApp();
   const [error, setError] = useState('');
+  const [items, setItems] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [retry, setRetry] = useState(0);
   const list = useRef(null);
   const pending = useRef(false);
-  const items = data.notifications.filter(item => item.userId === me);
-  const unread = items.filter(item => !item.read).length;
-  const loadError = data.errors.find(e => e.path === '/me/notifications');
+  // While open, follow the screen snapshot refreshed by mutations and events.
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadError(null);
+    loadNotifications(controller.signal).then(rows => {
+      if (!controller.signal.aborted) setItems(rows);
+    }).catch(err => {
+      if (!controller.signal.aborted) setLoadError(err);
+    });
+    return () => controller.abort();
+  }, [data, retry]);
 
   async function submit(action) {
     if (pending.current) return;
@@ -69,7 +80,7 @@ export default function Notifications() {
 
   function open(item, view) {
     return submit(async () => {
-      if (!item.read) await decide('notifications', item.id, { read: true });
+      if (!item.read) await execute(() => patchRecord('notifications', item, { read: true }));
       if (view && list.current) {
         navigate(view, item.resourceType === 'OCCUPANT_JOIN_REQUEST' ? null : item.resourceId);
       }
@@ -79,8 +90,10 @@ export default function Notifications() {
   const readAll = () => submit(() => execute(() => send('/me/notifications/read-all')));
 
   if (loadError) return <Empty icon="bell" title="Chưa tải được thông báo"
-    action={<Button onClick={() => reload()}>Thử lại</Button>}>{loadError.message}</Empty>;
+    action={<Button onClick={() => setRetry(n => n + 1)}>Thử lại</Button>}>{loadError.message}</Empty>;
+  if (!items) return <p role="status">Đang tải thông báo…</p>;
   if (!items.length) return <Empty icon="bell" title="Chưa có thông báo">Các cập nhật mới sẽ xuất hiện tại đây.</Empty>;
+  const unread = items.filter(item => !item.read).length;
   return <>
     <div className="notification-tools">
       <span role="status">{unread ? `${unread} thông báo chưa đọc` : 'Đã đọc tất cả thông báo'}</span>

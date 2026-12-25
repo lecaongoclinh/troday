@@ -1,3 +1,4 @@
+import { KeyboardSheet } from "../../components/KeyboardForm";
 import { updateDraft } from "../../../../shared/api/input.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -310,13 +311,7 @@ export function ReferenceInput({
                 animationType="slide"
                 onRequestClose={() => setOpen(false)}
             >
-                <View
-                    style={{
-                        flex: 1,
-                        backgroundColor: "#15382E66",
-                        justifyContent: "flex-end",
-                    }}
-                >
+                <KeyboardSheet>
                     <View
                         style={{
                             backgroundColor: colors.page,
@@ -427,7 +422,7 @@ export function ReferenceInput({
                             onPress={() => setOpen(false)}
                         />
                     </View>
-                </View>
+                </KeyboardSheet>
             </Modal>
         </View>
     );

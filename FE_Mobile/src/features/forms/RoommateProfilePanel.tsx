@@ -1,6 +1,7 @@
+import { FormScrollView, KeyboardSheet } from "../../components/KeyboardForm";
 import { updateDraft } from "../../../../shared/api/input.ts";
 import React, { useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
 import { isRecord } from "../../api/types";
 import { Button, ErrorState, Heading, Icon, Loading, Tag } from "../../components/common";
@@ -206,8 +207,8 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
             : current ? <RoommateProfileDetails saved={saved} housing={housingStatus} options={options} areas={areaRows} onEdit={edit} />
             : <Button title={editLabel} icon="plus" compact onPress={edit} />}
         <Modal visible={open} transparent animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
-            <View style={styles.backdrop}>
-                <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <KeyboardSheet>
+                <FormScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                     <Heading title={editLabel}
                         accessory={<Pressable accessibilityRole="button" accessibilityLabel="Đóng hồ sơ ở ghép"
                             disabled={saving} hitSlop={8} onPress={() => setOpen(false)}
@@ -293,8 +294,8 @@ export function RoommateProfilePanel({ profile, contracts, onSaved }: { profile:
                     {error ? <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text> : null}
                     <Button title="Lưu hồ sơ" loading={saving} disabled={loading || Boolean(failed) || !housingStatus} onPress={save} />
                     <Button secondary title="Hủy" disabled={saving} onPress={() => setOpen(false)} />
-                </ScrollView>
-            </View>
+                </FormScrollView>
+            </KeyboardSheet>
         </Modal>
     </View>;
 }
@@ -308,7 +309,6 @@ const styles = StyleSheet.create({
     budget: { gap: 5, padding: 12, borderRadius: 12, backgroundColor: colors.soft },
     field: { gap: 6 },
     choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-    backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#15382E66" },
     sheet: { maxHeight: "90%", backgroundColor: colors.page, borderTopLeftRadius: 25, borderTopRightRadius: 25 },
     content: { padding: 20, gap: 14 },
     closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },

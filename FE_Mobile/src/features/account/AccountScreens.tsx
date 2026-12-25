@@ -1,5 +1,6 @@
+import { FormScrollView } from "../../components/KeyboardForm";
 import React, { useState } from "react";
-import { ScrollView, View, Text, TextInput } from "react-native";
+import { View, Text, TextInput } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../../navigation/types";
 import { useApp } from "../../contexts/AppContext";
@@ -14,7 +15,7 @@ export function AuthScreen({
   const { baseUrl } = useApp();
   const mode = route.params?.mode ?? "login";
   return (
-    <ScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={[ui.body, { paddingTop: 35 }]}>
+    <FormScrollView style={{ width: "100%", minWidth: 0 }} contentContainerStyle={[ui.body, { paddingTop: 35 }]}>
       <View
         style={{
           height: 65,
@@ -89,7 +90,7 @@ export function AuthScreen({
       <Text style={[ui.muted, { textAlign: "center", fontSize: 10 }]}>
         Quyền truy cập được xác định từ tài khoản đã đăng nhập.
       </Text>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 export function ConnectionScreen({
@@ -99,7 +100,7 @@ export function ConnectionScreen({
   const [url, setUrl] = useState(baseUrl),
     [error, setError] = useState("");
   return (
-    <ScrollView
+    <FormScrollView
       style={{ width: "100%", minWidth: 0 }}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={ui.body}
@@ -150,6 +151,6 @@ export function ConnectionScreen({
           giữ trống địa chỉ; ứng dụng sẽ hiển thị trạng thái chưa kết nối.
         </Text>
       </View>
-    </ScrollView>
+    </FormScrollView>
   );
 }
