@@ -9,6 +9,10 @@ import { chatMessagePage, chatMessageQuery, chatPartner, chatUnreadCount, groupC
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const SESSION_KEY = 'troday-session-v1';
 export const id = value => value == null ? null : String(value);
+export function landlordName({ landlordId, landlordSummary }) {
+  if (landlordId == null || id(landlordSummary?.id) !== id(landlordId)) return '';
+  return landlordSummary.fullName?.trim() || '';
+}
 const num = value => value == null || value === '' ? null : Number(value);
 export const list = value => { if (value && Array.isArray(value.items)) return value.items; if (!Array.isArray(value)) throw new Error('Máy chủ trả danh sách không đúng định dạng.'); return value; };
 let memorySession;
@@ -246,6 +250,11 @@ export async function loadData(user, route, signal) {
   const addPost = p => {
     merge(data.posts, postData(p));
     mergePostLocation(data, p);
+    const ownerId = id(p.landlordId);
+    const name = landlordName(p);
+    if (ownerId && name && !data.profiles[ownerId]?.fullName) {
+      data.profiles[ownerId] = personData({ id: ownerId, fullName: name });
+    }
   };
   if (user && role === 'tenant' && route.view === 'discover') {
     [data.roomSearchProfile, data.savedRoomSearch] = await Promise.all([
@@ -376,7 +385,9 @@ export async function loadData(user, route, signal) {
       }
     }
     if (role === 'tenant') data.invoices = data.invoices.filter(i => i.status !== 'DRAFT');
-    if (route.view === 'contracts') await Promise.all(data.contracts.filter(c => c.id === route.id || isOnListPage(data, c.id)).map(async c => {
+    if (route.view === 'contracts') await Promise.all(data.contracts.filter(c =>
+      c.id === route.id || isOnListPage(data, c.id) || (role === 'tenant' && c.status === 'ACTIVE')
+    ).map(async c => {
       data.changeRequests.push(...list(await get(`/contracts/${c.id}/change-requests`)).map(x => { let proposal = {}; try { proposal = typeof x.proposalSnapshot === 'string' ? JSON.parse(x.proposalSnapshot) : x.proposalSnapshot || {}; } catch { /* Backend snapshot may be absent. */ } return { ...x, id: id(x.id), contractId: id(x.contractId), requestedById: id(x.requestedById), effective: x.requestedEffectiveDate, note: proposal.reason || '', newEndDate: proposal.newEndDate, proposal }; }));
     }));
     const detailHouseId = data.rooms.find(r => r.id === detailRoomId)?.houseId;
@@ -442,6 +453,13 @@ export async function loadData(user, route, signal) {
     ...(route.view === 'room-detail' ? [route.id] : []),
   ].filter(Boolean));
   await Promise.all([...roomIds].filter(r => !data.rooms.some(x => x.id === r)).map(async rid => { const r = await get(`/rooms/${rid}`, null); if (r) merge(data.rooms, roomData(r)); }));
+  if (detailRoomId) {
+    const houseId = data.rooms.find(r => r.id === detailRoomId)?.houseId;
+    const ownerId = data.houses.find(h => h.id === houseId)?.ownerId;
+    if (ownerId && !data.profiles[ownerId]?.fullName) {
+      data.profiles[ownerId] = { id: ownerId, name: 'Chủ trọ', short: 'Chủ trọ', initials: 'CT' };
+    }
+  }
   if (detailRoomId && role !== 'admin') {
     const rid = detailRoomId;
     await Promise.all([

@@ -304,7 +304,7 @@ export function ResourceScreen({ route, navigation }: Props) {
                           },
                           {
                               id: 130,
-                              title: "Yêu cầu thay đổi thuê",
+                              title: "Yêu cầu thay đổi hợp đồng",
                               when: status === "ACTIVE",
                               initial: {
                                   type: "RENEWAL",

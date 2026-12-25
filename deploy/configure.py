@@ -27,6 +27,7 @@ def main():
         "AI_ROOMMATE_MODEL=\n"
         "VERIFICATION_DELIVERY_URL=\n"
         "VERIFICATION_DELIVERY_TOKEN=\n"
+        "SMTP_HOST=\nSMTP_PORT=587\nSMTP_USERNAME=\nSMTP_PASSWORD=\nSMTP_FROM=\n"
     )
     try:
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

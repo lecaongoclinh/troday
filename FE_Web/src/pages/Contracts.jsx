@@ -107,6 +107,11 @@ export default function Contracts() {
           <span className="eyebrow">Ngôi nhà hiện tại của bạn</span>
           <h2>{contractLocation(current, room, house)}</h2>
           {currentAddress && <p>{currentAddress}</p>}
+          <button type="button" className="rental-contract"
+            aria-label={`Xem hợp đồng đang hiệu lực ${current.number}`}
+            onClick={() => openDialog('contract-detail', { id: current.id })}>
+            Xem hợp đồng {current.number}<Icon name="chevron-right" />
+          </button>
         </div>
         <Badge status="ACTIVE" />
         {current.tenantId === me && <Button onClick={() => openDialog('join', { id: current.id })}>Mời người ở ghép vào phòng</Button>}

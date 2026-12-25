@@ -1206,12 +1206,42 @@
       }
     ],
     "ServiceTerm": [
-      { "name": "roomServiceId", "type": "id", "required": true, "rule": "Dịch vụ đã gán cho phòng." },
-      { "name": "houseServiceId", "type": "id", "required": true, "rule": "Dịch vụ tương ứng của nhà." },
-      { "name": "name", "type": "string", "required": true, "rule": "Tên đã ký, tối đa 100 ký tự." },
-      { "name": "unit", "type": "string", "required": true, "rule": "Đơn vị đã ký, tối đa 30 ký tự." },
-      { "name": "calculationMethod", "type": "enum", "required": true, "rule": "METERED / PER_PERSON / PER_ROOM." },
-      { "name": "unitPrice", "type": "money", "required": true, "rule": "Đơn giá đã ký, có thể bằng 0." }
+      {
+        "name": "roomServiceId",
+        "type": "id",
+        "required": true,
+        "rule": "Dịch vụ đã gán cho phòng."
+      },
+      {
+        "name": "houseServiceId",
+        "type": "id",
+        "required": true,
+        "rule": "Dịch vụ tương ứng của nhà."
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "rule": "Tên đã ký, tối đa 100 ký tự."
+      },
+      {
+        "name": "unit",
+        "type": "string",
+        "required": true,
+        "rule": "Đơn vị đã ký, tối đa 30 ký tự."
+      },
+      {
+        "name": "calculationMethod",
+        "type": "enum",
+        "required": true,
+        "rule": "METERED / PER_PERSON / PER_ROOM."
+      },
+      {
+        "name": "unitPrice",
+        "type": "money",
+        "required": true,
+        "rule": "Đơn giá đã ký, có thể bằng 0."
+      }
     ],
     "PaperMember": [
       {
@@ -1520,6 +1550,49 @@
         "type": "integer",
         "required": false,
         "rule": "0–5"
+      }
+    ],
+    "JoinCandidateSearch": [
+      {
+        "name": "query",
+        "type": "string",
+        "required": false,
+        "rule": "Tiền tố kết nối hoặc email/SĐT đầy đủ. Chuỗi rỗng để xem bạn đã kết nối."
+      }
+    ],
+    "OccupantEmailInvite": [
+      {
+        "name": "email",
+        "type": "string",
+        "required": true,
+        "rule": "Email chưa đăng ký, tối đa 150 ký tự."
+      },
+      {
+        "name": "representativeConsent",
+        "type": "boolean",
+        "required": true,
+        "rule": "Đại diện đồng ý cho người được mời vào ở."
+      },
+      {
+        "name": "plannedMoveInDate",
+        "type": "date",
+        "required": true,
+        "rule": "Trong thời hạn hợp đồng.",
+        "example": "2026-11-02"
+      },
+      {
+        "name": "message",
+        "type": "string",
+        "required": false,
+        "rule": "Không quá 2.000 ký tự."
+      }
+    ],
+    "ClaimOccupantInvite": [
+      {
+        "name": "token",
+        "type": "string",
+        "required": true,
+        "rule": "Mã dùng một lần gửi tới email của tài khoản."
       }
     ]
   },
@@ -5897,7 +5970,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "Contract[] {id,contractNumber,status,houseName,roomCode,houseAddress,startDate,endDate,representativeTenantId}",
+      "output": "Contract[] {id,contractNumber,status,houseName,roomCode,houseAddress,landlordId,landlordSummary:{id,fullName},startDate,endDate,representativeTenantId}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -5928,7 +6001,7 @@
       "access": "TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "Contract {houseName,roomCode,houseAddress,currentRevisionId,members}",
+      "output": "Contract {houseName,roomCode,houseAddress,landlordId,landlordSummary:{id,fullName},currentRevisionId,members}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -6629,7 +6702,12 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [
-        { "name": "houseId", "type": "id", "required": true, "rule": "Chọn nhà trọ để xuất danh sách người đang ở." }
+        {
+          "name": "houseId",
+          "type": "id",
+          "required": true,
+          "rule": "Chọn nhà trọ để xuất danh sách người đang ở."
+        }
       ],
       "output": "CSV UTF-8 BOM theo nhà trọ, gồm tiêu đề, địa chỉ và thông tin người đang ở",
       "headers": [
@@ -9549,6 +9627,235 @@
       "group": "roommates",
       "errorCodes": [
         "401 UNAUTHENTICATED"
+      ],
+      "status": 200,
+      "dependencies": []
+    },
+    {
+      "id": "API-187",
+      "method": "POST",
+      "path": "/contracts/{contractId}/join-candidates/search",
+      "title": "Tìm người thuê có thể mời",
+      "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
+      "input": "JoinCandidateSearch",
+      "inputFields": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "rule": "Tiền tố kết nối hoặc email/SĐT đầy đủ. Chuỗi rỗng để xem bạn đã kết nối."
+        }
+      ],
+      "output": "{items,canInviteByEmail,pending}",
+      "headers": [
+        "Authorization: Bearer <accessToken>",
+        "Content-Type: application/json"
+      ],
+      "query": "",
+      "pagination": null,
+      "logic": "Chỉ đại diện hợp đồng đang hiệu lực.",
+      "flowIds": [
+        "join-consent"
+      ],
+      "group": "residents",
+      "errorCodes": [
+        "401 UNAUTHENTICATED",
+        "403 FORBIDDEN",
+        "409 STATE_CONFLICT",
+        "422 VALIDATION_ERROR",
+        "429 RATE_LIMITED",
+        "503 UNAVAILABLE"
+      ],
+      "status": 200,
+      "dependencies": []
+    },
+    {
+      "id": "API-188",
+      "method": "POST",
+      "path": "/contracts/{contractId}/occupant-email-invitations",
+      "title": "Gửi thư mời đăng ký ở ghép",
+      "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
+      "input": "OccupantEmailInvite",
+      "inputFields": [
+        {
+          "name": "email",
+          "type": "string",
+          "required": true,
+          "rule": "Email chưa đăng ký, tối đa 150 ký tự."
+        },
+        {
+          "name": "representativeConsent",
+          "type": "boolean",
+          "required": true,
+          "rule": "Đại diện đồng ý cho người được mời vào ở."
+        },
+        {
+          "name": "plannedMoveInDate",
+          "type": "date",
+          "required": true,
+          "rule": "Trong thời hạn hợp đồng.",
+          "example": "2026-11-02"
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "required": false,
+          "rule": "Không quá 2.000 ký tự."
+        }
+      ],
+      "output": "OccupantEmailInvitation",
+      "headers": [
+        "Authorization: Bearer <accessToken>",
+        "Content-Type: application/json",
+        "Idempotency-Key: <UUID>"
+      ],
+      "query": "",
+      "pagination": null,
+      "logic": "Chỉ đại diện hợp đồng đang hiệu lực.",
+      "flowIds": [
+        "join-consent"
+      ],
+      "group": "residents",
+      "errorCodes": [
+        "401 UNAUTHENTICATED",
+        "403 FORBIDDEN",
+        "409 STATE_CONFLICT",
+        "422 VALIDATION_ERROR",
+        "429 RATE_LIMITED",
+        "503 UNAVAILABLE"
+      ],
+      "status": 202,
+      "dependencies": []
+    },
+    {
+      "id": "API-189",
+      "method": "GET",
+      "path": "/contracts/{contractId}/occupant-email-invitations",
+      "title": "Xem thư mời đang chờ đăng ký",
+      "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
+      "input": null,
+      "inputFields": [],
+      "output": "OccupantEmailInvitation[]",
+      "headers": [
+        "Authorization: Bearer <accessToken>"
+      ],
+      "query": "",
+      "pagination": null,
+      "logic": "Chỉ đại diện hợp đồng đang hiệu lực.",
+      "flowIds": [
+        "join-consent"
+      ],
+      "group": "residents",
+      "errorCodes": [
+        "401 UNAUTHENTICATED",
+        "403 FORBIDDEN",
+        "409 STATE_CONFLICT",
+        "422 VALIDATION_ERROR",
+        "429 RATE_LIMITED",
+        "503 UNAVAILABLE"
+      ],
+      "status": 200,
+      "dependencies": []
+    },
+    {
+      "id": "API-190",
+      "method": "POST",
+      "path": "/occupant-email-invitations/{id}/resend",
+      "title": "Gửi lại thư mời đăng ký",
+      "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
+      "input": null,
+      "inputFields": [],
+      "output": "OccupantEmailInvitation",
+      "headers": [
+        "Authorization: Bearer <accessToken>",
+        "Content-Type: application/json",
+        "Idempotency-Key: <UUID>"
+      ],
+      "query": "",
+      "pagination": null,
+      "logic": "Chỉ đại diện hợp đồng đang hiệu lực.",
+      "flowIds": [
+        "join-consent"
+      ],
+      "group": "residents",
+      "errorCodes": [
+        "401 UNAUTHENTICATED",
+        "403 FORBIDDEN",
+        "409 STATE_CONFLICT",
+        "422 VALIDATION_ERROR",
+        "429 RATE_LIMITED",
+        "503 UNAVAILABLE"
+      ],
+      "status": 202,
+      "dependencies": []
+    },
+    {
+      "id": "API-191",
+      "method": "POST",
+      "path": "/occupant-email-invitations/{id}/cancel",
+      "title": "Rút thư mời đăng ký",
+      "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
+      "input": null,
+      "inputFields": [],
+      "output": "OccupantEmailInvitation",
+      "headers": [
+        "Authorization: Bearer <accessToken>",
+        "Content-Type: application/json",
+        "Idempotency-Key: <UUID>"
+      ],
+      "query": "",
+      "pagination": null,
+      "logic": "Chỉ đại diện hợp đồng đang hiệu lực.",
+      "flowIds": [
+        "join-consent"
+      ],
+      "group": "residents",
+      "errorCodes": [
+        "401 UNAUTHENTICATED",
+        "403 FORBIDDEN",
+        "409 STATE_CONFLICT",
+        "422 VALIDATION_ERROR",
+        "429 RATE_LIMITED",
+        "503 UNAVAILABLE"
+      ],
+      "status": 200,
+      "dependencies": []
+    },
+    {
+      "id": "API-192",
+      "method": "POST",
+      "path": "/occupant-email-invitations/claim",
+      "title": "Nhận lời mời sau đăng ký",
+      "access": "TENANT: chỉ chính người thuê và tài nguyên được phép",
+      "input": "ClaimOccupantInvite",
+      "inputFields": [
+        {
+          "name": "token",
+          "type": "string",
+          "required": true,
+          "rule": "Mã dùng một lần gửi tới email của tài khoản."
+        }
+      ],
+      "output": "OccupantJoinRequest",
+      "headers": [
+        "Authorization: Bearer <accessToken>",
+        "Content-Type: application/json",
+        "Idempotency-Key: <UUID>"
+      ],
+      "query": "",
+      "pagination": null,
+      "logic": "Đăng nhập đúng email và nhận yêu cầu chờ đồng ý.",
+      "flowIds": [
+        "join-consent"
+      ],
+      "group": "residents",
+      "errorCodes": [
+        "401 UNAUTHENTICATED",
+        "403 FORBIDDEN",
+        "409 STATE_CONFLICT",
+        "422 VALIDATION_ERROR",
+        "429 RATE_LIMITED",
+        "503 UNAVAILABLE"
       ],
       "status": 200,
       "dependencies": []

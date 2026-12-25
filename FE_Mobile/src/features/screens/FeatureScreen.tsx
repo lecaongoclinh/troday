@@ -1016,7 +1016,7 @@ export function FeatureScreen({
                     <Button compact secondary title="Nhập hợp đồng giấy" onPress={() => operation(113)} />
                 </View>
             )}
-            {home && <CurrentHomeCard contract={home} />}
+            {home && <CurrentHomeCard contract={home} onPress={() => openItem(home)} />}
             {showHome && (
                 <Button secondary title="Yêu cầu vào ở" onPress={() => navigation.navigate("Feature", { feature: "changes" })} />
             )}

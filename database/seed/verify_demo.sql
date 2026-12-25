@@ -1,13 +1,13 @@
 -- Kiểm tra chỉ đọc sau khi nạp BE/insert_data.sql. Chọn đúng CSDL trước khi chạy.
 -- Trên CSDL mới, cột thuc_te phải khớp voi_mau_moi. CSDL đã sử dụng có thể có thêm dữ liệu.
 SET NAMES utf8mb4;
-SELECT 'Bảng' AS hang_muc, COUNT(*) AS thuc_te, 49 AS voi_mau_moi
+SELECT 'Bảng' AS hang_muc, COUNT(*) AS thuc_te, 50 AS voi_mau_moi
 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'
 UNION ALL SELECT 'View',COUNT(*),7 FROM information_schema.views WHERE table_schema=DATABASE()
 UNION ALL SELECT 'Trigger',COUNT(*),36 FROM information_schema.triggers WHERE trigger_schema=DATABASE()
 UNION ALL SELECT 'Procedure',COUNT(*),36 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE'
-UNION ALL SELECT 'Khóa ngoại',COUNT(*),148 FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()
-UNION ALL SELECT 'CHECK',COUNT(*),81 FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()
+UNION ALL SELECT 'Khóa ngoại',COUNT(*),151 FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()
+UNION ALL SELECT 'CHECK',COUNT(*),83 FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()
 UNION ALL SELECT 'Tài khoản',COUNT(*),160 FROM users
 UNION ALL SELECT 'Nhà',COUNT(*),68 FROM rental_houses
 UNION ALL SELECT 'Phòng',COUNT(*),134 FROM rooms

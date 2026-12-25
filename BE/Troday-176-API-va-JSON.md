@@ -3470,7 +3470,7 @@ API này không có JSON body.
 
 - **Quyền** — TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng
 - **HTTP** — 200
-- **Dữ liệu trả về** — Contract[] {id,number,status,room,dates,currentRepresentative}
+- **Dữ liệu trả về** — Contract[] {id,contractNumber,status,houseName,roomCode,houseAddress,landlordId,landlordSummary:{id,fullName},startDate,endDate,representativeTenantId}
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 422 VALIDATION_ERROR
 - **Headers** — Authorization: Bearer <accessToken>
 - **Query** — status,roomId,source
@@ -3505,7 +3505,7 @@ API này không có JSON body.
 
 - **Quyền** — TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng
 - **HTTP** — 200
-- **Dữ liệu trả về** — Contract,currentRevision,members,allowedActions
+- **Dữ liệu trả về** — Contract {houseName,roomCode,houseAddress,landlordId,landlordSummary:{id,fullName},currentRevisionId,members}
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND
 - **Headers** — Authorization: Bearer <accessToken>
 

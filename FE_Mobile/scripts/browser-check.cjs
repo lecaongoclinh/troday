@@ -418,6 +418,13 @@ async function main() {
                 );
             if (url.pathname === "/api/v1/invoices/18")
                 return respond(fixtureInvoices[0]);
+            if (url.pathname === "/api/v1/contracts/602/join-candidates/search") {
+                const person = !body.query ? { id: 9, fullName: "Trần Thu Hà" }
+                    : body.query === "peer@example.test" ? { id: 24, fullName: "Người thuê qua email" } : null;
+                return respond({ items: person ? [person] : [], canInviteByEmail: !person && body.query.includes("@") });
+            }
+            if (url.pathname === "/api/v1/contracts/602/occupant-email-invitations")
+                return respond(req.method === "POST" ? { id: 12, ...body, deliveryStatus: "QUEUED" } : []);
             if (url.pathname === "/api/v1/occupant-join-requests" && req.method === "POST") {
                 if (currentUser.id !== 7 || body.contractId !== "602" || body.representativeConsent !== true)
                     return respond(null, 403);
@@ -923,7 +930,7 @@ async function main() {
         const base = `http://127.0.0.1:${server.address().port}`;
         await page("Page.navigate", { url: base });
         await waitFor(
-            `document.body.innerText.includes('Chưa kết nối máy chủ')`,
+            `document.body?.innerText.includes('Chưa kết nối máy chủ')`,
         );
         assert.equal(
             await evaluate("document.documentElement.scrollWidth<=innerWidth"),
@@ -1912,6 +1919,24 @@ async function main() {
             await waitFor(`!Boolean(${byLabel("Xem HD-MOI-VAO-O")}) && Boolean(${byLabel("Xem HD-DEMO-01")})`);
             await waitFor(hasCurrentHome);
             await screenshot("contract-list-redesign");
+            const beforeHome = fixtureCalls.length;
+            await click(byLabel("Xem hợp đồng đang hiệu lực HD-MOI-VAO-O"));
+            await waitFor(`Boolean(${byLabel("Yêu cầu thay đổi hợp đồng")})`);
+            assert.ok(fixtureCalls.slice(beforeHome).some(c => c.path === "/api/v1/contracts/602"));
+            await click(byLabel("Yêu cầu thay đổi hợp đồng"));
+            await waitFor(`Boolean(${byLabel("Xem lại và xác nhận")})`);
+            const changeTypes = `Array.from(document.querySelectorAll('[role="radio"]'))
+                .filter(el => !el.closest('[aria-hidden="true"]') && el.getClientRects().length)`;
+            assert.deepEqual(await evaluate(`${changeTypes}.map(el => el.textContent)`), ["Gia hạn", "Kết thúc hợp đồng"]);
+            const renewalDate = `document.querySelector('input[aria-label="Ngày kết thúc mới"]')`;
+            assert.ok(await evaluate(`Boolean(${renewalDate})`));
+            await click(`${changeTypes}[1]`);
+            await waitFor(`${changeTypes}[1].getAttribute("aria-checked") === "true" && !${renewalDate}`);
+            await evaluate("history.back()");
+            await waitFor(`Boolean(${byLabel("Yêu cầu thay đổi hợp đồng")})`);
+            await evaluate("history.back()");
+            await waitFor(`Boolean(${byLabel("Xem HD-DEMO-01")})`);
+            checks.push("Current home opens the active contract from a filtered list and offers renewal or termination");
             await click(byLabel("Xem HD-DEMO-01"));
             await waitFor(`!!(${byLabel("Xác nhận phiên bản hợp đồng")})`);
             assert.ok(
@@ -2034,9 +2059,10 @@ async function main() {
             const inviteAction = (`(${byLabel("Xem HD-MOI-VAO-O")})?.parentElement.querySelector('[aria-label="Mời người ở ghép vào phòng"]')`);
             await waitFor(`Boolean(${inviteAction})`);
             assert.equal(await evaluate(`Boolean((${byLabel("Xem HD-DEMO-01")})?.parentElement.querySelector('[aria-label="Mời người ở ghép vào phòng"]'))`), false);
+            const beforeInvitation = fixtureCalls.length;
             await click(inviteAction);
-            await waitFor(`document.body.innerText.includes("Phòng A203 · HD-MOI-VAO-O") && Boolean(${byLabel("Chọn bạn đã kết nối")})`);
-            await click(byLabel("Chọn bạn đã kết nối"));
+            await waitFor(`document.body.innerText.includes("Phòng A203 · HD-MOI-VAO-O") && Boolean(${byLabel("Chọn Trần Thu Hà")})`);
+            assert.ok(!fixtureCalls.slice(beforeInvitation).some(c => c.path === "/api/v1/rooms/201"));
             await click(byLabel("Chọn Trần Thu Hà"));
             await input("Ngày dự kiến vào ở", "2099-10-28");
             await input("Lời nhắn", "Mời bạn vào ở cùng phòng.");
@@ -2047,6 +2073,8 @@ async function main() {
             await click(byLabel("Mời người ở ghép vào phòng"));
             await waitFor(`document.body.innerText.includes("HD-MOI-VAO-O") && Boolean(${byLabel("Đồng ý và gửi lời mời")})`);
             await input("Email hoặc số điện thoại đăng nhập của người được mời", "peer@example.test");
+            await waitFor(`Boolean(${byLabel("Chọn Người thuê qua email")})`);
+            await click(byLabel("Chọn Người thuê qua email"));
             await input("Ngày dự kiến vào ở", "2099-10-29");
             await click(byLabel("Đồng ý và gửi lời mời"));
             await waitFor(`Boolean(${byLabel("Mời người ở ghép vào phòng")})`);
@@ -2054,8 +2082,15 @@ async function main() {
             assert.equal(joinPosts.length, 2);
             assert.deepEqual(joinPosts[0].body, { contractId: "602", applicantId: "9", plannedMoveInDate: "2099-10-28",
                 message: "Mời bạn vào ở cùng phòng.", representativeConsent: true });
-            assert.deepEqual(joinPosts[1].body, { contractId: "602", applicantContact: "peer@example.test",
+            assert.deepEqual(joinPosts[1].body, { contractId: "602", applicantId: "24",
                 plannedMoveInDate: "2099-10-29", representativeConsent: true });
+            await click(byLabel("Mời người ở ghép vào phòng"));
+            await waitFor(`Boolean(${byLabel("Đồng ý và gửi lời mời")})`);
+            await input("Email hoặc số điện thoại đăng nhập của người được mời", "new@example.test");
+            await waitFor(`Boolean(${byLabel("Đồng ý và gửi email mời đăng ký")})`);
+            await click(byLabel("Đồng ý và gửi email mời đăng ký"));
+            await waitFor(`Boolean(${byLabel("Mời người ở ghép vào phòng")})`);
+            assert.equal(fixtureCalls.find(c => c.path.endsWith("/occupant-email-invitations") && c.method === "POST").body.email, "new@example.test");
             await click(byLabel("Yêu cầu vào ở", "tab"));
             await waitFor(`document.body.innerText.includes("Người thuê qua email")`);
             checks.push("The active contract representative can invite a connected roommate or a tenant by login contact and track both invitations");

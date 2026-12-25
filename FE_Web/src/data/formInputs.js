@@ -1,4 +1,4 @@
-import { acceptsDraft, inputKind, validContact, validEmail, validId, validNewPassword, validPhone } from '../../../shared/api/input.ts';
+import { acceptsDraft, inputKind, validEmail, validId, validNewPassword, validPhone } from '../../../shared/api/input.ts';
 
 function kindOf(input) {
   if (input.dataset.inputKind) return input.dataset.inputKind;
@@ -55,8 +55,6 @@ function validateForm(event) {
       if (input.autocomplete === 'new-password' && !validNewPassword(value))
         error = 'Mật khẩu cần ít nhất 10 ký tự và không được chỉ gồm khoảng trắng.';
       else if (input.type === 'email' && !validEmail(value.trim())) error = 'Nhập địa chỉ email hợp lệ.';
-      else if (input.name === 'applicantContact' && value.trim() && !validContact(value.trim()))
-        error = 'Nhập email hoặc số điện thoại đăng nhập hợp lệ.';
       else if (kind === 'phone' && !validPhone(value)) error = 'Nhập từ 9 đến 15 chữ số, có thể bắt đầu bằng dấu +.';
       else if (kind === 'id' && !validId(value)) error = 'Mã phải là số nguyên dương hợp lệ.';
       else if (kind && !acceptsDraft(kind, value)) error = 'Kiểm tra định dạng và số chữ số cho phép.';

@@ -99,18 +99,36 @@ public class ResidentService {
         Long requester = r.actor().requireUserId();
         Long contractId = requiredLong(body, "contractId");
         domain.lockContract(contractId);
-        Contract contract = access(r, contractId);
-        if (!"ACTIVE".equals(contract.getStatus()))
+        Contract contract = invitationContract(contractId, requester);
+        Long applicant = findJoinApplicant(body);
+        return invite(contract, requester, applicant, date(body, "plannedMoveInDate"),
+                text(body, "message"), body.path("representativeConsent").isBoolean()
+                        && body.path("representativeConsent").asBoolean() ? now() : null);
+    }
+
+    Contract invitationContract(Long contractId, Long requester) {
+        Contract contract = contracts.findById(contractId).orElseThrow(() -> notFound("Không tìm thấy hợp đồng"));
+        if (!"ACTIVE".equals(contract.getStatus())
+                || contract.getEndDate().isBefore(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
             throw conflict("Hợp đồng chưa sẵn sàng thêm người");
         if (!domain.representative(contractId, requester))
             throw forbidden("Chỉ đại diện mới được đề nghị thêm người");
+        return contract;
+    }
 
-        Long applicant = findJoinApplicant(body);
-        if (requester.equals(applicant)) throw bad("Hãy chọn một người khác với đại diện hợp đồng");
-        LocalDate moveIn = date(body, "plannedMoveInDate");
+    void validateInvitation(Contract contract, LocalDate moveIn, String message) {
+        if (message.length() > 2000) throw bad("Lời nhắn dài tối đa 2.000 ký tự.");
         if (moveIn.isBefore(contract.getStartDate()) || moveIn.isAfter(contract.getEndDate())) {
             throw bad("Ngày dự kiến vào ở phải nằm trong thời hạn hợp đồng");
         }
+    }
+
+    // Caller holds the contract lock. Claiming an email uses the original representative's consent.
+    Map<String, ?> invite(Contract contract, Long requester, Long applicant, LocalDate moveIn,
+                          String message, LocalDateTime consentedAt) {
+        Long contractId = contract.getId();
+        if (requester.equals(applicant)) throw bad("Hãy chọn một người khác với đại diện hợp đồng");
+        validateInvitation(contract, moveIn, message);
         if (queries.existsRoomTenantsForCreateJoin(applicant, contractId)) {
             throw conflict("Người được mời đang có lượt ở hoặc đã có tên trong hợp đồng");
         }
@@ -129,11 +147,10 @@ public class ResidentService {
         join.setRequestedById(requester);
         join.setRepresentativeRoomTenantId(contract.getRepresentativeRoomTenantId());
         join.setPlannedMoveInDate(moveIn);
-        join.setMessage(text(body, "message"));
-        if (body.path("representativeConsent").isBoolean()
-                && body.path("representativeConsent").asBoolean()) {
+        join.setMessage(message);
+        if (consentedAt != null) {
             join.setRepresentativeConsentedById(requester);
-            join.setRepresentativeConsentedAt(now());
+            join.setRepresentativeConsentedAt(consentedAt);
         }
         joins.saveAndFlush(join);
         domain.notifyUser(

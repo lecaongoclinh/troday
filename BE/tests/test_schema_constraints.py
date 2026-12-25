@@ -61,6 +61,7 @@ class SchemaConstraintPolicy(unittest.TestCase):
         self.assertFalse(set(POLICY['removedChecks']) & checks)
         self.assertTrue(set(POLICY['proofChecks']) <= checks)
         self.assertTrue({'ck_contracts_source_evidence', 'ck_contracts_representative',
+                         'ck_invite_status', 'ck_invite_delivery',
                          'ck_room_tenants_stay_dates', 'ck_invoice_items_price',
                          'ck_invoice_items_meter', 'ck_conversations_context',
                          'ck_proposal_evidence'} <= checks)

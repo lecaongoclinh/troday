@@ -22,10 +22,16 @@ import {
 import { Icon, Tag } from "./common";
 import type { IconName } from "./common";
 
-export function CurrentHomeCard({ contract }: { contract: RecordValue }) {
+export function CurrentHomeCard({ contract, onPress }: { contract: RecordValue; onPress: () => void }) {
     const { title, address } = contractLocation(contract);
+    const number = text(contract.contractNumber);
     return (
-        <View style={[ui.card, { backgroundColor: colors.soft, gap: 10 }]}>
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Xem hợp đồng đang hiệu lực ${number ?? title ?? ""}`.trim()}
+            onPress={onPress}
+            style={({ pressed }) => [ui.card, { backgroundColor: colors.soft, gap: 10, opacity: pressed ? 0.75 : 1 }]}
+        >
             <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
                 <View style={ui.row}>
                     <Icon name="home" size={17} color={colors.teal} />
@@ -33,11 +39,17 @@ export function CurrentHomeCard({ contract }: { contract: RecordValue }) {
                 </View>
                 <StatusTag status={contract.status} />
             </View>
-            <Text accessibilityRole="header" style={[ui.section, { color: colors.teal }]}>
-                {title || text(contract.contractNumber) || "Phòng đang thuê"}
+            <Text style={[ui.section, { color: colors.teal }]}>
+                {title || number || "Phòng đang thuê"}
             </Text>
             {address && <Text style={ui.text}>{address}</Text>}
-        </View>
+            <View style={ui.row}>
+                <Text style={[ui.text, { color: colors.teal, fontFamily: fonts.semibold, flexShrink: 1 }]}>
+                    Xem hợp đồng {number}
+                </Text>
+                <Icon name="chevron-right" size={16} color={colors.teal} />
+            </View>
+        </Pressable>
     );
 }
 

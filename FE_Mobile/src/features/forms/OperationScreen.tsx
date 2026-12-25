@@ -24,13 +24,14 @@ import { InvoiceServiceFields } from "./InvoiceServiceFields";
 import { ViewingScheduleFields } from "./ViewingScheduleFields";
 import { ServiceTerms } from "../../components/RentalDetails";
 import { NewContractFields } from "./NewContractFields";
-import { RoommateMoveInFields } from "./RoommateMoveInFields";
+import { RoommateMoveInFields, useInviteSearch } from "./RoommateMoveInFields";
+import { emailInvitationTitle } from "../../../../shared/api/occupant-invitations.ts";
 import { AreaPicker } from "./AreaPicker";
 import { ListingRoomPicker } from "./ListingRoomPicker";
 import { listingHouses, listingSelection, suggestedListingTitle } from "../../../../shared/api/listing-rooms.ts";
 import { areaSelectionError } from "../../../../shared/api/areas.ts";
 import { canInviteRoommate, inviteRoommateTitle } from "../resource-actions";
-import { connectedRoommates } from "../roommate-connections";
+import { roomName } from "../presentation";
 import {
     invoiceServiceTotal,
     parseInvoicePreview,
@@ -146,14 +147,16 @@ export function OperationScreen({
         ? inviteContractList.result.data.filter(isRecord).filter(item => canInviteRoommate(item, user?.id, role)) : [];
     const inviteContract = typeof values.contractId === "string"
         ? inviteContracts.find(item => item.id === values.contractId) : inviteContracts[0];
-    const inviteRoomId = typeof inviteContract?.roomId === "string" ? inviteContract.roomId : undefined;
+    const inviteRoomName = inviteContract && roomName(inviteContract);
+    const inviteRoomId = !inviteRoomName && typeof inviteContract?.roomId === "string" ? inviteContract.roomId : undefined;
     const today = dateVN();
     const moveInMin = typeof inviteContract?.startDate === "string" && inviteContract.startDate > today
         ? inviteContract.startDate : today;
     const moveInDate = String(values.plannedMoveInDate ?? moveInMin);
-    const connections = useApi(invitingRoommate ? 71 : null, { query: { status: "ACCEPTED" }, all: true });
-    const inviteChoices = Array.from(new Map(connectedRoommates(connections.result?.data, user?.id)
-        .map(peer => [peer.peerId, { id: peer.peerId, title: peer.name }])).values());
+    const contact = String(values.applicantContact ?? "").trim();
+    const search = useInviteSearch(invitingRoommate ? String(inviteContract?.id ?? "") : "", contact);
+    const emailInvite = search.result?.canInviteByEmail;
+    const selectedRecipient = search.result?.items.find(person => person.id === values.applicantId);
     const viewingList = useApi(newContract ? 95 : null, { query: { status: "COMPLETED" }, all: true });
     const eligibleViewings = Array.isArray(viewingList.result?.data) ? viewingList.result.data.filter(isRecord)
         .filter(item => item.createdById === user?.id && item.status === "COMPLETED" && item.rentalDecision === "AGREED") : [];
@@ -260,6 +263,7 @@ export function OperationScreen({
     }
     function setMoveInField(field: string, value: string) {
         setValues(current => ({ ...current, [field]: value,
+            ...(field === "contractId" || field === "applicantContact" ? { applicantId: undefined } : {}),
             ...(field === "contractId" ? { plannedMoveInDate: undefined } : {}) }));
         setErrors(current => ({ ...current, [field]: "",
             ...(field === "applicantId" ? { applicantContact: "" } : {}) }));
@@ -310,7 +314,9 @@ export function OperationScreen({
         }
         if (editingContract) form = { ...values, rentAmount: contractRent };
         if (invitingRoommate) {
-            form = { ...values, contractId: inviteContract?.id, plannedMoveInDate: moveInDate, representativeConsent: true };
+            if (!emailInvite && !selectedRecipient) return;
+            form = { ...values, applicantContact: emailInvite ? contact : undefined, applicantId: selectedRecipient?.id,
+                contractId: inviteContract?.id, plannedMoveInDate: moveInDate, representativeConsent: true };
         }
         if (directViewing && !viewingContext) {
             if (!directViewingReady) {
@@ -368,8 +374,6 @@ export function OperationScreen({
         if (invitingRoommate) {
             if (validDate(moveInDate) && (moveInDate < moveInMin || moveInDate > String(inviteContract?.endDate)))
                 next.plannedMoveInDate = "Chọn ngày dự kiến vào ở trong thời hạn hợp đồng và từ hôm nay trở đi.";
-            if (form.applicantId && !inviteChoices.some(peer => peer.id === form.applicantId))
-                next.applicantId = "Chọn một người bạn đã kết nối.";
         }
         if (passwordField && (values.confirmPassword !== values[passwordField] || !values.confirmPassword))
             next.confirmPassword = "Mật khẩu xác nhận chưa khớp.";
@@ -436,7 +440,12 @@ export function OperationScreen({
                     );
                 body = { ...body, conversationId: inquiry.data.id };
             }
-            const result = await client.request(e, {
+            const result = invitingRoommate && body.applicantContact
+                ? await client.request(endpoint(188), {
+                    params: { contractId: String(body.contractId) }, idempotencyKey: key,
+                    body: { email: body.applicantContact, plannedMoveInDate: body.plannedMoveInDate,
+                        message: body.message, representativeConsent: true },
+                }) : await client.request(e, {
                 params: pathParams,
                 body: e.inputFields.length ? body : undefined,
                 idempotencyKey: key,
@@ -464,7 +473,8 @@ export function OperationScreen({
                         "Đã lưu hồ sơ. Hãy tải lại để cập nhật thông tin tài khoản.",
                     ),
                 );
-            notify(invitingRoommate ? "Đã gửi lời mời vào ở." : "Thao tác đã được máy chủ xác nhận.");
+            notify(invitingRoommate && body.applicantContact ? "Đã xếp hàng gửi thư. Mở lại mục mời ở ghép để xem trạng thái."
+                : invitingRoommate ? "Đã gửi lời mời vào ở." : "Thao tác đã được máy chủ xác nhận.");
             if (e.id === "API-024" && isRecord(result.data) && typeof result.data.selector === "string") {
                 navigation.replace("Operation", { endpointId: 25, initial: { selector: result.data.selector },
                     lockedFields: ["selector"], title: "Nhập mã khôi phục" });
@@ -519,6 +529,7 @@ export function OperationScreen({
                               : "Không thể hoàn tất thao tác.",
                       );
             attempt.current.finish(err.ambiguous);
+            if (invitingRoommate && err.status === 409) search.refresh();
             // A rejected login is complete. A later attempt must not replay its cached 401.
             if (e.id === "API-002" && err.status === 401)
                 attempt.current = new MutationAttempt(randomUUID);
@@ -635,11 +646,10 @@ export function OperationScreen({
                     : !inviteContract ? <EmptyState icon="users" title="Chưa thể mời người vào phòng"
                         description="Cần là người đại diện của hợp đồng đang hiệu lực để gửi lời mời." />
                     : <>
-                        {connections.error && <ErrorState error={connections.error} retry={connections.refresh} />}
                         <RoommateMoveInFields contract={inviteContract} contracts={inviteContracts}
                             fixedContract={Boolean(route.params.lockedFields?.includes("contractId")) || inviteContracts.length === 1}
-                            roomCode={typeof contractRoom?.code === "string" ? `Phòng ${contractRoom.code}` : undefined}
-                            choices={inviteChoices} values={values} minDate={moveInMin} moveInDate={moveInDate}
+                            roomCode={inviteRoomName ?? (typeof contractRoom?.code === "string" ? `Phòng ${contractRoom.code}` : undefined)}
+                            search={search} values={values} minDate={moveInMin} moveInDate={moveInDate}
                             errors={errors} disabled={busy || attempt.current.uncertain} onChange={setMoveInField} />
                     </>
             )}
@@ -832,7 +842,7 @@ export function OperationScreen({
                         ? "Thử lại cùng nội dung"
                         : e.id === "API-116" ? "Tải tệp CSV"
                         : acceptingViewing ? "Xác nhận lịch hẹn"
-                        : invitingRoommate ? "Đồng ý và gửi lời mời"
+                        : invitingRoommate ? emailInvite ? emailInvitationTitle : "Đồng ý và gửi lời mời"
                         : newContract ? "Gửi hợp đồng xác nhận"
                         : schedulingViewing ? directViewing ? "Tạo lịch hẹn" : "Gửi đề nghị" : submitTitle(e)
                 }
@@ -845,7 +855,7 @@ export function OperationScreen({
                     (paperContract && !!values.roomId && !Array.isArray(values.serviceTerms)) ||
                     (newContract && (!viewingId || contractRent === undefined || Boolean(viewingList.error) || waitingForTemplates)) ||
                     (editingContract && (!draftRoomId || contractRent === undefined || Boolean(draftContract.error))) ||
-                    (invitingRoommate && (!inviteContract || Boolean(inviteContractList.error)))
+                    (invitingRoommate && (!inviteContract || Boolean(inviteContractList.error) || (!selectedRecipient && !emailInvite)))
                 }
                 onPress={prepare}
             />
