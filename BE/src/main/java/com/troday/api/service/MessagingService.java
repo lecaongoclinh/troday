@@ -104,11 +104,13 @@ public class MessagingService {
     public List<?> messageList(OperationContext r, Long id) {
         member(id, r.actor().requireUserId());
         int limit;
-        Long before;
+        boolean newer = r.parameter("after") != null;
+        if (newer && r.parameter("before") != null) throw bad("Chỉ được chọn một mốc tin nhắn");
+        Long cursorId;
         try {
             limit = Integer.parseInt(Objects.requireNonNullElse(r.parameter("limit"), "30"));
-            String cursor = r.parameter("before");
-            before = cursor == null ? null : Long.valueOf(cursor);
+            String cursor = r.parameter(newer ? "after" : "before");
+            cursorId = cursor == null ? null : Long.valueOf(cursor);
         } catch (NumberFormatException e) {
             throw bad("Mốc tin nhắn hoặc số lượng tin không hợp lệ");
         }
@@ -116,13 +118,17 @@ public class MessagingService {
 
         PageRequest page = PageRequest.of(0, limit);
         List<ChatMessage> rows;
-        if (before == null) {
+        if (cursorId == null) {
             rows = messages.findByConversationIdOrderByEffectiveSentAtDescIdDesc(id, page);
         } else {
             ChatMessage cursor =
-                    messages.findByConversationIdAndId(id, before)
+                    messages.findByConversationIdAndId(id, cursorId)
                             .orElseThrow(() -> bad("Mốc tin nhắn không thuộc hội thoại"));
-            rows = messages.findOlderMessages(id, cursor.getSentAt(), before, page);
+            if (newer)
+                return messages.findNewerMessages(id, cursor.getSentAt(), cursorId, page).stream()
+                        .map(this::messageData)
+                        .toList();
+            rows = messages.findOlderMessages(id, cursor.getSentAt(), cursorId, page);
         }
         List<Map<String, Object>> result = new ArrayList<>(rows.size());
         for (int i = rows.size() - 1; i >= 0; i--) result.add(messageData(rows.get(i)));
@@ -444,8 +450,12 @@ public class MessagingService {
         c.setLastMessageId(m.getId());
         c.setLastMessageAt(m.getSentAt());
         conversations.save(c);
+        var event = messageData(m);
+        var senderEvent = new LinkedHashMap<>(event);
+        senderEvent.put("clientMessageKey", m.getClientMessageKey());
         for (var p : participants.findByConversationId(c.getId())) {
-            hub.publish(p.getUserId(), "message", "message:" + m.getId(), messageData(m));
+            hub.publish(p.getUserId(), "message", "message:" + m.getId(),
+                    me.equals(p.getUserId()) ? senderEvent : event);
             if (!p.getUserId().equals(me)
                     && !p.isMuted()
                     && queries.existsUsersForPublishMessage(p.getUserId()))
@@ -534,6 +544,7 @@ public class MessagingService {
     private Map<String, Object> messageData(ChatMessage m) {
         Map<String, Object> x = new LinkedHashMap<>();
         x.put("id", m.getId());
+        x.put("conversationId", m.getConversationId());
         x.put("senderId", m.getSenderId());
         x.put("type", m.getMessageType());
         x.put("content", m.getContent());

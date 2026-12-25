@@ -31,4 +31,17 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             @Param("sentAt") LocalDateTime sentAt,
             @Param("before") Long before,
             Pageable page);
+
+    @Query(
+            """
+            SELECT m FROM ChatMessage m
+            WHERE m.conversationId = :conversationId
+              AND (m.effectiveSentAt > :sentAt OR (m.effectiveSentAt = :sentAt AND m.id > :afterId))
+            ORDER BY m.effectiveSentAt ASC, m.id ASC
+            """)
+    List<ChatMessage> findNewerMessages(
+            @Param("conversationId") Long conversationId,
+            @Param("sentAt") LocalDateTime sentAt,
+            @Param("afterId") Long afterId,
+            Pageable page);
 }

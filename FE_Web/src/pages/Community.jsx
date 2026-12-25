@@ -12,7 +12,7 @@ import { Avatar, Badge, Button, Empty, Field, Icon, PageHeader, Section, Tabs } 
 import { ViewingActions, ViewingProposalActions } from './Rentals';
 
 export function Chats() {
-  const { data, route, role, me, person, room, house, navigate, execute, run, openDialog, drafts, setDrafts, reload } = useApp();
+  const { data, route, role, me, person, room, house, navigate, chat, run, openDialog, drafts, setDrafts } = useApp();
   const logRef = useRef();
   const olderRequest = useRef(null), anchor = useRef(null), touchStart = useRef(null);
   const followingLatest = useRef(true), openedThread = useRef(null);
@@ -21,7 +21,7 @@ export function Chats() {
   const [history, setHistory] = useState({ key: null, pages: {}, posts: {} });
   const [loadingOlder, setLoadingOlder] = useState(false), [olderError, setOlderError] = useState('');
   const [query, setQuery] = useState('');
-  const [sending, setSending] = useState(false), sendKeys = useRef(new Map());
+  const [sending, setSending] = useState(null), sendKeys = useRef(new Map());
   const visible = data.conversations.filter(c => c.users.includes(me));
   const contacts = groupChatConversations(visible, me);
   const group = contacts.find(contact => contact.conversations.some(c => c.id === route.id)) || contacts[0];
@@ -53,8 +53,9 @@ export function Chats() {
   const pageFor = c => savedHistory?.pages[c.id] ?? c.history;
   const timeline = twoParty ? chatTimeline(conversations, c => pageFor(c)?.messages ?? c.messages) : [];
   const lastMessageId = timeline.at(-1)?.messages.at(-1)?.id;
+  const pending = conversations.some(c => c.id === sending?.target) ? sending : null;
   const hasOlder = twoParty && conversations.some(c => pageFor(c)?.before);
-  const emptyThread = twoParty && conversations.every(c => pageFor(c)?.messages.length === 0);
+  const emptyThread = twoParty && !pending && conversations.every(c => pageFor(c)?.messages.length === 0);
   const readState = JSON.stringify(twoParty ? conversations.flatMap(c => {
     const last = c.messages.findLast(message => message.senderId !== me
       && (c.lastReadAt === undefined || chatMessageUnread(message, c, me)));
@@ -70,7 +71,7 @@ export function Chats() {
       olderRequest.current = null;
     };
   }, [historyKey]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!historyKey) return;
     setHistory(previous => {
       const sameGroup = previous.key === historyKey;
@@ -90,21 +91,20 @@ export function Chats() {
       const pending = JSON.parse(readState).filter(([conversationId, lastReadMessageId]) =>
         readMessages.current.get(conversationId) !== lastReadMessageId);
       if (!pending.length) return;
-      const results = await Promise.allSettled(pending.map(async ([conversationId, lastReadMessageId]) => {
+      await Promise.allSettled(pending.map(async ([conversationId, lastReadMessageId]) => {
         readMessages.current.set(conversationId, lastReadMessageId);
         try {
-          await request(`/conversations/${conversationId}/read-state`, { method: 'PUT', body: { lastReadMessageId } });
+          await chat.markRead(conversationId, lastReadMessageId);
         } catch (error) {
           if (readMessages.current.get(conversationId) === lastReadMessageId) readMessages.current.delete(conversationId);
           throw error;
         }
       }));
-      if (results.some(result => result.status === 'fulfilled')) void reload({ background: true });
     };
     void markRead();
     document.addEventListener('visibilitychange', markRead);
     return () => document.removeEventListener('visibilitychange', markRead);
-  }, [readState, readingLatest, reload, threadOpen]);
+  }, [readState, readingLatest, threadOpen, chat.markRead]);
   useLayoutEffect(() => {
     const log = logRef.current;
     if (!log?.getClientRects().length) {
@@ -123,7 +123,7 @@ export function Chats() {
       log.scrollTop = log.scrollHeight;
       setReadingLatest(true);
     }
-  }, [historyKey, history, lastMessageId, threadOpen]);
+  }, [historyKey, history, lastMessageId, threadOpen, pending]);
   useLayoutEffect(() => {
     const log = logRef.current;
     if (!log) return;
@@ -184,22 +184,22 @@ export function Chats() {
 
   const sendMessage = async e => {
     e.preventDefault();
-    const text = drafts[current?.id]?.trim();
+    const draft = drafts[current?.id];
+    const text = draft?.trim();
     if (!text || !current || sending || !twoParty) return;
-    setSending(true);
     let attempt = sendKeys.current.get(current.id);
     if (attempt?.text !== text) {
-      attempt = { text, key: crypto.randomUUID() };
+      attempt = { target: current.id, text, key: crypto.randomUUID() };
       sendKeys.current.set(current.id, attempt);
     }
-    const result = await run(() => execute(() => send(`/conversations/${current.id}/messages`, { type: 'TEXT', content: text, clientMessageKey: attempt.key })), '');
-    if (result) {
-      sendKeys.current.delete(current.id);
-      setDrafts(prev => ({ ...prev, [current.id]: '' }));
-      followingLatest.current = true;
-      if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-    }
-    setSending(false);
+    followingLatest.current = true;
+    setSending(attempt);
+    setDrafts(prev => ({ ...prev, [current.id]: '' }));
+    const result = await run(() => chat.sendText(current.id, text, attempt.key), '');
+    if (result) sendKeys.current.delete(current.id);
+    else setDrafts(prev => Object.hasOwn(prev, current.id)
+      ? { ...prev, [current.id]: prev[current.id] ? draft + '\n' + prev[current.id] : draft } : prev);
+    setSending(null);
   };
   return <>
     <h1 className="sr-only">Tin nhắn</h1>
@@ -235,7 +235,7 @@ export function Chats() {
           <Button className="mobile-back" icon="arrow-left" aria-label="Danh sách tin nhắn" onClick={() => navigate('chats')} />
           <Avatar id={peer} />
           <div className="chat-person-name"><strong>{person(peer).name}</strong><small>{peerRole(current)}{roomContext?.code ? ` · ${roomContext.code}` : ''}</small></div>
-          {emptyThread && <Button variant="small" aria-label="Tải lại tin nhắn" icon="refresh-cw" onClick={() => reload({ background: true })} />}
+          {emptyThread && <Button variant="small" aria-label="Tải lại tin nhắn" icon="refresh-cw" onClick={chat.recover} />}
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
         </div>
@@ -281,6 +281,12 @@ export function Chats() {
                 </div>)}
               </div>;
             })}
+            {pending && <div className="message-row mine" data-chat-pending>
+              <div className="message-bubble">
+                <div className="message-text">{pending.text}</div>
+                <small className="message-meta" role="status">Đang gửi…</small>
+              </div>
+            </div>}
             {emptyThread && <div className="chat-empty-state">
               <span><Icon name="message-circle" /></span>
               <h2>Bắt đầu cuộc trò chuyện</h2>
@@ -290,12 +296,12 @@ export function Chats() {
         </div>
         <form className="chat-composer" aria-label="Soạn tin nhắn" onSubmit={sendMessage}>
           {twoParty && <ChatRoomPicker key={current.id} items={rooms} currentId={current.id}
-            disabled={sending} onSelect={id => navigate('chats', id)} />}
+            disabled={!!sending} onSelect={id => navigate('chats', id)} />}
           <div className="chat-compose-row">
             <textarea name="message" aria-label="Nhập tin nhắn" placeholder={emptyThread ? 'Viết lời nhắn của bạn…' : 'Nhập tin nhắn...'} rows={1} maxLength={2000}
               value={drafts[current.id] || ''} onChange={e => setDrafts(prev => ({ ...prev, [current.id]: e.target.value }))}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendMessage(e); } }} />
-            <Button type="submit" variant="primary" icon="send" aria-label="Gửi tin nhắn" disabled={sending || !twoParty || !drafts[current.id]?.trim()}>{emptyThread && 'Gửi tin nhắn'}</Button>
+            <Button type="submit" variant="primary" icon="send" aria-label="Gửi tin nhắn" disabled={!!sending || !twoParty || !drafts[current.id]?.trim()}>{emptyThread && 'Gửi tin nhắn'}</Button>
           </div>
           <small className="composer-help">Enter để gửi · Shift + Enter để xuống dòng</small>
         </form>
@@ -359,8 +365,19 @@ function ChatViewings({ conversation, post }) {
 }
 function SharedPost({ id, olderPost }) {
   const { data, room, navigate } = useApp();
-  const p = data.posts.find(p => p.id === id) ?? (olderPost && postData(olderPost));
-  const r = room(p?.roomId) ?? (olderPost?.room && roomData(olderPost.room));
+  const known = data.posts.find(p => p.id === id);
+  const [received, setReceived] = useState(null);
+  useEffect(() => {
+    if (known || olderPost) return;
+    const controller = new AbortController();
+    request('/posts/' + id, { signal: controller.signal }).then(post => {
+      if (!controller.signal.aborted) setReceived(post);
+    }).catch(() => {}); // A shared post may no longer be public.
+    return () => controller.abort();
+  }, [id, known, olderPost]);
+  const raw = olderPost ?? received;
+  const p = known ?? (raw && postData(raw));
+  const r = room(p?.roomId) ?? (raw?.room && roomData(raw.room));
   return p && r && p.status === 'APPROVED' ? <button type="button" className="shared-post-card" onClick={() => navigate('detail', id)}><img src={asset(p.photo)} alt="" /><span><strong>{p.title}</strong><small>{shortMoney(r.price)} / tháng · {r.area} m²</small></span></button> : <p className="muted tiny">Tin phòng không còn hiển thị.</p>;
 }
 

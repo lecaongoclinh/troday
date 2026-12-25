@@ -108,6 +108,18 @@ async function mockBackend() {
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
   const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldRead = null, heldOlderMessages = null;
   const readCursors = new Map();
+  let stream, pendingSend;
+  const chatEvents = {
+    emit(type, row) {
+      stream.write('event: ' + type + '\r\ndata: ' + JSON.stringify(row) + '\r\n\r\n');
+    },
+    holdSend() {
+      let release, accepted;
+      const received = new Promise(resolve => { accepted = resolve; });
+      pendingSend = { accepted, gate: new Promise(resolve => { release = resolve; }) };
+      return { release, received };
+    },
+  };
   const compareMessages = (a, b) => a.sentAt.localeCompare(b.sentAt) || a.id - b.id;
   const threadMessages = id => messages.filter(m => (m.conversationId || 501) === id).sort(compareMessages);
   const readData = (id, userId) => {
@@ -164,7 +176,13 @@ async function mockBackend() {
     if (method === 'GET' && /^\/rooms\/\d+$/.test(route)) return reply(rooms.find(r => r.id === Number(route.split('/')[2])));
     if (!user || expired) return reply('Phiên đã hết hạn', 401);
     const suffixId = Number(route.match(/\/(\d+)(?:\/[^/]+)?$/)?.[1]);
-    if (route === '/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end('event: connected\ndata: {}\n\n'); return; }
+    if (route === '/events') {
+      stream?.end();
+      stream = res;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('event: connected\ndata: {}\n\n');
+      return;
+    }
     if (route === '/me') return reply(user);
     if (route === '/auth/logout') { sessions.delete(req.headers.authorization.replace('Bearer ', '')); return reply({ revoked: true }); }
     if (route === '/me/profile') { user.fullName = body.fullName; user.profile = { ...user.profile, ...body }; return reply({ userId: user.id, ...body }); }
@@ -231,11 +249,19 @@ async function mockBackend() {
           await held;
         }
         const rows = threadMessages(suffixId);
+        const after = url.searchParams.get('after');
+        if (after) return reply(rows.slice(rows.findIndex(m => String(m.id) === after) + 1).slice(0, Number(url.searchParams.get('limit'))));
         const end = before ? rows.findIndex(m => String(m.id) === before) : rows.length;
         return reply(rows.slice(0, end).slice(-Number(url.searchParams.get('limit') || 30)));
       }
       const m = { id: ++sequence, conversationId: suffixId, senderId: user.id, type: body.type, content: body.content, sentAt: '2026-11-13T14:00:00' };
       messages.push(m);
+      if (pendingSend) {
+        const held = pendingSend;
+        pendingSend = null;
+        held.accepted({ ...m, clientMessageKey: body.clientMessageKey });
+        await held.gate;
+      }
       return reply({ message: m, eventId: `message:${m.id}` });
     }
     if (/^\/conversations\/\d+\/read-state$/.test(route)) {
@@ -433,7 +459,7 @@ async function mockBackend() {
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages, delayNextRead: (...routes) => { let release; heldRead = { routes, promise: new Promise(resolve => { release = resolve; }) }; return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => server.close(resolve)) };
+  return { chatEvents, origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages, delayNextRead: (...routes) => { let release; heldRead = { routes, promise: new Promise(resolve => { release = resolve; }) }; return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => { stream?.end(); server.close(resolve); }) };
 }
 
 async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
@@ -627,12 +653,54 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(fixture.calls.some(c => c.method === 'POST' && c.route === '/me/notifications/read-all'));
   await evaluate('document.querySelector("dialog .dialog-header button").click()');
   fixture.conversations.pop();
-  await navigate('chats', '501'); await setInput('.chat-composer textarea', 'Tin nhắn qua API'); await evaluate('document.querySelector(".chat-composer").requestSubmit()');
-  await waitFor('__troday.getState().conversations[0].messages.some(m => m.text === "Tin nhắn qua API")');
+  await navigate('chats', '501');
   await waitFor('!document.querySelector(".chat-unread-badge")');
+  const beforeSend = fixture.calls.length;
+  const held = fixture.chatEvents.holdSend();
+  const sentBubbles = '[...document.querySelectorAll(".message-row.mine .message-text")].filter(el => el.textContent === "Tin nhắn qua API").length';
+  try {
+    await setInput('.chat-composer textarea', 'Tin nhắn qua API');
+    await evaluate('document.querySelector(".chat-composer").requestSubmit()');
+    await waitFor(sentBubbles + ' === 1 && !!document.querySelector("[data-chat-pending]") && !document.querySelector(".chat-composer textarea").value');
+    await setInput('.chat-composer textarea', 'Tin nhắn tiếp theo');
+    const echo = await held.received;
+    fixture.chatEvents.emit('message', echo);
+    await waitFor('!document.querySelector("[data-chat-pending]") && __troday.getState().conversations[0].messages.some(m => m.text === "Tin nhắn qua API")');
+    assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Tin nhắn tiếp theo');
+    assert.ok(await evaluate('!document.querySelector(".chat-composer button[type=submit]").disabled'));
+  } finally {
+    held.release();
+  }
+  const incoming = { id: 8101, conversationId: 501, senderId: 2, type: 'TEXT', content: 'Phản hồi từ app', sentAt: '2026-11-13T14:01:00' };
+  fixture.messages.push(incoming);
+  fixture.chatEvents.emit('message', incoming);
+  fixture.chatEvents.emit('notification', { type: 'NEW_MESSAGE', resourceId: 501 });
+  fixture.chatEvents.emit('message', incoming);
+  await waitFor(`document.querySelectorAll('[data-chat-message="8101"]').length === 1 && !document.querySelector(".chat-unread-badge")`);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(await evaluate(sentBubbles), 1);
+  assert.deepEqual(fixture.calls.slice(beforeSend).filter(c => c.method === 'GET' && c.route !== '/events').map(c => c.route), [],
+    'Sending, receiving, and marking read should not reload the chat screen');
+  fixture.messages.push({ ...incoming, id: 8102, content: 'Tin bị lỡ', sentAt: '2026-11-13T14:02:00' });
+  const releaseCatchUp = fixture.delayNextRead('/conversations/501/messages');
+  try {
+    await evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+    const catchingUp = () => fixture.calls.some(c => c.route === '/conversations/501/messages' && c.query.after === '8101');
+    for (let i = 0; i < 100 && !catchingUp(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(catchingUp(), 'Only request messages newer than the last displayed ID');
+    const live = { ...incoming, id: 8103, content: 'Tin mới khi đang đồng bộ', sentAt: '2026-11-13T14:03:00' };
+    fixture.messages.push(live);
+    fixture.chatEvents.emit('message', live);
+    await waitFor(`!!document.querySelector('[data-chat-message="8103"]')`);
+  } finally {
+    releaseCatchUp();
+  }
+  await waitFor(`!!document.querySelector('[data-chat-message="8102"]')`);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-chat-message]")].slice(-3).map(el => el.dataset.chatMessage)'), ['8101', '8102', '8103']);
   const sent = fixture.calls.find(c => c.method === 'POST' && c.route === '/conversations/501/messages'); assert.equal(sent.body.type, 'TEXT'); assert.ok(sent.body.clientMessageKey);
   fixture.fail('POST', '/conversations/501/messages'); await setInput('.chat-composer textarea', 'Giữ bản nháp khi lỗi'); await evaluate('document.querySelector(".chat-composer").requestSubmit()'); await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Giữ bản nháp khi lỗi');
   await navigate('profile');await navigate('chats', '501');assert.equal(await evaluate('document.querySelector(".chat-composer textarea").value'), 'Giữ bản nháp khi lỗi', 'FE-03: draft survives navigation');
+  assert.equal(await evaluate(sentBubbles), 1, 'Refreshing history does not duplicate a confirmed message');
   await page('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   const mobileReads = fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length;
   await navigate('chats');await new Promise(resolve => setTimeout(resolve,100));assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/conversations/501/read-state').length,mobileReads,'FE-02: closed mobile pane never marks read');
@@ -778,7 +846,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.equal(await evaluate('document.querySelector(".chat-viewing-bar")'), null);
   await setInput('.chat-composer textarea', 'Tin nhắn cho phòng P103');
   await evaluate('document.querySelector(".chat-composer").requestSubmit()');
-  await waitFor('document.querySelector(".chat-pane-body").textContent.includes("Tin nhắn cho phòng P103")');
+  await waitFor('!document.querySelector("[data-chat-pending]") && document.querySelector(".chat-pane-body").textContent.includes("Tin nhắn cho phòng P103")');
   assert.equal(fixture.calls.findLast(c => c.method === 'POST' && c.route.endsWith('/messages')).route, '/conversations/509/messages');
   assert.ok(await evaluate('[...document.querySelectorAll(".chat-room-event")].some(card => card.textContent.includes("Tin từ API 203") && card.parentElement.textContent.includes("Tin nhắn cho phòng P103"))'));
   assert.ok(await evaluate('document.querySelector(".chat-pane-body").textContent.includes("Chào bạn từ API")'));
