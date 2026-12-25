@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { NAV } from '../data/navigation';
 import { useChatSync } from './useChatSync';
+import { favoriteState, recordOptions, refreshCollection, roomSettingOptions } from '../data/updates';
 import { defaultListQuery, emptyData, id, loadData, patchRecord, personData, request, saveRecord, send, storedSession, storeSession, userRoles } from '../data/api';
 import { roomSearchParams, savedRoomSearchPath, validateQuickRoomSearch } from '../../../shared/api/room-saved-search.ts';
 
@@ -37,10 +38,13 @@ function writeRoute(route, replace = false) {
 export function AppProvider({ children }) {
   const [session, setSession] = useState(storedSession), [booting, setBooting] = useState(true);
   const [data, setData] = useState(emptyData), [route, setRoute] = useState(readRoute);
-  const [loading, setLoading] = useState(false), [loadError, setLoadError] = useState(''), [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false), [loadError, setLoadError] = useState('');
+  const [pending, setPending] = useState(new Set());
+  const mutations = useRef(new Set()), deferred = useRef(null);
+  const isPending = key => pending.has(key);
   const [drafts, setDrafts] = useState({});
   const [dialog, setDialog] = useState(null), [toast, setToast] = useState('');
-  const toastTimer = useRef(), mainRef = useRef(), abort = useRef(), mutation = useRef(false), sessionRef = useRef(session), routeRef = useRef(route), generation = useRef(0);
+  const toastTimer = useRef(), mainRef = useRef(), abort = useRef(), sessionRef = useRef(session), routeRef = useRef(route), generation = useRef(0);
   sessionRef.current = session; routeRef.current = route;
   const me = id(session?.user?.id), availableRoles = userRoles(session?.user);
   const chat = useChatSync(data, setData, route, me);
@@ -56,24 +60,45 @@ export function AppProvider({ children }) {
     const keepSearch = sameView && view === 'discover';
     const next = { role, view, id: id(target), listQuery,
       exploreQuery: keepSearch ? previous.exploreQuery : '', semanticExplore: keepSearch && previous.semanticExplore };
-    writeRoute(next); setDialog(null); setRoute(next); window.scrollTo(0, 0);
+    writeRoute(next); setDialog(null); setLoading(!AUTH_VIEWS.includes(view)); setRoute(next); window.scrollTo(0, 0);
     requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
   }, []);
   const setListQuery = values => {
     const previous = routeRef.current;
     const next = { ...previous, id: null, listQuery: { ...defaultListQuery(previous.view), ...previous.listQuery, page: 1, ...values } };
     if (previous.id) writeRoute(next, true);
-    setRoute(next);
+    setLoading(true); setRoute(next);
   };
-  const clearSession = useCallback(() => {
-    abort.current?.abort();generation.current++;setDrafts({});storeSession(null); sessionRef.current = null; setSession(null); setData(emptyData()); setDialog(null);
+  const replaceSession = useCallback(next => {
+    mutations.current = new Set(); setPending(new Set()); deferred.current = null;
+    abort.current?.abort(); generation.current++; setDrafts({});
+    storeSession(next); sessionRef.current = next; setSession(next); setData(emptyData()); setDialog(null);
   }, []);
-  const reload = useCallback(async ({ background = false } = {}) => {
+  const clearSession = useCallback(() => replaceSession(null), [replaceSession]);
+  const reload = useCallback(async ({ background = false, scope = 'screen' } = {}) => {
+    const target = routeRef.current;
+    if (background && AUTH_VIEWS.includes(target.view)) return;
+    if (background && mutations.current.size) {
+      deferred.current = { route: target, scope: 'screen' };
+      return;
+    }
     abort.current?.abort(); const controller = new AbortController(); abort.current = controller;
-    if (!background) setLoading(true); setLoadError('');
-    try { const snapshot = await loadData(sessionRef.current?.user, routeRef.current, controller.signal); if (!controller.signal.aborted) setData(snapshot); }
+    controller.scope = scope;
+    if (!background) setLoading(true);
+    setLoadError('');
+    try {
+      if (scope !== 'screen') {
+        const apply = await refreshCollection(scope, target, controller.signal, id(sessionRef.current?.user?.id));
+        if (!controller.signal.aborted && routeRef.current === target) setData(apply);
+        return;
+      }
+      const snapshot = await loadData(sessionRef.current?.user, target, controller.signal);
+      if (controller.signal.aborted || routeRef.current !== target) return;
+      if (background && snapshot.errors.length) setLoadError(snapshot.errors[0].message);
+      else setData(snapshot);
+    }
     catch (error) { if (!controller.signal.aborted) setLoadError(error.message || 'Không tải được dữ liệu.'); }
-    finally { if (!controller.signal.aborted) setLoading(false); }
+    finally { if (abort.current === controller) { abort.current = null; setLoading(false); } }
   }, []);
   useEffect(() => {
     let active = true;
@@ -86,7 +111,7 @@ export function AppProvider({ children }) {
   }, [clearSession]);
   useEffect(() => {
     const denied = event => { if (sessionRef.current?.accessToken === event.detail) { clearSession(); notify('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); navigate('login'); } };
-    const pop = () => { generation.current++; setRoute(readRoute()); setDialog(null); };
+    const pop = () => { generation.current++; setLoading(true); setRoute(readRoute()); setDialog(null); };
     window.addEventListener('troday:unauthorized', denied); window.addEventListener('popstate', pop);
     return () => { window.removeEventListener('troday:unauthorized', denied); window.removeEventListener('popstate', pop); clearTimeout(toastTimer.current); };
   }, [clearSession, navigate, notify]);
@@ -103,7 +128,7 @@ export function AppProvider({ children }) {
     // Polling also reconciles notifications written by SQL workflows.
     const onVisible = () => { if (!document.hidden && chat.current.active) void chat.current.recover(); };
     const timer = setInterval(() => {
-      if (document.hidden || mutation.current || dialog) return;
+      if (document.hidden || mutations.current.size || dialog || abort.current) return;
       if (chat.current.active) void chat.current.recover();
       else void reload({ background: true });
     }, 30000);
@@ -131,7 +156,7 @@ export function AppProvider({ children }) {
               try { payload = JSON.parse(event.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5)).join('\n')); }
               catch { /* Recover from the API if an event cannot be decoded. */ }
               if (chat.current.event(type, payload)) continue;
-              clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden && !mutation.current) reload({ background: true }); }, 200);
+              clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden) reload({ background: true }); }, 200);
             }
           }
         }
@@ -145,50 +170,108 @@ export function AppProvider({ children }) {
     document.body.classList.toggle('auth-open', AUTH_VIEWS.includes(route.view));
     document.title = `${NAV[route.role].find(([key]) => key === route.view)?.[1] || ({ detail: 'Chi tiết tin', 'room-detail': 'Chi tiết phòng', login: 'Đăng nhập', register: 'Đăng ký', 'forgot-password': 'Quên mật khẩu' })[route.view] || 'trọDay'} · trọDay`;
   }, [route]);
-  const execute = async (action, { refreshInBackground = false } = {}) => {
+  const execute = async (action, {
+    key = dialog ? `dialog:${dialog.type}:${dialog.id ?? ''}` : route.view,
+    refresh = 'screen', update, optimistic, rollback,
+  } = {}) => {
     if (!sessionRef.current) { navigate('login'); throw new Error('Vui lòng đăng nhập để tiếp tục.'); }
-    if (mutation.current) throw new Error('Đang xử lý thao tác trước. Vui lòng chờ.');
-    mutation.current = true; setBusy(true);
+    const active = mutations.current, target = routeRef.current;
+    if (active.has(key)) throw new Error('Thao tác này đang được xử lý.');
+    active.add(key); setPending(new Set(active));
+    const queue = scope => {
+      if (!scope) return;
+      const prior = deferred.current;
+      deferred.current = { route: target, scope: prior?.route === target && prior.scope !== scope ? 'screen' : scope };
+    };
+    // Reads started before this write must not overwrite the new value or its rollback.
+    if (abort.current && !abort.current.signal.aborted) {
+      queue(abort.current.scope);
+      abort.current.abort();
+    }
+    if (optimistic) setData(optimistic);
     try {
       const result = await action();
-      const refresh = reload({ background: true });
-      if (!refreshInBackground) await refresh;
+      if (active !== mutations.current) return result;
+      if (routeRef.current === target) {
+        if (update) setData(prev => update(prev, result));
+        queue(typeof refresh === 'function' ? refresh(result) : refresh);
+      } else if (update || optimistic || refresh) {
+        // The new screen may have read the same record before the server committed it.
+        deferred.current = { route: routeRef.current, scope: 'screen' };
+      }
       return result;
+    } catch (error) {
+      if (rollback && active === mutations.current && routeRef.current === target) setData(rollback);
+      throw error;
+    } finally {
+      active.delete(key);
+      if (active === mutations.current) {
+        setPending(new Set(active));
+        if (!active.size && deferred.current) {
+          const next = deferred.current;
+          deferred.current = null;
+          if (next.route === routeRef.current) void reload({ background: true, scope: next.scope });
+        }
+      }
     }
-    finally { mutation.current = false; setBusy(false); }
   };
-  const run = async (action, message = 'Đã cập nhật.') => { try { const result = await action(); if (message) notify(message); return result; } catch (error) { notify(error.message); return null; } };
-  const upsert = (collection, item) => execute(() => saveRecord(collection, item));
-  const patch = (collection, target, values) => run(() => execute(() => {
-    const item = data[collection].find(row => row.id === target); if (!item) throw new Error('Dữ liệu không còn khả dụng.');
-    return patchRecord(collection, item, values);
-  }));
+  const run = async (action, message = 'Đã cập nhật.') => {
+    const active = mutations.current;
+    try {
+      const result = await action();
+      if (message && active === mutations.current) notify(message);
+      return result;
+    } catch (error) {
+      if (active === mutations.current) notify(error.message);
+      return null;
+    }
+  };
+  const saveResult = (collection, action, item = {}) => execute(action, recordOptions(collection, item, route, me));
+  const upsert = (collection, item) => saveResult(collection, () => saveRecord(collection, item), item);
+  const patch = (collection, target, values) => run(() => decide(collection, target, values));
   const decide = (collection, target, values) => execute(() => {
     const item = data[collection].find(row => row.id === target); if (!item) throw new Error('Dữ liệu không còn khả dụng.');
     return patchRecord(collection, item, values);
-  });
+  }, recordOptions(collection, { id: target }, route, me));
+  const saveRoomSetting = (roomId, serviceId, values) => execute(
+    () => send(`/rooms/${roomId}/service-settings/${serviceId}`, values, 'PUT'), roomSettingOptions(roomId, serviceId, values));
   const login = async values => {
     const result = await request('/auth/login', { method: 'POST', body: values, token: null });
     if (!result.accessToken || !result.user?.id || !userRoles(result.user).length) throw new Error('Phản hồi đăng nhập thiếu tài khoản hoặc vai trò.');
     const next = { accessToken: result.accessToken, expiresAt: result.expiresAt, user: result.user };
-    abort.current?.abort();generation.current++;setDrafts({});storeSession(next); sessionRef.current = next; setData(emptyData()); setSession(next);
+    replaceSession(next);
     navigate(homeView(userRoles(result.user)[0]), null, userRoles(result.user)[0]);
   };
-  const logout = () => run(async () => { await send('/auth/logout'); clearSession(); navigate('login'); }, 'Đã đăng xuất.');
+  const logout = () => run(async () => {
+    await send('/auth/logout');
+    if (sessionRef.current?.accessToken !== session.accessToken) return;
+    clearSession(); navigate('login'); notify('Đã đăng xuất.');
+  }, '');
   const saveProfile = values => execute(async () => {
-    await send('/me/profile', values, 'PATCH');
-    const user = await request('/me'), next = { ...sessionRef.current, user };
+    const saved = await send('/me/profile', values, 'PATCH');
+    const current = sessionRef.current;
+    if (current?.accessToken !== session.accessToken) return;
+    const user = { ...current.user, fullName: saved.fullName, profile: { ...current.user.profile, ...saved } };
+    const next = { ...current, user };
     storeSession(next); sessionRef.current = next; setSession(next);
-  });
-  const revokeSession = s => run(async () => {
+    return user;
+  }, { key: 'profile:edit', refresh: false, update: (prev, user) => ({ ...prev, profiles: { ...prev.profiles, [me]: personData(user) } }) });
+  const revokeSession = s => run(() => execute(async () => {
     await request(`/me/sessions/${s.id}`, { method: 'DELETE' });
-    if (s.isCurrent) { clearSession(); navigate('login'); } else await reload({ background: true });
-  }, 'Đã thu hồi phiên đăng nhập.');
-  const toggleFavorite = postId => run(() => execute(() => request(`/me/favorites/${postId}`, { method: data.favorites.includes(postId) ? 'DELETE' : 'PUT' })));
+    if (s.isCurrent && sessionRef.current?.accessToken === session.accessToken) { clearSession(); navigate('login'); }
+  }, { key: 'session:' + s.id, refresh: false, update: prev => ({ ...prev, sessions: prev.sessions.filter(row => row.id !== s.id) }) }), 'Đã thu hồi phiên đăng nhập.');
+  const toggleFavorite = postId => {
+    const saved = data.favorites.includes(postId);
+    return run(() => execute(() => request(`/me/favorites/${postId}`, { method: saved ? 'DELETE' : 'PUT' }), {
+      key: 'favorite:' + postId, refresh: false,
+      optimistic: prev => favoriteState(prev, postId, !saved),
+      rollback: prev => favoriteState(prev, postId, saved, data.favorites.indexOf(postId)),
+    }));
+  };
   const saveRoomSearch = async filters => {
     const params = await quickSearchParams(filters);
     if (!Object.keys(params).length) throw new Error('Nhập mô tả hoặc chọn ít nhất một bộ lọc để lưu.');
-    return execute(() => send(savedRoomSearchPath, params, 'PUT'));
+    return execute(() => send(savedRoomSearchPath, params, 'PUT'), { key: 'save-search', refresh: false });
   };
   const searchPosts = async (filters, sort) => {
     const currentGeneration = ++generation.current;
@@ -203,8 +286,14 @@ export function AppProvider({ children }) {
       listQuery: { ...previous.listQuery, page: 1 } }));
     return flag ? null : values;
   };
-  const startChat = postId => run(async () => { const c = await execute(() => send('/conversations/room-inquiries', { postId })); if (c.participants?.length !== 2) throw new Error('Cuộc trò chuyện chưa tách riêng cho hai bên. Vui lòng chờ xử lý quyền truy cập.'); navigate('chats', c.id); }, '');
-  const openRoommateChat = inviteId => run(async () => { const c = await execute(() => send(`/roommate-requests/${inviteId}/conversation`)); navigate('chats', c.id); }, '');
+  const openChat = (key, action) => run(async () => {
+    const c = await execute(action, { key, refresh: false });
+    if (routeRef.current !== route || sessionRef.current?.accessToken !== session.accessToken) return;
+    if (c.participants?.length !== 2) throw new Error('Cuộc trò chuyện chưa tách riêng cho hai bên. Vui lòng chờ xử lý quyền truy cập.');
+    navigate('chats', c.id);
+  }, '');
+  const startChat = postId => openChat('chat:' + postId, () => send('/conversations/room-inquiries', { postId }));
+  const openRoommateChat = inviteId => openChat('roommate-chat:' + inviteId, () => send(`/roommate-requests/${inviteId}/conversation`));
   const openDialog = useCallback((type, props = {}) => setDialog({ type, ...props }), []);
   const person = target => data.profiles[target] || (target ? personData({ id: target }) : { name: 'Khách', short: 'bạn', initials: '?' });
   useEffect(() => {
@@ -212,6 +301,6 @@ export function AppProvider({ children }) {
     window.__troday = { getState: () => structuredClone({ ...data, ...route, me, loading, booting, authenticated: !!session }), navigate, navigation: NAV };
     return () => { delete window.__troday; };
   }, [data, route, me, loading, booting, session, navigate]);
-  return <Context.Provider value={{ data, route, chat: chat.current, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ data, route, chat: chat.current, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, isPending, saveRoomSetting, saveResult, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(current => current === dialog ? null : current), toast, notify, mainRef }}>{children}</Context.Provider>;
 }
 export const useApp = () => useContext(Context);

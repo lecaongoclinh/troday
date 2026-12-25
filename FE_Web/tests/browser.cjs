@@ -106,7 +106,12 @@ async function mockBackend() {
   ];
   const invites = [{ id: 1601, senderId: 4, receiverId: 1, status: 'PENDING', message: 'Lời mời từ API' }], lifestyles = [];
   const reports = [{ id: 1701, reportedPostId: 201, reporterId: 1, type: 'POST', reason: 'Báo cáo API', status: 'PENDING' }], audit = [], calls = [], unknown = [];
-  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldRead = null, heldOlderMessages = null;
+  const sessions = new Map(); let sequence = 2000, fail = null, expired = false, roommateProfile = null, heldRequest = null, heldOlderMessages = null;
+  function delayNext(method, ...routes) {
+    let release;
+    heldRequest = { method, routes, promise: new Promise(resolve => { release = resolve; }) };
+    return release;
+  }
   const readCursors = new Map();
   let stream, pendingSend;
   const chatEvents = {
@@ -149,9 +154,9 @@ async function mockBackend() {
     const body = raw ? JSON.parse(raw) : undefined;
     calls.push({ method, route, query: Object.fromEntries(url.searchParams), body, authorization: req.headers.authorization,
       idempotencyKey: req.headers['idempotency-key'] });
-    if (method === 'GET' && heldRead?.routes.includes(route)) {
-      const pending = heldRead;
-      heldRead = null;
+    if (method === heldRequest?.method && heldRequest.routes.includes(route)) {
+      const pending = heldRequest;
+      heldRequest = null;
       await pending.promise;
     }
     const reply = (data, status = 200) => {
@@ -224,7 +229,7 @@ async function mockBackend() {
       const profileId = Number(route.split('/')[2]);
       roommateVotes.set(profileId, body.suitable);
       if (!body.sendInvitation) return reply({ recorded: true });
-      invites.push({ id: 1602, senderId: user.id, receiverId: roommateMatches.find(m => m.profile.id === profileId).profile.tenantId, status: 'PENDING', message: 'Lời mời ở ghép từ thao tác vuốt phải' });
+      invites.push({ id: 1602, senderId: user.id, receiverId: roommateMatches.find(m => m.profile.id === profileId).profile.tenantId, receiverName: 'Nguyễn Ngọc Mai', status: 'PENDING', message: 'Lời mời ở ghép từ thao tác vuốt phải' });
       return reply({ recorded: true, invitationStatus: 'SENT', invitationId: 1602 });
     }
     if (route === '/lifestyle-criteria') return reply([
@@ -274,7 +279,12 @@ async function mockBackend() {
     if (route === '/viewing-proposals') { if (method === 'GET') return reply(proposals); const p = { ...body, id: ++sequence, tenantId: user.id, landlordId: 2, status: 'PENDING' }; proposals.push(p); return reply(p); }
     if (/^\/viewing-proposals\/\d+\/decision$/.test(route)) { const p = proposals.find(p => p.id === suffixId); p.status = body.decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED'; if (p.status === 'ACCEPTED') viewings.push({ ...p, id: ++sequence, createdById: 2, status: 'SCHEDULED', rentalDecision: 'WAITING' }); return reply({ proposal: p, viewing: viewings.at(-1) }); }
     if (/^\/viewing-proposals\/\d+\/withdraw$/.test(route)) { const p = proposals.find(p => p.id === suffixId); p.status = 'WITHDRAWN'; return reply(p); }
-    if (route === '/viewings') return reply(viewings);
+    if (route === '/viewings') {
+      if (method === 'GET') return reply(viewings);
+      const viewing = { ...body, id: ++sequence, createdById: user.id, status: 'SCHEDULED', rentalDecision: 'WAITING' };
+      viewings.push(viewing);
+      return reply(viewing);
+    }
     if (/^\/viewings\/\d+\/rental-decision$/.test(route)) { const v = viewings.find(v => v.id === suffixId); v.rentalDecision = body.decision === 'AGREE' ? 'AGREED' : 'DECLINED'; return reply(v); }
     if (/^\/viewings\/\d+\/(?:attendance|cancel)$/.test(route)) { const v = viewings.find(v => v.id === suffixId); v.status = route.endsWith('/cancel') ? 'CANCELLED' : body.outcome === 'ATTENDED' ? 'COMPLETED' : 'NO_SHOW'; return reply(v); }
     if (/^\/viewings\/\d+\/contract-impact$/.test(route)) return reply({ futureViewingsCount: 1, pendingProposalsCount: 0 });
@@ -282,6 +292,7 @@ async function mockBackend() {
     if (/^\/houses\/\d+$/.test(route)) { const h = houses.find(h => h.id === suffixId); Object.assign(h, body); return reply(h); }
     if (/^\/houses\/\d+\/rooms$/.test(route)) { const r = { ...body, id: ++sequence, houseId: suffixId }; rooms.push(r); return reply(r); }
     if (/^\/rooms\/\d+$/.test(route) && method === 'PATCH') { const r = rooms.find(r => r.id === suffixId); Object.assign(r, body); return reply(r); }
+    if (/^\/rooms\/\d+\/capacity$/.test(route) && method === 'PUT') { const r = rooms.find(r => r.id === suffixId); r.capacity = body.capacity; return reply(r); }
     if (/^\/houses\/\d+\/verifications$/.test(route) || route === '/admin/house-verifications') return reply([{ id: 61, houseId: 11, rightType: 'OWNER', scopeDescription: 'Toàn bộ nhà', status: 'APPROVED', validFrom: '2026-01-01' }]);
     if (/^\/houses\/\d+\/services(?:\/\d+)?$/.test(route)) { if (method === 'GET') return reply(services.filter(s => s.houseId === suffixId)); if (method === 'PATCH') { const s = services.find(s => s.id === Number(route.split('/').at(-1))); Object.assign(s, body); return reply(s); } const s = { id: ++sequence, houseId: Number(route.split('/')[2]), ...body }; services.push(s); return reply(s); }
     if (/^\/rooms\/\d+\/service-settings$/.test(route)) return reply(settings);
@@ -459,7 +470,9 @@ async function mockBackend() {
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { chatEvents, origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages, delayNextRead: (...routes) => { let release; heldRead = { routes, promise: new Promise(resolve => { release = resolve; }) }; return release; }, delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => { stream?.end(); server.close(resolve); }) };
+  return { chatEvents, origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages,
+    delayNext, delayNextRead: (...routes) => delayNext('GET', ...routes),
+    delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => { stream?.end(); server.close(resolve); }) };
 }
 
 async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, errors, externalRequests, fixture, root }) {
@@ -569,8 +582,16 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await evaluate('document.querySelector("dialog .dialog-header button").click()');
   await navigate('discover'); fixture.fail('PUT', '/me/favorites/201'); await evaluate('document.querySelector(".save-room").click()');
   await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(fixture.favorites.size, 0);
-  await evaluate('document.querySelector(".save-room").click()'); await waitFor('__troday.getState().favorites.includes("201")');
-  await navigate('favorites'); assert.equal(await evaluate('document.querySelectorAll(".property-card").length'), 1);
+  const releaseSave = fixture.delayNext('PUT', '/me/favorites/201');
+  try {
+    await evaluate('document.querySelector(".save-room").click()');
+    await waitFor('__troday.getState().favorites.includes("201")');
+    await navigate('favorites');
+    assert.equal(fixture.favorites.size, 0, 'The destination loads before the pending write is committed');
+  } finally {
+    releaseSave();
+  }
+  await waitFor('document.querySelectorAll(".property-card").length === 1 && __troday.getState().favorites.includes("201")');
   await evaluate('window.__beforeReload = true');
   await page('Page.reload');
   await waitFor('!window.__beforeReload && Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading && __troday.getState().favorites.includes("201")');
@@ -590,6 +611,24 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await evaluate('document.querySelector(".discovery-search").requestSubmit()');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 12');
   await waitFor('!__troday.getState().loading && document.querySelectorAll(".property-card").length === 10');
+  const beforeFavorites = fixture.calls.length;
+  const releaseFavorite = fixture.delayNext('PUT', '/me/favorites/3000');
+  fixture.fail('PUT', '/me/favorites/3000');
+  try {
+    await evaluate('document.querySelector(".save-room").click()');
+    await waitFor('document.querySelector(".save-room:disabled")?.getAttribute("aria-pressed") === "true"');
+    assert.equal(await evaluate('document.querySelectorAll(".save-room:disabled").length'), 1);
+    await evaluate('document.querySelectorAll(".save-room")[1].click()');
+    await waitFor('document.querySelectorAll(".save-room")[1].matches(":enabled[aria-pressed=true]")');
+    assert.ok(fixture.favorites.has(3001), 'Another favorite can finish while the first save is pending');
+  } finally {
+    releaseFavorite();
+  }
+  await waitFor('document.querySelector(".save-room").matches(":enabled[aria-pressed=false]")');
+  assert.deepEqual(await evaluate('__troday.getState().favorites'), ['3001', '201'], 'Only the failed save rolls back');
+  await evaluate('document.querySelectorAll(".save-room")[1].click()');
+  await waitFor('document.querySelectorAll(".save-room")[1].matches(":enabled[aria-pressed=false]")');
+  assert.equal(fixture.calls.slice(beforeFavorites).filter(c => c.method === 'GET').length, 0, 'Saving does not reload discovery');
   await click('Sau');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2 && document.querySelectorAll(".property-card").length === 2');
   assert.equal(fixture.calls.filter(c => c.route === '/recommendations/rooms').at(-1).query.q, 'Discovery page');
@@ -982,7 +1021,8 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await flipCard("Lật thẻ xem chi tiết");
   await flipCard("Quay lại mặt trước");
   assert.equal(fixture.calls.some(c => c.route.endsWith('/feedback')), false);
-  const releaseRoommateRefresh = fixture.delayNextRead('/me/roommate-profile');
+  const beforeSwipe = fixture.calls.length;
+  const releaseSkip = fixture.delayNext('PUT', '/roommate-matches/1801/feedback');
   try {
     await swipeRoommate(192, 80);
     await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Nguyễn Ngọc Mai")');
@@ -993,9 +1033,15 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
     await swipeRoommate(80, 192);
     await waitFor('document.querySelector(".roommate-swipe-card h2")?.textContent.includes("Lê Minh Phương") && document.querySelector(".toast").textContent.includes("Đã gửi lời mời ở ghép")');
   } finally {
-    releaseRoommateRefresh();
+    releaseSkip();
   }
-  await waitFor('__troday.getState().roommateProfiles["1802"]?.liked === true');
+  await waitFor('!__troday.getState().roommateProfiles["1801"] && __troday.getState().roommateProfiles["1802"]?.liked === true');
+  await waitFor('__troday.getState().profiles["5"]?.name === "Nguyễn Ngọc Mai"');
+  assert.deepEqual(fixture.calls.slice(beforeSwipe).filter(c => c.method === 'GET').map(c => c.route), ['/roommate-requests']);
+  fixture.fail('PUT', '/roommate-matches/1803/feedback');
+  await click('Không phù hợp', '.roommate-swipe-actions');
+  await waitFor('document.querySelector(".roommate-deck [role=alert]")?.textContent.includes("có chủ đích")');
+  assert.ok(await evaluate('document.querySelector(".roommate-swipe-card h2").textContent.includes("Lê Minh Phương")'));
   const feedback = fixture.calls.find(c => c.route === '/roommate-matches/1802/feedback');
   assert.deepEqual(feedback.body, { suitable: true, feedbackRevision: 'pair-v2', sendInvitation: true });
   await click('Bạn quan tâm'); await click('Xem lời mời');
@@ -1103,9 +1149,13 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await pickViewing(2, '101', ['P101']);
   await pickViewing(3, 'ngoc', ['Đỗ Bích Ngọc']);
   await shot('viewing-picker');
+  const beforeBooking = fixture.calls.length;
   await submit();
   const booking = fixture.calls.findLast(c => c.method === 'POST' && c.route === '/viewings').body;
   assert.deepEqual([booking.roomId, booking.tenantId, booking.conversationId].map(String), ['181', '14', '581']);
+  await waitFor('__troday.getState().viewings.some(v => v.roomId === "181" && v.tenantId === "14" && v.status === "SCHEDULED")');
+  assert.ok(!fixture.calls.slice(beforeBooking).some(c => c.method === 'GET'), 'Booking uses the returned appointment');
+  fixture.viewings.pop();
   fixture.conversations.splice(-3);
   fixture.posts.splice(-2);
   fixture.rooms.splice(-2);
@@ -1141,6 +1191,14 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(await evaluate('!!document.querySelector("dialog[open]")'));
   assert.ok(!fixture.calls.slice(beforeInvalidRoom).some(c => c.method === 'POST'));
   await click('Hủy', 'dialog');
+  const beforeEditRoom = fixture.calls.length;
+  await evaluate(`document.querySelector('[aria-label="Sửa phòng P101"]').click()`);
+  await waitFor('!!document.querySelector("dialog input[name=capacity]")');
+  await setInput(capacity, '4');
+  await submit();
+  await waitFor('__troday.getState().rooms.find(r => r.id === "101").capacity === 4');
+  assert.equal(await evaluate('__troday.getState().houses.find(h => h.id === "11").rooms.find(r => String(r.id) === "101").capacity'), 4);
+  assert.deepEqual(fixture.calls.slice(beforeEditRoom).map(c => c.route), ['/rooms/101', '/rooms/101/capacity']);
   await click('Đang cho thuê');
   await waitFor('document.querySelectorAll("main tbody tr").length === 1');
   const houseInput = 'main .house-selector [role=combobox]';
@@ -1551,7 +1609,10 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('document.querySelector("dialog button[type=submit]").disabled && document.querySelector(".invoice-service [role=alert]")?.textContent.includes("nguyên")');
   await setInput(meterSelector, '150');
   await waitFor('document.querySelector("dialog").textContent.includes("105.000")');
-  await submit(); await waitFor('__troday.getState().invoices.length === 1');
+  const beforeInvoice = fixture.calls.length;
+  await submit();
+  await waitFor('__troday.getState().invoices.length === 1 && __troday.getState().pagination.summary.invoiceCount === 1');
+  assert.deepEqual(fixture.calls.slice(beforeInvoice).filter(c => c.method === 'GET').map(c => c.route), ['/invoices']);
   const submittedInvoice = fixture.calls.find(c => c.route === '/invoices' && c.method === 'POST').body;
   assert.equal(String(submittedInvoice.contractId), '601');
   assert.equal(String(submittedInvoice.payerRoomTenantId), '801');

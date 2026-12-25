@@ -182,7 +182,7 @@ export default function InvoiceBatch() {
     try {
       const value = await execute(() => request(`/houses/${houseId}/invoice-batches`, {
         method: 'POST', body: pending.body, headers: { 'Idempotency-Key': pending.key },
-      }));
+      }), { key: 'invoice-batch:' + houseId, refresh: 'page' });
       const batch = parseBatchResult(value);
       setLoad(previous => previous?.key === key && previous.rooms
         ? { ...previous, rooms: markBatchCreated(previous.rooms, batch.created) } : previous);

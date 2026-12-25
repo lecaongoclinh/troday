@@ -89,6 +89,25 @@ export function viewingData(v, proposal = false) { return { ...v, id: id(v.id), 
 export function memberData(m) { return { ...m, id: id(m.id), tenantId: id(m.tenantId), contractId: id(m.contractId), roomId: id(m.roomId), name: m.fullName, moveIn: m.moveInDate, moveOut: m.moveOutDate, identity: m.identityNumber || '' }; }
 export function contractData(c) { return { ...c, id: id(c.id), roomId: id(c.roomId), houseId: id(c.houseId), ownerId: id(c.landlordId), tenantId: id(c.representativeTenantId ?? c.viewingTenantId), viewingId: id(c.viewingId), number: c.contractNumber, start: c.startDate, end: c.endDate, rent: num(c.rentAmount), deposit: num(c.depositAmount), members: (c.members || []).map(memberData), revisions: [] }; }
 export function invoiceData(i) { return { ...i, id: id(i.id), contractId: id(i.contractId), roomId: id(i.roomId), payerMemberId: id(i.payerRoomTenantId ?? i.payerId), code: i.invoiceNumber || `HĐ-${i.id}`, due: i.dueDate, items: (i.items || []).map(x => ({ ...x, price: num(x.unitPrice), quantity: num(x.quantity) })) }; }
+export function invoiceWithPayer(raw, data) {
+  const invoice = invoiceData(raw);
+  return { ...invoice, ...invoicePayer(invoice, data.contracts.find(c => c.id === invoice.contractId), data.profiles) };
+}
+export const serviceData = s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod });
+export const roomServiceData = s => ({ ...s, id: id(s.id), roomId: id(s.roomId), serviceId: id(s.houseServiceId), override: num(s.unitPriceOverride) });
+export const inviteData = i => ({ ...i, id: id(i.id), senderId: id(i.senderId), receiverId: id(i.receiverId), note: i.message, status: i.endedAt ? 'ENDED' : i.status });
+export const joinData = j => ({ ...j, id: id(j.id), contractId: id(j.contractId), landlordId: id(j.landlordId), applicantId: id(j.applicantId), requestedBy: id(j.requestedById) });
+
+export function inviteList(rows, profiles, me) {
+  return rows.map(raw => {
+    const invite = inviteData(raw);
+    const sent = invite.senderId === me;
+    const peer = sent ? invite.receiverId : invite.senderId;
+    const fullName = sent ? invite.receiverName : invite.senderName;
+    if (peer && fullName) profiles[peer] = personData({ ...profiles[peer], id: peer, fullName });
+    return invite;
+  });
+}
 function invoicePayer(invoice, contract, profiles) {
   let snapshot = invoice.payerSnapshot;
   if (typeof snapshot === 'string') {
@@ -121,6 +140,10 @@ export function chatHistoryPage(rows, conversation, before) {
 export function roommateData(p) { return { ...p, id: id(p.id), tenantId: id(p.tenantId), location: p.preferredLocation || '', available: p.availableFrom, habits: p.habits || '' }; }
 export function verificationData(v, kind, me) { return { ...v, apiId: id(v.id), id: `${kind}:${v.id}`, kind, userId: id(v.tenantId ?? v.applicantUserId ?? me), type: kind === 'landlord' ? 'Xác minh chủ trọ' : 'Căn cước người thuê', date: v.createdAt, documents: v.documents || [] }; }
 const merge = (rows, value) => { const i = rows.findIndex(x => x.id === value.id); if (i < 0) rows.push(value); else rows[i] = { ...rows[i], ...value }; };
+export function mergePostLocation(data, post) {
+  if (post.house) merge(data.houses, houseData(post.house, post.landlordId));
+  if (post.room) merge(data.rooms, { ...roomData(post.room), amenities: post.amenities || [] });
+}
 
 export const primaryEndpoint = route => ({ discover: route.semanticExplore ? '/recommendations/rooms' : '/posts', favorites: '/me/favorites', listings: '/landlord/posts', contracts: '/contracts', invoices: '/invoices', chats: '/conversations', users: '/admin/users', reports: '/admin/reports', audit: '/admin/moderation-actions', moderation: '/admin/posts', templates: '/contract-templates' })[route.view];
 export function defaultListQuery(view) {
@@ -222,8 +245,7 @@ export async function loadData(user, route, signal) {
   };
   const addPost = p => {
     merge(data.posts, postData(p));
-    if (p.house) merge(data.houses, houseData(p.house, p.landlordId));
-    if (p.room) merge(data.rooms, { ...roomData(p.room), amenities: p.amenities || [] });
+    mergePostLocation(data, p);
   };
   if (user && role === 'tenant' && route.view === 'discover') {
     [data.roomSearchProfile, data.savedRoomSearch] = await Promise.all([
@@ -292,21 +314,14 @@ export async function loadData(user, route, signal) {
       ['/viewings', rows => { data.viewings = list(rows).map(v => viewingData(v)); }],
       ['/viewing-proposals', rows => { data.viewingProposals = list(rows).map(v => viewingData(v, true)); }],
       ['/conversations', rows => { data.conversations = list(rows).map(conversationData); }],
-      ['/occupant-join-requests', rows => { data.joinRequests = list(rows).map(j => ({ ...j, id: id(j.id), contractId: id(j.contractId), landlordId: id(j.landlordId), applicantId: id(j.applicantId), requestedBy: id(j.requestedById) })); }],
+      ['/occupant-join-requests', rows => { data.joinRequests = list(rows).map(joinData); }],
       ['/me/identity-verifications', rows => data.verifications.push(...list(rows).map(v => verificationData(v, 'identity', me)))],
       ['/me/landlord-verifications', rows => data.verifications.push(...list(rows).map(v => verificationData(v, 'landlord', me)))],
     );
     if (role === 'tenant') common.push(
       ['/me/favorites', rows => { list(rows).forEach(f => { data.favorites.push(id(f.postId)); if (f.post) addPost(f.post); }); }],
       ['/me/roommate-profile', value => { data.roommateProfile = value ? roommateData(value) : null; }, null, true],
-      ['/roommate-requests', value => {
-        data.roommateInvites = list(value).map(i => {
-          const peer = id(i.senderId) === me ? i.receiverId : i.senderId;
-          const fullName = id(i.senderId) === me ? i.receiverName : i.senderName;
-          if (peer && fullName) data.profiles[id(peer)] = personData({ id: peer, fullName });
-          return { ...i, id: id(i.id), senderId: id(i.senderId), receiverId: id(i.receiverId), note: i.message, status: i.endedAt ? 'ENDED' : i.status };
-        });
-      }],
+      ['/roommate-requests', value => { data.roommateInvites = inviteList(list(value), data.profiles, me); }],
     );
     if (role === 'landlord') common.push(
       ['/houses', rows => list(rows).forEach(h => { merge(data.houses, houseData(h, me)); (h.rooms || []).forEach(r => merge(data.rooms, roomData(r))); })],
@@ -370,7 +385,7 @@ export async function loadData(user, route, signal) {
         data.houseVerifications.push(...list(await get(`/houses/${h.id}/verifications`)).map(v => ({ ...v, id: id(v.id), houseId: id(v.houseId), scope: v.scopeDescription, applicantId: me })));
       }
       if (['services', 'contracts'].includes(route.view) || detailHouseId === h.id) {
-        data.services.push(...list(await get(`/houses/${h.id}/services`)).map(s => ({ ...s, id: id(s.id), houseId: id(s.houseId), price: num(s.unitPrice), method: s.calculationMethod })));
+        data.services.push(...list(await get(`/houses/${h.id}/services`)).map(serviceData));
       }
     }));
     if (role === 'tenant' && route.view === 'roommates') {
@@ -416,7 +431,7 @@ export async function loadData(user, route, signal) {
       await loadPublicPosts(conversations.flatMap(c => [c.postId, ...c.messages.map(m => m.sharedPostId)]));
     }
     if (role === 'landlord' && (route.view === 'services' || detailRoomId)) await Promise.all(data.rooms.filter(r => (!detailRoomId || r.id === detailRoomId) && data.houses.some(h => h.id === r.houseId && h.ownerId === me)).map(async r => {
-      data.roomServices.push(...list(await get(`/rooms/${r.id}/service-settings`)).map(s => ({ ...s, id: id(s.id), roomId: id(s.roomId), serviceId: id(s.houseServiceId), override: num(s.unitPriceOverride) })));
+      data.roomServices.push(...list(await get(`/rooms/${r.id}/service-settings`)).map(roomServiceData));
     }));
   }
   // Viewing history can outlive a public listing and does not grant access to the room.
@@ -447,7 +462,16 @@ export async function saveRecord(collection, item) {
   const updating = !!item.id, method = updating ? 'PATCH' : 'POST';
   switch (collection) {
     case 'houses': return request(updating ? `/houses/${item.id}` : '/houses', { method, headers: updating ? { 'If-Match': `"${item.rowVersion}"` } : {}, body: { name: item.name, address: item.address, areaLabel: item.areaLabel ?? item.area, provinceCode: item.provinceCode, localityCode: item.localityCode || null, notes: item.notes } });
-    case 'rooms': { const result = await send(updating ? `/rooms/${item.id}` : `/houses/${item.houseId}/rooms`, { code: item.code, area: item.area, ...(!updating ? { capacity: item.capacity } : {}), rentAmount: item.price, depositAmount: item.deposit, ...(item.status ? { status: item.status } : {}) }, method); if (updating && item.capacity != null) await send(`/rooms/${item.id}/capacity`, { capacity: item.capacity }, 'PUT'); return result; }
+    case 'rooms': {
+      const result = await send(updating ? `/rooms/${item.id}` : `/houses/${item.houseId}/rooms`, {
+        code: item.code, area: item.area, ...(!updating ? { capacity: item.capacity } : {}),
+        rentAmount: item.price, depositAmount: item.deposit, ...(item.status ? { status: item.status } : {}),
+      }, method);
+      if (updating && item.capacity != null && num(result?.capacity) !== num(item.capacity)) {
+        return send(`/rooms/${item.id}/capacity`, { capacity: item.capacity }, 'PUT');
+      }
+      return result;
+    }
     case 'services': return send(`/houses/${item.houseId}/services${updating ? `/${item.id}` : ''}`, { name: item.name, unit: item.unit, unitPrice: item.price, calculationMethod: item.method, active: item.active }, method);
     case 'posts': return send(updating ? `/posts/${item.id}` : '/posts', { roomId: item.roomId, title: item.title, content: item.description, contentVersion: item.version, amenities: item.amenities, ...(item.imageFileIds ? { imageFileIds: item.imageFileIds } : {}) }, method);
     case 'templates': return send('/admin/contract-templates', { name: item.name, content: item.content });

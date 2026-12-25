@@ -382,7 +382,7 @@ function SharedPost({ id, olderPost }) {
 }
 
 export function Roommates() {
-  const { data, route, me, person, execute, run, openRoommateChat, openDialog } = useApp();
+  const { data, route, me, person, saveResult, isPending, run, openRoommateChat, openDialog } = useApp();
   const [tab, setTab] = useState(route.id === 'outgoing' || route.id === 'incoming' ? route.id : 'matches');
   useEffect(() => { if (route.id === 'outgoing' || route.id === 'incoming') setTab(route.id); }, [route.id]);
   const invites = data.roommateInvites.filter(invite => [invite.senderId, invite.receiverId].includes(me));
@@ -409,18 +409,19 @@ export function Roommates() {
       </div> : <div className="stack">
         {visible.map(invite => {
           const peer = invite.senderId === me ? invite.receiverId : invite.senderId;
-          const decision = value => run(() => execute(() => send(`/roommate-requests/${invite.id}/response`, { decision: value })));
+          const pending = isPending('roommateInvites:' + invite.id);
+          const respond = (action, body) => run(() => saveResult('roommateInvites', () => send(`/roommate-requests/${invite.id}/${action}`, body), invite));
           return <div className="flat-surface invite-card" key={invite.id}>
             <Avatar id={peer} /><div><h3>{person(peer).name}</h3><p>{invite.note}</p><Badge status={invite.status} /></div>
             <div className="table-actions">
               {invite.status === 'PENDING' && invite.receiverId === me && <>
-                <Button variant="primary small" onClick={() => decision('ACCEPT')}>Chấp nhận</Button>
-                <Button variant="small" onClick={() => decision('REJECT')}>Từ chối</Button>
+                <Button variant="primary small" disabled={pending} onClick={() => respond('response', { decision: 'ACCEPT' })}>Chấp nhận</Button>
+                <Button variant="small" disabled={pending} onClick={() => respond('response', { decision: 'REJECT' })}>Từ chối</Button>
               </>}
-              {invite.status === 'PENDING' && invite.senderId === me && <Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${invite.id}/cancel`, {})))}>Rút lời mời</Button>}
+              {invite.status === 'PENDING' && invite.senderId === me && <Button variant="small" disabled={pending} onClick={() => respond('cancel', {})}>Rút lời mời</Button>}
               {invite.status === 'ACCEPTED' && <>
-                <Button variant="primary small" icon="message-circle" onClick={() => openRoommateChat(invite.id)}>Nhắn tin</Button>
-                <Button variant="small" onClick={() => run(() => execute(() => send(`/roommate-requests/${invite.id}/end`, { reason: 'Kết thúc kết nối' })))}>Kết thúc kết nối</Button>
+                <Button variant="primary small" icon="message-circle" disabled={pending || isPending('roommate-chat:' + invite.id)} onClick={() => openRoommateChat(invite.id)}>Nhắn tin</Button>
+                <Button variant="small" disabled={pending} onClick={() => respond('end', { reason: 'Kết thúc kết nối' })}>Kết thúc kết nối</Button>
               </>}
             </div>
           </div>;
@@ -432,7 +433,7 @@ export function Roommates() {
 }
 
 export function Profile() {
-  const { data, role, me, person, openDialog, execute, run, saveProfile, revokeSession, logout } = useApp();
+  const { data, role, me, person, openDialog, execute, run, saveProfile, isPending, revokeSession, logout } = useApp();
   const [saving, setSaving] = useState(false), [error, setError] = useState('');
   const p = person(me), verification = data.verifications.find(v => v.userId === me);
   const save = async e => {
@@ -443,7 +444,7 @@ export function Profile() {
   const settings = e => {
     e.preventDefault(); const values = Object.fromEntries(new FormData(e.currentTarget));
     const body = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([k, v]) => [k, v === 'true']));
-    if (Object.keys(body).length) run(() => execute(() => send('/me/notification-settings', body, 'PATCH')));
+    if (Object.keys(body).length) run(() => execute(() => send('/me/notification-settings', body, 'PATCH'), { key: 'notification-settings', refresh: false }));
   };
   return <><PageHeader title="Tài khoản của bạn" description="Thông tin cá nhân và phiên đăng nhập." /><div className="profile-grid"><section><div className="profile-identity"><Avatar id={me} /><div><h2>{p.name}</h2><p>{ROLES[role]} · Thành viên trọDay</p></div></div><div className="flat-surface padded"><h3 className="small-title">Thông tin cá nhân</h3><form className="form-grid" onSubmit={save}><Field label="Họ và tên"><input name="fullName" defaultValue={p.name} required maxLength={150} /></Field><Field label="Số điện thoại"><input value={p.phoneNumber || ''} readOnly /></Field><Field label="Email"><input value={p.email || ''} readOnly /></Field>
     <Field label="Giới tính">
@@ -453,5 +454,5 @@ export function Profile() {
         {personalGenderChoices.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
     </Field>
-    <Field label="Địa chỉ"><input name="address" defaultValue={p.address || ''} /></Field><Field label="Nghề nghiệp"><input name="occupation" defaultValue={p.occupation || ''} /></Field><Field label="Trường học"><input name="university" defaultValue={p.university || ''} /></Field><Field label="Giới thiệu" full><textarea name="bio" defaultValue={p.bio || ''} /></Field>{error && <p className="form-error" role="alert">{error}</p>}<div className="field full"><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></form></div></section><aside><Section title="Xác minh tài khoản"><div className="subtle-panel"><Badge status={verification?.status || 'DRAFT'} /><Button onClick={() => openDialog('identity')}>Xem hồ sơ xác minh</Button></div></Section><Section title="Thông báo"><form className="flat-surface padded stack" onSubmit={settings}>{[['inAppEnabled', 'Trong ứng dụng'], ['emailEnabled', 'Qua email'], ['pushEnabled', 'Thông báo đẩy']].map(([key, label]) => <Field label={label} key={key}><select name={key} defaultValue=""><option value="">Không thay đổi</option><option value="true">Bật</option><option value="false">Tắt</option></select></Field>)}<Button type="submit">Lưu lựa chọn thông báo</Button></form></Section><Section title="Phiên đăng nhập"><div className="flat-surface padded">{data.sessions.filter(s => !s.revokedAt).map(s => <div className="list-row" key={s.id}><div><strong>{s.isCurrent ? 'Phiên hiện tại' : `Phiên #${s.id}`}</strong><small>Tạo ngày {dateLabel(s.createdAt)}</small><small>Hết hạn {dateLabel(s.expiresAt)}</small></div><Button variant="small" onClick={() => revokeSession(s)}>Thu hồi</Button></div>)}</div></Section><Button className="profile-signout" onClick={logout}>Đăng xuất</Button></aside></div></>;
+    <Field label="Địa chỉ"><input name="address" defaultValue={p.address || ''} /></Field><Field label="Nghề nghiệp"><input name="occupation" defaultValue={p.occupation || ''} /></Field><Field label="Trường học"><input name="university" defaultValue={p.university || ''} /></Field><Field label="Giới thiệu" full><textarea name="bio" defaultValue={p.bio || ''} /></Field>{error && <p className="form-error" role="alert">{error}</p>}<div className="field full"><Button type="submit" variant="primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></form></div></section><aside><Section title="Xác minh tài khoản"><div className="subtle-panel"><Badge status={verification?.status || 'DRAFT'} /><Button onClick={() => openDialog('identity')}>Xem hồ sơ xác minh</Button></div></Section><Section title="Thông báo"><form className="flat-surface padded stack" onSubmit={settings}>{[['inAppEnabled', 'Trong ứng dụng'], ['emailEnabled', 'Qua email'], ['pushEnabled', 'Thông báo đẩy']].map(([key, label]) => <Field label={label} key={key}><select name={key} defaultValue=""><option value="">Không thay đổi</option><option value="true">Bật</option><option value="false">Tắt</option></select></Field>)}<Button type="submit">Lưu lựa chọn thông báo</Button></form></Section><Section title="Phiên đăng nhập"><div className="flat-surface padded">{data.sessions.filter(s => !s.revokedAt).map(s => <div className="list-row" key={s.id}><div><strong>{s.isCurrent ? 'Phiên hiện tại' : `Phiên #${s.id}`}</strong><small>Tạo ngày {dateLabel(s.createdAt)}</small><small>Hết hạn {dateLabel(s.expiresAt)}</small></div><Button variant="small" disabled={isPending('session:' + s.id)} onClick={() => revokeSession(s)}>Thu hồi</Button></div>)}</div></Section><Button className="profile-signout" onClick={logout}>Đăng xuất</Button></aside></div></>;
 }
