@@ -107,7 +107,7 @@ function ListingEditor({ post, initialRoomId, houses, rooms, save }) {
 
 function DialogContent() {
   const app = useApp();
-  const { data, dialog: d, role, me, person, room, house, contract, upsert, decide, navigate, closeDialog, openDialog, execute, run, logout } = app;
+  const { data, dialog: d, role, me, person, room, house, contract, upsert, saveResult, saveRoomSetting, decide, navigate, closeDialog, openDialog, execute, run, logout } = app;
   const save = (collection, item, values) => upsert(collection, { ...item, ...values });
   const houses = ownHouses(data, me), rooms = ownRooms(data, me);
   switch (d.type) {
@@ -143,7 +143,7 @@ function DialogContent() {
     }
     case 'service-price': {
       const s = data.services.find(s => s.id === d.serviceId), entry = data.roomServices.find(x => x.roomId === d.roomId && x.serviceId === d.serviceId);
-      return <Editor title={`Giá riêng · ${s?.name}`} initial={{ price: entry?.override ?? s?.price }} fields={[number('price', 'Đơn giá riêng (đ)')]} onSubmit={v => execute(() => send(`/rooms/${d.roomId}/service-settings/${d.serviceId}`, { active: true, unitPriceOverride: v.price }, 'PUT'))}><Button onClick={() => run(async () => { await execute(() => send(`/rooms/${d.roomId}/service-settings/${d.serviceId}`, { unitPriceOverride: null }, 'PUT')); closeDialog(); })}>Dùng lại giá của nhà</Button></Editor>;
+      return <Editor title={`Giá riêng · ${s?.name}`} initial={{ price: entry?.override ?? s?.price }} fields={[number('price', 'Đơn giá riêng (đ)')]} onSubmit={v => saveRoomSetting(d.roomId, d.serviceId, { active: true, unitPriceOverride: v.price })}><Button onClick={() => run(async () => { await saveRoomSetting(d.roomId, d.serviceId, { unitPriceOverride: null }); closeDialog(); })}>Dùng lại giá của nhà</Button></Editor>;
     }
     case 'listing': {
       const post = data.posts.find(p => p.id === d.id);
@@ -195,8 +195,8 @@ function DialogContent() {
     case 'review-change': return <ChangeReview />;
     case 'cancel-change': return <Editor title="Rút đề nghị điều chỉnh" fields={[text('reason', 'Lý do', { type: 'textarea', full: true, required: false })]} onSubmit={v => execute(() => send(`/contract-change-requests/${d.id}/cancel`, v))} submitLabel="Rút đề nghị" />;
     case 'approve-join': return <Editor title="Duyệt yêu cầu thêm người" onSubmit={() => decide('joinRequests', d.id, { status: 'APPROVED' })} submitLabel="Duyệt yêu cầu"><p>Chỉ duyệt khi các bên đã đồng ý và phòng còn đủ sức chứa.</p></Editor>;
-    case 'complete-join': return <Editor title="Xác nhận đã vào ở" onSubmit={() => execute(() => send(`/occupant-join-requests/${d.id}/complete`))} submitLabel="Xác nhận đã vào ở"><p>Xác nhận khi người được mời đã đến ở thực tế.</p></Editor>;
-    case 'cancel-join-hold': return <Editor title="Hủy giữ chỗ" fields={[text('reason', 'Lý do hủy', { type: 'textarea', full: true })]} onSubmit={v => execute(() => send(`/occupant-join-requests/${d.id}/cancel-hold`, v))} submitLabel="Hủy giữ chỗ" />;
+    case 'complete-join': return <Editor title="Xác nhận đã vào ở" onSubmit={() => execute(() => send(`/occupant-join-requests/${d.id}/complete`), { key: 'joinRequests:' + d.id })} submitLabel="Xác nhận đã vào ở"><p>Xác nhận khi người được mời đã đến ở thực tế.</p></Editor>;
+    case 'cancel-join-hold': return <Editor title="Hủy giữ chỗ" fields={[text('reason', 'Lý do hủy', { type: 'textarea', full: true })]} onSubmit={v => saveResult('joinRequests', () => send(`/occupant-join-requests/${d.id}/cancel-hold`, v), d)} submitLabel="Hủy giữ chỗ" />;
     case 'join': {
       const c = contract(d.id);
       if (role !== 'tenant' || c?.status !== 'ACTIVE' || c.tenantId !== me || c.end < day()) return <Unavailable title="Thêm người ở ghép">Cần hợp đồng đang hiệu lực và quyền đại diện để gửi lời mời.</Unavailable>;
@@ -211,7 +211,7 @@ function DialogContent() {
         const contact = v.applicantContact.trim();
         if (Boolean(v.applicantId) === Boolean(contact)) throw new Error('Chọn một kết nối hoặc nhập email/số điện thoại đăng nhập.');
         if (v.message.length > 2000) throw new Error('Lời nhắn dài tối đa 2.000 ký tự.');
-        return execute(() => send('/occupant-join-requests', {
+        return saveResult('joinRequests', () => send('/occupant-join-requests', {
           contractId: c.id, ...(contact ? { applicantContact: contact } : { applicantId: v.applicantId }),
           plannedMoveInDate: v.plannedMoveInDate, message: v.message, representativeConsent: true,
         }));
@@ -231,25 +231,25 @@ function DialogContent() {
         beforeFields={<p className="muted">Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy.</p>}
         onSubmit={async values => {
           const body = roomSearchProfileBody(values);
-          await execute(() => send(roomSearchProfilePath, body, 'PUT'));
+          await execute(() => send(roomSearchProfilePath, body, 'PUT'), { refresh: false });
           await d.onApply();
         }} />;
     }
     case 'roommate-profile':
     case 'lifestyles':
       return <Frame title={data.roommateProfile ? 'Sửa hồ sơ ở ghép' : 'Tạo hồ sơ ở ghép'}><RoommateProfileForm /></Frame>;
-    case 'chat-settings': return <Editor title="Thông báo hội thoại" fields={[select('muted', 'Thông báo tin nhắn mới', [['', 'Không thay đổi'], ['true', 'Tắt thông báo'], ['false', 'Bật thông báo']], { required: false })]} onSubmit={v => v.muted === '' ? Promise.resolve() : execute(() => send(`/conversations/${d.id}/preferences`, { muted: v.muted === 'true' }, 'PATCH'))} />;
+    case 'chat-settings': return <Editor title="Thông báo hội thoại" fields={[select('muted', 'Thông báo tin nhắn mới', [['', 'Không thay đổi'], ['true', 'Tắt thông báo'], ['false', 'Bật thông báo']], { required: false })]} onSubmit={v => v.muted === '' ? Promise.resolve() : execute(() => send(`/conversations/${d.id}/preferences`, { muted: v.muted === 'true' }, 'PATCH'), { refresh: false })} />;
     case 'review': return <Editor title="Đánh giá phòng đã thuê" fields={[select('rating', 'Mức độ hài lòng', [5, 4, 3, 2, 1].map(n => [n, `${n} / 5`])), text('content', 'Chia sẻ trải nghiệm', { type: 'textarea', full: true })]} onSubmit={v => execute(() => send('/reviews', { ...v, rating: Number(v.rating), roomId: d.roomId, contractId: d.contractId, roomTenantId: d.memberId }))} submitLabel="Gửi đánh giá" />;
     case 'moderate-review': return <Editor title="Ẩn đánh giá" fields={[text('reason', 'Lý do ẩn', { type: 'textarea', full: true })]} onSubmit={v => execute(() => send(`/admin/reviews/${d.id}/moderation`, { decision: 'HIDE', reason: v.reason }))} />;
     case 'roommate-person': {
       const p = data.roommateProfiles[d.id], receiver = p?.tenantId;
       if (!receiver) return <Unavailable title={`Hồ sơ #${d.id}`}>Chưa có thông tin tài khoản để gửi lời mời kết nối. {p?.location} · {money(p?.budgetMin)} — {money(p?.budgetMax)}.</Unavailable>;
-      return <Editor title={p.displayName || person(receiver).name} fields={[text('message', 'Lời chào', { type: 'textarea', full: true })]} onSubmit={async v => { await execute(() => send('/roommate-requests', { ...v, receiverId: receiver, ...(p.housingStatus === 'IN_SYSTEM' ? { targetContractId: p.targetContractId } : {}), scenario: p.housingStatus === 'IN_SYSTEM' ? 'JOIN_SYSTEM_ROOM' : p.housingStatus === 'EXTERNAL' ? 'JOIN_EXTERNAL_HOME' : 'SEARCH_TOGETHER' })); navigate('roommates', 'outgoing'); }} submitLabel="Gửi lời mời" />;
+      return <Editor title={p.displayName || person(receiver).name} fields={[text('message', 'Lời chào', { type: 'textarea', full: true })]} onSubmit={async v => { await execute(() => send('/roommate-requests', { ...v, receiverId: receiver, ...(p.housingStatus === 'IN_SYSTEM' ? { targetContractId: p.targetContractId } : {}), scenario: p.housingStatus === 'IN_SYSTEM' ? 'JOIN_SYSTEM_ROOM' : p.housingStatus === 'EXTERNAL' ? 'JOIN_EXTERNAL_HOME' : 'SEARCH_TOGETHER' }), { refresh: false }); navigate('roommates', 'outgoing'); }} submitLabel="Gửi lời mời" />;
     }
     case 'share-post': {
       const invites = data.roommateInvites.filter(i => i.status === 'ACCEPTED');
       if (!invites.length) return <Unavailable title="Chia sẻ phòng">Hãy kết nối với một người bạn ở ghép trước.</Unavailable>;
-      return <Editor title="Chia sẻ phòng cho bạn ghép" fields={[select('inviteId', 'Gửi cho', options(invites, i => person(i.senderId === me ? i.receiverId : i.senderId).name))]} onSubmit={v => execute(async () => { const c = await send(`/roommate-requests/${v.inviteId}/conversation`); return send(`/conversations/${c.id}/post-shares`, { postId: d.postId, clientMessageKey: crypto.randomUUID() }); })} submitLabel="Chia sẻ phòng" />;
+      return <Editor title="Chia sẻ phòng cho bạn ghép" fields={[select('inviteId', 'Gửi cho', options(invites, i => person(i.senderId === me ? i.receiverId : i.senderId).name))]} onSubmit={v => execute(async () => { const c = await send(`/roommate-requests/${v.inviteId}/conversation`); return send(`/conversations/${c.id}/post-shares`, { postId: d.postId, clientMessageKey: crypto.randomUUID() }); }, { refresh: false })} submitLabel="Chia sẻ phòng" />;
     }
     case 'report': return <Editor title="Báo cáo tin đăng" fields={[text('reason', 'Nội dung cần kiểm tra', { type: 'textarea', full: true })]} onSubmit={v => save('reports', null, { ...v, postId: d.postId })} submitLabel="Gửi báo cáo" />;
     case 'resolve-report': return <Editor title="Xử lý báo cáo" fields={[select('decision', 'Hướng xử lý', [['INVESTIGATE', 'Tiếp nhận điều tra'], ['RESOLVE', 'Đã giải quyết'], ['DISMISS', 'Không đủ căn cứ']]), text('resolution', 'Kết luận', { type: 'textarea', full: true })]} onSubmit={v => execute(() => send(`/admin/reports/${d.id}/decision`, v))} />;
@@ -277,7 +277,7 @@ function DialogContent() {
 }
 
 function ViewingEditor() {
-  const { data, dialog: d, role, me, house, room, person, execute } = useApp();
+  const { data, dialog: d, role, me, house, room, person, saveResult } = useApp();
   const [selection, setSelection] = useState({ houseId: '', roomId: '', conversationId: '' });
   const requestKey = useRef(crypto.randomUUID());
   const landlord = role === 'landlord';
@@ -332,7 +332,7 @@ function ViewingEditor() {
       text('notes', 'Lời nhắn', { required: false, type: 'textarea', maxLength: 2000, full: true }),
     ]} onSubmit={v => {
     if (Date.parse(`${v.date}T${v.time}:00+07:00`) <= Date.now()) throw new Error('Chọn thời gian hẹn trong tương lai.');
-    return execute(async () => {
+    return saveResult(landlord ? 'viewings' : 'viewingProposals', async () => {
       const c = post ? await send('/conversations/room-inquiries', { postId: post.id }) : candidates.find(x => x.id === (picking ? viewer?.id : v.contextId));
       const users = c?.users || c?.participants?.map(p => id(p.userId));
       if (users?.length !== 2 || !users.includes(me) || (post && id(c.roomId) !== post.roomId)) throw new Error('Không tìm được hội thoại phù hợp với phòng này.');
@@ -594,7 +594,7 @@ function InvoiceEditor() {
 }
 
 function NewInvoiceEditor() {
-  const { data, me, room, execute, route } = useApp();
+  const { data, me, room, saveResult, route } = useApp();
   const contracts = data.contracts.filter(c => c.ownerId === me && c.status === 'ACTIVE');
   const activeHouses = new Set(contracts.map(c => c.houseId));
   const houses = ownHouses(data, me)
@@ -664,7 +664,7 @@ function NewInvoiceEditor() {
     if (!preview || !payer || !complete) throw new Error('Hãy chọn người thanh toán và nhập các chỉ số hợp lệ.');
     if (extras.some(i => !i.name.trim() || i.quantity <= 0 || i.price < 0)) throw new Error('Kiểm tra các khoản thu khác.');
     const manual = extras.map(i => ({ type: 'OTHER', name: i.name, unit: 'lần', quantity: i.quantity, unitPrice: i.price }));
-    return execute(() => send('/invoices', {
+    return saveResult('invoices', () => send('/invoices', {
       contractId, billingPeriod: period, dueDate: values.due, payerRoomTenantId: payer.id,
       previewVersion: preview.previewVersion, items: [...automaticLines, ...manual],
     }));
@@ -724,7 +724,7 @@ function NewInvoiceEditor() {
 }
 
 function SavedInvoiceEditor({ invoice }) {
-  const { data, dialog, me, room, execute, upsert } = useApp();
+  const { data, dialog, me, room, saveResult, upsert } = useApp();
   const contract = data.contracts.find(c => c.id === invoice.contractId && c.ownerId === me && c.status === 'ACTIVE');
   const [items, setItems] = useState(() => invoice.items.map(item => {
     if (item.calculationMethod !== 'METERED') return item;
@@ -743,10 +743,10 @@ function SavedInvoiceEditor({ invoice }) {
       throw new Error('Kiểm tra các khoản thu của hóa đơn.');
     }
     if (dialog.replacement) {
-      return execute(() => send(`/invoices/${invoice.id}/replacements`, {
+      return saveResult('invoices', () => send(`/invoices/${invoice.id}/replacements`, {
         dueDate: values.due,
         items: items.map(item => ({ ...item, unitPrice: item.price })),
-      }));
+      }), invoice);
     }
     return upsert('invoices', { ...invoice, ...values, items });
   };

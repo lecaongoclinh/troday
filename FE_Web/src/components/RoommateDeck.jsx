@@ -139,18 +139,35 @@ export function RoommateDeck({ profiles, edit }) {
     try {
       const animation = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? null : new Promise(resolve => setTimeout(resolve, swipeExitDuration));
-      const result = await execute(() => send(`/roommate-matches/${profile.id}/feedback`,
-        roommateSwipeBody(suitable, profile.feedbackRevision), 'PUT'), { refreshInBackground: true });
+      const submission = execute(() => send(`/roommate-matches/${profile.id}/feedback`,
+        roommateSwipeBody(suitable, profile.feedbackRevision), 'PUT'), {
+        key: 'vote:' + profile.id, refresh: suitable ? 'invites' : false,
+        update(prev) {
+          const profiles = { ...prev.roommateProfiles };
+          if (profiles[profile.id]?.feedbackRevision !== profile.feedbackRevision) return prev;
+          if (suitable) profiles[profile.id] = { ...profiles[profile.id], liked: true };
+          else delete profiles[profile.id];
+          return { ...prev, roommateProfiles: profiles };
+        },
+      }).then(result => ({ result }), error => ({ error }));
       await animation;
       setDismissed(reviewed => new Set([...reviewed, profile.feedbackRevision]));
       setNextRevision(available.find(candidate => candidate.feedbackRevision !== profile.feedbackRevision)?.feedbackRevision ?? null);
-      if (suitable) notify(roommateSwipeMessage(result));
-    } catch (error) {
-      setError(error.message);
-    } finally {
       pending.current = false;
       setOffset(0);
       setSaving(null);
+      const { result, error } = await submission;
+      if (error) throw error;
+      if (suitable) notify(roommateSwipeMessage(result));
+    } catch (error) {
+      setDismissed(reviewed => {
+        const next = new Set(reviewed);
+        next.delete(profile.feedbackRevision);
+        return next;
+      });
+      setNextRevision(profile.feedbackRevision);
+      setError(error.message);
+      notify(error.message);
     }
   }
 

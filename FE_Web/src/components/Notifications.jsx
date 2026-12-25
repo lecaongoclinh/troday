@@ -46,48 +46,51 @@ function NotificationCard({ item, role, busy, onOpen }) {
 }
 
 export default function Notifications() {
-  const { data, role, busy, navigate, execute } = useApp();
+  const { data, role, isPending, navigate, execute } = useApp();
   const [error, setError] = useState('');
   const [items, setItems] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [retry, setRetry] = useState(0);
   const list = useRef(null);
-  const pending = useRef(false);
-  // While open, follow the screen snapshot refreshed by mutations and events.
+  const pending = useRef(new Set());
+  // Reconcile only the open notification list, without replacing unrelated page data.
   useEffect(() => {
     const controller = new AbortController();
     setLoadError(null);
     loadNotifications(controller.signal).then(rows => {
-      if (!controller.signal.aborted) setItems(rows);
+      if (!controller.signal.aborted && !pending.current.size) setItems(rows);
     }).catch(err => {
       if (!controller.signal.aborted) setLoadError(err);
     });
     return () => controller.abort();
-  }, [data, retry]);
+  }, [data.notifications, retry]);
 
-  async function submit(action) {
-    if (pending.current) return;
-    pending.current = true;
+  async function markRead(item, view) {
+    const key = item?.id ?? 'all';
+    if (pending.current.has(key) || pending.current.has('all') || (!item && pending.current.size)) return;
+    if (item?.read) return navigate(view, item.resourceType === 'OCCUPANT_JOIN_REQUEST' ? null : item.resourceId);
+    pending.current.add(key);
+    const ids = new Set(items.filter(row => !row.read && (!item || item.id === row.id)).map(row => row.id));
+    const mark = read => setItems(rows => rows.map(row => ids.has(row.id) ? { ...row, read } : row));
+    const changeCount = delta => prev => ({ ...prev, notificationsUnread: Math.max(0, (prev.notificationsUnread ?? 0) + delta) });
     setError('');
     try {
-      await action();
+      await execute(() => {
+        mark(true);
+        return item ? patchRecord('notifications', item, { read: true }) : send('/me/notifications/read-all');
+      }, {
+        key: item ? 'notice:' + item.id : 'notice:all', refresh: false,
+        optimistic: changeCount(-ids.size), rollback: changeCount(ids.size),
+      });
+      if (view && list.current) navigate(view, item.resourceType === 'OCCUPANT_JOIN_REQUEST' ? null : item.resourceId);
     } catch (e) {
+      mark(false);
       setError(e.message || 'Chưa đánh dấu được thông báo đã đọc.');
     } finally {
-      pending.current = false;
+      pending.current.delete(key);
+      if (!view && item && !pending.current.size) setRetry(n => n + 1);
     }
   }
-
-  function open(item, view) {
-    return submit(async () => {
-      if (!item.read) await execute(() => patchRecord('notifications', item, { read: true }));
-      if (view && list.current) {
-        navigate(view, item.resourceType === 'OCCUPANT_JOIN_REQUEST' ? null : item.resourceId);
-      }
-    });
-  }
-
-  const readAll = () => submit(() => execute(() => send('/me/notifications/read-all')));
 
   if (loadError) return <Empty icon="bell" title="Chưa tải được thông báo"
     action={<Button onClick={() => setRetry(n => n + 1)}>Thử lại</Button>}>{loadError.message}</Empty>;
@@ -97,11 +100,11 @@ export default function Notifications() {
   return <>
     <div className="notification-tools">
       <span role="status">{unread ? `${unread} thông báo chưa đọc` : 'Đã đọc tất cả thông báo'}</span>
-      {unread > 0 && <Button variant="text-button" icon="check" disabled={busy} onClick={readAll}>Đọc tất cả</Button>}
+      {unread > 0 && <Button variant="text-button" icon="check" disabled={items.some(item => isPending('notice:' + item.id))} onClick={() => markRead()}>Đọc tất cả</Button>}
     </div>
     {error && <div className="notification-error" role="alert">{error}</div>}
     <ul ref={list} className="notification-list" aria-label="Danh sách thông báo">
-      {items.map(item => <NotificationCard key={item.id} item={item} role={role} busy={busy} onOpen={open} />)}
+      {items.map(item => <NotificationCard key={item.id} item={item} role={role} busy={isPending('notice:all') || isPending('notice:' + item.id)} onOpen={markRead} />)}
     </ul>
   </>;
 }

@@ -106,7 +106,7 @@ function ResidentList({ house }) {
       .then(response => { if (!signal.aborted) setMembers(list(response).map(memberData)); })
       .catch(e => { if (!signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [house.id, data, retry]);
+  }, [house.id, data.contracts, retry]);
 
   const rows = filterResidents(house, members || [], status, search);
   const pages = Math.ceil(rows.length / size);

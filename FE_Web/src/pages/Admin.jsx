@@ -73,7 +73,7 @@ export function PostReviewDetail() {
 }
 
 export function Templates() {
-  const { data, patch, openDialog } = useApp();
+  const { data, patch, isPending, openDialog } = useApp();
   const resultsRef = useRef(null);
   return <div className="templates-page">
     <PageHeader title="Mẫu hợp đồng" description="Thống nhất thỏa thuận, rõ ràng quyền lợi của mỗi bên.">
@@ -90,7 +90,7 @@ export function Templates() {
         </Badge> },
         { actions: true, render: t => <div className="table-actions">
           <Button variant="small" onClick={() => openDialog('template', { id: t.id })}>Xem / sửa</Button>
-          <Button variant="small" onClick={() => patch('templates', t.id, { active: !t.active })}>
+          <Button variant="small" disabled={isPending('templates:' + t.id)} onClick={() => patch('templates', t.id, { active: !t.active })}>
             {t.active ? 'Ngừng dùng' : 'Bật'}
           </Button>
         </div> },
