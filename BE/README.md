@@ -46,9 +46,9 @@ mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE database/seed
 python database/seed/install_demo_files.py
 ```
 
-**Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 35 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
+**Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 36 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
 
-**Kết quả trên CSDL mới** gồm 160 tài khoản, 68 nhà, 134 phòng, 94 tin với 407 ảnh, 88 hồ sơ tìm trọ, 87 hồ sơ ở ghép, 44 hợp đồng, 45 phiên bản và 166 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
+**Kết quả trên CSDL mới** gồm 160 tài khoản, 68 nhà, 134 phòng, 94 tin với 407 ảnh, 88 hồ sơ tìm trọ, 87 hồ sơ ở ghép, 43 hợp đồng, 44 phiên bản và 166 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
 
 **Tệp đính kèm.** Lệnh Python 3 tạo 154 bản của cùng một PDF minh họa trong `BE/uploads`, khớp kích thước và SHA-256 trong SQL. Khi BE dùng kho tệp riêng, thêm `--root "đường dẫn FILE_STORAGE_ROOT"`. Script giữ nguyên các tệp có sẵn. Chỉ cần bước này để mở các PDF trên ứng dụng.
 
@@ -59,7 +59,7 @@ Tệp dữ liệu dùng một giao dịch với FK và trigger bật, tự khôi
 | `admin@troday.example` | Nguyễn Thị Diệu Hương | Duyệt tin, xét hồ sơ và xử lý báo cáo |
 | `landlord01@troday.example` | Nguyễn Văn Tấn | Quản lý nhà An Nhiên, hợp đồng, dịch vụ, thu tiền theo nhà và duyệt lịch xem A303 |
 | `landlord06@troday.example` | Võ Thị Kim Oanh | Xét yêu cầu thêm người ở phòng Phạm Như Xương |
-| `tenant01@troday.example` | Nguyễn Minh An | Đại diện phòng Thành Thái, có lời mời đến/đi, chat chủ trọ và bạn ghép, lịch xem, hợp đồng chờ xác nhận và hóa đơn |
+| `tenant01@troday.example` | Nguyễn Minh An | Đại diện phòng Thành Thái, có lời mời đến/đi, chat chủ trọ và bạn ghép, lịch xem và hóa đơn, chỉ có hợp đồng Thành Thái đang hiệu lực |
 | `tenant04@troday.example` | Phạm Thu Hà | Tìm phòng ở ghép tại Tân Phú, có lịch xem và hội thoại |
 | `tenant13@troday.example` | Võ Đức Thành | Yêu cầu gia hạn hợp đồng tại Tương Mai |
 | `tenant25@troday.example` | Nguyễn Hải Yến | Kết nối ở ghép tại Hòa Khánh, đã gửi yêu cầu thêm người |

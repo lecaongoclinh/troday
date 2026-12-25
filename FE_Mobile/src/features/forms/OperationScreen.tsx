@@ -69,6 +69,7 @@ export function OperationScreen({
             useApp();
     const newInvoice = e.id === "API-147";
     const newContract = e.id === "API-103";
+    const editingContract = e.id === "API-107";
     const paperContract = e.id === "API-113";
     const invitingRoommate = e.id === "API-118";
     const houseForm = e.id === "API-030" || e.id === "API-032";
@@ -158,7 +159,12 @@ export function OperationScreen({
         .filter(item => item.createdById === user?.id && item.status === "COMPLETED" && item.rentalDecision === "AGREED") : [];
     const viewing = values.viewingId === undefined ? eligibleViewings[0] : eligibleViewings.find(item => item.id === values.viewingId);
     const viewingId = typeof viewing?.id === "string" ? viewing.id : undefined;
-    const roomId = typeof viewing?.roomId === "string" ? viewing.roomId : inviteRoomId;
+    const draftContract = useApi(editingContract && params.contractId ? 102 : null,
+        { params: { contractId: String(params.contractId ?? "") } });
+    const draftData = draftContract.result?.data;
+    const draftRoomId = isRecord(draftData) && draftData.id === params.contractId && typeof draftData.roomId === "string"
+        ? draftData.roomId : undefined;
+    const roomId = editingContract ? draftRoomId : typeof viewing?.roomId === "string" ? viewing.roomId : inviteRoomId;
     const roomDetail = useApi(roomId ? 46 : null, { params: { roomId: roomId ?? "" } });
     const contractRoom = isRecord(roomDetail.result?.data) && roomDetail.result.data.id === roomId ? roomDetail.result.data : undefined;
     const contractRent = !roomDetail.error && typeof contractRoom?.rentAmount === "string" ? contractRoom.rentAmount : undefined;
@@ -302,6 +308,7 @@ export function OperationScreen({
         if (newContract) {
             form = { ...values, viewingId, rentAmount: contractRent, templateId: activeTemplateId || undefined, content: contractTerms };
         }
+        if (editingContract) form = { ...values, rentAmount: contractRent };
         if (invitingRoommate) {
             form = { ...values, contractId: inviteContract?.id, plannedMoveInDate: moveInDate, representativeConsent: true };
         }
@@ -376,7 +383,8 @@ export function OperationScreen({
     }
     async function submit(body: RecordValue) {
         if (attempt.current.busy) return;
-        if (newContract && (body.viewingId !== viewingId || body.rentAmount !== contractRent)) {
+        if ((newContract && body.viewingId !== viewingId) ||
+            ((newContract || editingContract) && body.rentAmount !== contractRent)) {
             setConfirm(undefined);
             setError(new ApiError("Thông tin lịch xem hoặc giá phòng vừa thay đổi. Vui lòng kiểm tra lại hợp đồng."));
             return;
@@ -636,6 +644,10 @@ export function OperationScreen({
                     </>
             )}
             {!acceptingViewing && !newContract && !invitingRoommate && <View style={ui.card}>
+                {editingContract && (draftContract.error ? <ErrorState error={draftContract.error} retry={draftContract.refresh} />
+                    : roomDetail.error ? <ErrorState error={roomDetail.error} retry={roomDetail.refresh} />
+                    : contractRent === undefined ? <Loading />
+                    : <Text style={ui.text}>Tiền phòng / tháng · {money(contractRent)}</Text>)}
                 {newListing && (listingCatalog.error ? <ErrorState error={listingCatalog.error} retry={listingCatalog.refresh} />
                     : !listingCatalog.result ? <Loading />
                     : <ListingRoomPicker houses={houses} house={listing.house} room={listing.room}
@@ -647,6 +659,7 @@ export function OperationScreen({
                         fields={formFields.filter(
                             (f) =>
                                 !route.params.lockedFields?.includes(f.name) &&
+                                !(editingContract && f.name === "rentAmount") &&
                                 !(newListing && f.name === "roomId") &&
                                 !(paperContract && f.name === "serviceTerms") &&
                                 !(houseForm && ["provinceCode", "localityCode", "areaLabel"].includes(f.name)) &&
@@ -831,6 +844,7 @@ export function OperationScreen({
                     (newListing && !listingReady) ||
                     (paperContract && !!values.roomId && !Array.isArray(values.serviceTerms)) ||
                     (newContract && (!viewingId || contractRent === undefined || Boolean(viewingList.error) || waitingForTemplates)) ||
+                    (editingContract && (!draftRoomId || contractRent === undefined || Boolean(draftContract.error))) ||
                     (invitingRoommate && (!inviteContract || Boolean(inviteContractList.error)))
                 }
                 onPress={prepare}

@@ -318,7 +318,7 @@ INSERT INTO d_guard SELECT 'no_overlap',COUNT(*)=0 FROM d_chats x JOIN room_view
  AND a.status='SCHEDULED' AND a.starts_at<x.starts+INTERVAL 30 MINUTE AND a.ends_at>x.starts;
 UPDATE d_chats SET opened=LEAST(TIMESTAMP(@d_now)-INTERVAL (175-slot) HOUR,starts-INTERVAL 1 DAY);
 -- Khi nạp lại giữa tuần, không để đề nghị chờ xử lý ở giờ đã qua.
-UPDATE d_visits v JOIN d_chats x ON x.slot=v.slot SET v.state=IF(x.starts+INTERVAL 30 MINUTE<=@d_now,'COMPLETED','SCHEDULED'),
+UPDATE d_visits v JOIN d_chats x ON x.slot=v.slot SET v.state=IF(x.starts<=@d_now,'COMPLETED','SCHEDULED'),
  v.reply='Tôi xác nhận lịch. Hẹn gặp bạn tại cổng nhà trọ.'
 WHERE x.starts<=@d_now+INTERVAL 1 MINUTE;
 INSERT INTO room_search_profiles(tenant_id,details)
@@ -360,7 +360,7 @@ INSERT INTO room_viewing_requests(room_id,house_id,conversation_id,tenant_id,cre
     attendance_confirmed_by_id,attendance_confirmed_at,rental_decision,rental_decided_by_id,rental_decided_at,
     cancelled_at,cancelled_by_id,cancellation_reason,created_at)
 SELECT x.room_id,x.house_id,x.chat_id,x.tenant_id,x.owner_id,x.starts,x.starts + INTERVAL 30 MINUTE,v.notes,v.state,
-    IF(v.state='COMPLETED',x.owner_id,NULL),IF(v.state='COMPLETED',x.starts + INTERVAL 30 MINUTE,NULL),'WAITING',
+    IF(v.state='COMPLETED',x.owner_id,NULL),IF(v.state='COMPLETED',LEAST(x.starts + INTERVAL 30 MINUTE,@d_now),NULL),'WAITING',
     NULL,NULL,NULL,NULL,NULL,
     x.opened + INTERVAL 20 MINUTE
 FROM d_chats x JOIN d_visits v ON v.slot=x.slot WHERE v.state<>'PENDING';

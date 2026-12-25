@@ -5,6 +5,7 @@ TRODAY_TEST_MYSQL=<mysql executable>; TRODAY_TEST_DB_PORT=33572
 TRODAY_ALLOW_TEST_WRITES=1 python -X utf8 -m unittest discover -s tests -v
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
 import datetime as dt
@@ -212,18 +213,96 @@ class Regressions(unittest.TestCase):
         for invalid in [{'name': ''}, {'unit': ''}, {'name': 'x' * 101}, {'calculationMethod': 'UNKNOWN'}]:
             self.assertEqual(422, call(f"/houses/{one['id']}/services", token, {**body, **invalid}, 'POST')[0])
 
-    def test_10_contract_revision_move_in_and_departure(self):
-        user=self.new_user();uid=user['user']['id'];owner=self.owner['user']['id']
-        room_id=int(sql(f"SELECT r.id FROM rooms r JOIN rental_houses h ON h.id=r.house_id WHERE h.landlord_id={owner} AND r.status='AVAILABLE' AND r.max_occupants>=2 AND EXISTS(SELECT id FROM posts WHERE room_id=r.id) AND EXISTS(SELECT id FROM v_effective_house_verifications v WHERE v.house_id=h.id) AND NOT EXISTS(SELECT 1 FROM contracts c WHERE c.room_id=r.id AND c.status IN ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')) LIMIT 1"))
+    def agreed_viewing(self, user, exclude_room=0, landlord=None):
+        uid = user['user']['id']
+        owner = (landlord or self.owner)['user']['id']
+        room_id=int(sql(f"SELECT r.id FROM rooms r JOIN rental_houses h ON h.id=r.house_id WHERE h.landlord_id={owner} AND r.id<>{int(exclude_room)} AND r.status='AVAILABLE' AND r.max_occupants>=2 AND EXISTS(SELECT id FROM posts WHERE room_id=r.id) AND EXISTS(SELECT id FROM v_effective_house_verifications v WHERE v.house_id=h.id) AND NOT EXISTS(SELECT 1 FROM contracts c WHERE c.room_id=r.id AND c.status IN ('DRAFT','PENDING_CONFIRMATION','CONFIRMED','ACTIVE')) LIMIT 1"))
         # A fixture represents an already completed appointment; all triggers remain enabled.
         hid=int(sql(f'SELECT house_id FROM rooms WHERE id={room_id}'))
         post_id=int(sql(f'SELECT id FROM posts WHERE room_id={room_id} LIMIT 1'))
         cid=int(sql(f"INSERT INTO conversations(type,room_id,post_id) VALUES ('ROOM_INQUIRY',{room_id},{post_id});SELECT LAST_INSERT_ID();"))
         sql(f"INSERT INTO conversation_participants(conversation_id,user_id,joined_at) VALUES ({cid},{uid},UTC_TIMESTAMP(6)),({cid},{owner},UTC_TIMESTAMP(6));")
         vid=int(sql(f"INSERT INTO room_viewing_requests(room_id,house_id,conversation_id,tenant_id,created_by_id,starts_at,ends_at,status,attendance_confirmed_by_id,attendance_confirmed_at,rental_decision,rental_decided_by_id,rental_decided_at) VALUES ({room_id},{hid},{cid},{uid},{owner},UTC_TIMESTAMP(6)-INTERVAL 2 HOUR,UTC_TIMESTAMP(6)-INTERVAL 1 HOUR,'COMPLETED',{owner},UTC_TIMESTAMP(6)-INTERVAL 1 HOUR,'AGREED',{uid},UTC_TIMESTAMP(6));SELECT LAST_INSERT_ID();"))
+        return room_id, vid
+
+    def rental_body(self, viewing_id, offset=0):
+        start = TODAY + dt.timedelta(days=offset)
+        rent = sql(f"SELECT r.rent_price FROM rooms r JOIN room_viewing_requests v ON v.room_id=r.id WHERE v.id={viewing_id}")
+        return {'viewingId': viewing_id, 'contractNumber': 'REG-' + uuid.uuid4().hex,
+                'startDate': str(start), 'endDate': str(start + dt.timedelta(days=30)),
+                'rentAmount': rent, 'depositAmount': 0, 'content': 'Terms'}
+
+    def test_contract_tenant_conflicts(self):
+        owner = self.owner['accessToken']
+        room, viewing = self.agreed_viewing(self.tenant)
+        response = call(f'/viewings/{viewing}/contract-impact', owner)
+        self.assertEqual(409, response[0], response[1])
+        self.assertIn('còn hiệu lực', response[1]['detail'])
+        # An active agreement blocks even a future lease with no date overlap.
+        body = self.rental_body(viewing, 900)
+        self.assertEqual(409, call('/contracts', owner, body, 'POST')[0])
+        user = self.new_user()
+        _, other = self.agreed_viewing(user, room)
+        extra = {'fullName': 'Other member', 'tenantId': self.tenant['user']['id']}
+        status, error, _ = call('/contracts', owner, {**self.rental_body(other), 'extraMembers': [extra]}, 'POST')
+        self.assertEqual(409, status, error)
+        self.assertIn('còn hiệu lực', error['detail'])
+        paper = {**body, 'roomId': room, 'paperDocumentFileId': self.upload(self.owner, 'CONTRACT'),
+                 'members': [{**extra, 'representative': True}], 'serviceTerms': []}
+        del paper['viewingId']
+        status, error, _ = call('/contract-imports', owner, paper, 'POST')
+        self.assertEqual(409, status, error)
+        self.assertIn('còn hiệu lực', error['detail'])
+        self.assertEqual('AVAILABLE', sql(f'SELECT status FROM rooms WHERE id={room}'))
+        self.assertEqual('0', sql(f'SELECT COUNT(*) FROM contracts WHERE viewing_id IN ({viewing},{other})'))
+
+    def test_concurrent_contracts_for_same_tenant(self):
+        user = self.new_user()
+        other = data('/auth/login', body={'identifier': 'landlord02@troday.example',
+                                         'password': '123456'}, method='POST')
+        owners = [self.owner['accessToken'], other['accessToken']]
+        first = self.agreed_viewing(user)
+        second = self.agreed_viewing(user, landlord=other)
+        bodies = [self.rental_body(first[1]), self.rental_body(second[1])]
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results = list(workers.map(lambda token, body: call('/contracts', token, body, 'POST'), owners, bodies))
+        self.assertEqual([201, 409], sorted(r[0] for r in results), results)
+        lost = next(i for i, result in enumerate(results) if result[0] == 409)
+        self.assertIn('chờ xác nhận', results[lost][1]['detail'])
+        owner = owners[lost]
+        room, viewing = (first, second)[lost]
+        self.assertEqual('AVAILABLE', sql(f'SELECT status FROM rooms WHERE id={room}'))
+        self.assertEqual(409, call('/contracts', owner, self.rental_body(viewing, 40), 'POST')[0])
+        contract = results[1-lost][1]['data']
+        data(f"/contracts/{contract['id']}/confirm", user['accessToken'],
+             {'revisionId': contract['currentRevisionId']}, 'POST')
+        status, error, _ = call('/contracts', owner, self.rental_body(viewing, 30), 'POST')
+        self.assertEqual(409, status, error)
+        self.assertIn('trùng', error['detail'])
+        next_contract = data('/contracts', owner, self.rental_body(viewing, 31), 'POST')
+        self.assertEqual('PENDING_CONFIRMATION', next_contract['status'])
+        for item, token in [(contract, owners[1-lost]), (next_contract, owner)]:
+            data(f"/contracts/{item['id']}/cancel", token, {'reason': 'Test complete'}, 'POST')
+
+    def test_10_contract_revision_move_in_and_departure(self):
+        user=self.new_user()
+        room_id,vid=self.agreed_viewing(user)
+        impact = data(f'/viewings/{vid}/contract-impact', self.owner['accessToken'])
+        self.assertEqual(Decimal(sql(f'SELECT rent_price FROM rooms WHERE id={room_id}')),
+                         Decimal(str(impact['rentAmount'])))
         template=rows(data('/contract-templates',self.owner['accessToken']))[0]['id']
-        body={'viewingId':vid,'contractNumber':'REG-'+uuid.uuid4().hex,'startDate':str(TODAY),'endDate':str(TODAY+dt.timedelta(days=365)),'rentAmount':1000000,'depositAmount':1000000,'content':'Terms','templateId':template,'extraMembers':[{'fullName':'Later Arrival'}]}
+        body = {**self.rental_body(vid), 'endDate': str(TODAY + dt.timedelta(days=365)),
+                'rentAmount': impact['rentAmount'], 'depositAmount': 123456, 'templateId': template,
+                'extraMembers': [{'fullName': 'Later Arrival'}]}
+        wrong_price = str(Decimal(str(impact['rentAmount'])) + 1)
+        status, error, _ = call('/contracts', self.owner['accessToken'], {**body, 'rentAmount': wrong_price}, 'POST')
+        self.assertEqual(409, status, error)
+        self.assertIn('giá hiện tại', error['detail'])
+        self.assertEqual('AVAILABLE', sql(f'SELECT status FROM rooms WHERE id={room_id}'))
+        self.assertEqual('0', sql(f'SELECT COUNT(*) FROM contracts WHERE viewing_id={vid}'))
         contract=data('/contracts',self.owner['accessToken'],body,'POST');self.assertEqual(2,len(contract['members']))
+        self.assertEqual(Decimal(str(impact['rentAmount'])), Decimal(str(contract['rentAmount'])))
+        self.assertEqual(123456, Decimal(str(contract['depositAmount'])))
         self.assertEqual(str(template),sql('SELECT template_id FROM contract_revisions WHERE id='+str(contract['currentRevisionId'])))
         revision = rows(data(f"/contracts/{contract['id']}/revisions", user['accessToken']))[0]
         self.assertEqual(template, revision['templateId'])
@@ -236,6 +315,8 @@ class Regressions(unittest.TestCase):
         draft=data(f"/contracts/{contract['id']}/revision-requests",user['accessToken'],{'reason':'Change terms','revisionId':initial},'POST')
         self.assertEqual('CANCELLED',sql(f'SELECT status FROM contract_revisions WHERE id={initial}'))
         self.assertEqual(revision['serviceTerms'], draft['serviceTerms'])
+        path = f"/contracts/{contract['id']}/revisions/{draft['id']}"
+        self.assertEqual(409, call(path, self.owner['accessToken'], {'rentAmount': wrong_price}, 'PATCH')[0])
         data(f"/contracts/{contract['id']}/revisions/{draft['id']}",self.owner['accessToken'],{'content':'New terms'},'PATCH')
         data(f"/contracts/{contract['id']}/revisions/{draft['id']}/submit",self.owner['accessToken'],{},'POST')
         self.assertEqual(409,call(f"/contracts/{contract['id']}/confirm",user['accessToken'],{'revisionId':initial},'POST')[0])

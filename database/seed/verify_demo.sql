@@ -5,7 +5,7 @@ SELECT 'Bảng' AS hang_muc, COUNT(*) AS thuc_te, 49 AS voi_mau_moi
 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'
 UNION ALL SELECT 'View',COUNT(*),7 FROM information_schema.views WHERE table_schema=DATABASE()
 UNION ALL SELECT 'Trigger',COUNT(*),36 FROM information_schema.triggers WHERE trigger_schema=DATABASE()
-UNION ALL SELECT 'Procedure',COUNT(*),35 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE'
+UNION ALL SELECT 'Procedure',COUNT(*),36 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE'
 UNION ALL SELECT 'Khóa ngoại',COUNT(*),148 FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()
 UNION ALL SELECT 'CHECK',COUNT(*),81 FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()
 UNION ALL SELECT 'Tài khoản',COUNT(*),160 FROM users
@@ -18,12 +18,12 @@ WHERE COALESCE(TRIM(content),'')='' OR REGEXP_LIKE(content,
 UNION ALL SELECT 'Hồ sơ tìm trọ',COUNT(*),88 FROM room_search_profiles
 UNION ALL SELECT 'Mô tả phòng mong muốn khác nhau',COUNT(DISTINCT NULLIF(TRIM(details->>'$.description'),'')),88 FROM room_search_profiles
 UNION ALL SELECT 'Hồ sơ ở ghép',COUNT(*),87 FROM roommate_profiles
-UNION ALL SELECT 'Hợp đồng',COUNT(*),44 FROM contracts
-UNION ALL SELECT 'Phiên bản hợp đồng',COUNT(*),45 FROM contract_revisions
+UNION ALL SELECT 'Hợp đồng',COUNT(*),43 FROM contracts
+UNION ALL SELECT 'Phiên bản hợp đồng',COUNT(*),44 FROM contract_revisions
 UNION ALL SELECT 'Hóa đơn',COUNT(*),166 FROM invoices
 UNION ALL SELECT 'Dòng hóa đơn',COUNT(*),842 FROM invoice_items
 UNION ALL SELECT 'Ảnh tin đăng',COUNT(*),407 FROM post_images
-UNION ALL SELECT 'Người ở (gồm lịch sử)',COUNT(*),60 FROM room_tenants
+UNION ALL SELECT 'Người ở (gồm lịch sử)',COUNT(*),59 FROM room_tenants
 UNION ALL SELECT 'Yêu cầu vào ở',COUNT(*),8 FROM occupant_join_requests
 UNION ALL SELECT 'Yêu cầu thay đổi hợp đồng',COUNT(*),9 FROM contract_change_requests
 UNION ALL SELECT 'Đề nghị lịch xem',COUNT(*),39 - (
@@ -78,6 +78,12 @@ WHERE active_count+planned_count+held_count>max_occupants
 UNION ALL
 SELECT 'Phòng có người ở nhưng sai trạng thái',COUNT(*)
 FROM v5_current_residents t JOIN rooms r ON r.id=t.room_id WHERE r.status<>'OCCUPIED'
+UNION ALL
+SELECT 'Người thuê đang ở có thêm hợp đồng chờ xác nhận',COUNT(*)
+FROM room_tenants m JOIN contracts c ON c.id=m.contract_id
+JOIN room_tenants resident ON resident.tenant_id=m.tenant_id AND resident.status='ACTIVE'
+JOIN contracts home ON home.id=resident.contract_id AND home.status='ACTIVE'
+WHERE m.status='PLANNED' AND c.status='PENDING_CONFIRMATION'
 UNION ALL
 SELECT 'Đại diện hiện tại lệch lịch sử',COUNT(*) FROM contracts c
 LEFT JOIN contract_representative_history h ON h.contract_id=c.id AND h.is_current

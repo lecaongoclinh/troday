@@ -4991,8 +4991,6 @@ CREATE TEMPORARY TABLE seed_tenant01_contexts (
     room_id BIGINT,
     house_id BIGINT,
     room_status VARCHAR(40),
-    rent_amount DECIMAL(15,2),
-    deposit_amount DECIMAL(15,2),
     peer_id BIGINT NOT NULL,
     conversation_id BIGINT,
     asked VARCHAR(500) NOT NULL,
@@ -5000,9 +4998,9 @@ CREATE TEMPORARY TABLE seed_tenant01_contexts (
     viewing_note VARCHAR(500)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO seed_tenant01_contexts (scenario, post_id, room_id, house_id, room_status, rent_amount, deposit_amount,
+INSERT INTO seed_tenant01_contexts (scenario, post_id, room_id, house_id, room_status,
     peer_id, asked, answered, viewing_note)
-SELECT s.scenario, p.id, p.room_id, p.house_id, r.status, r.rent_price, r.deposit_amount,
+SELECT s.scenario, p.id, p.room_id, p.house_id, r.status,
        p.landlord_id, s.asked, s.answered, s.viewing_note
 FROM (
     SELECT 'scheduled' AS scenario, '224/36 Phố Lý Thường Kiệt, Phường Diên Hồng, Hồ Chí Minh' AS address,
@@ -5017,10 +5015,10 @@ FROM (
            'Em muốn ghé xem phòng Trường Chinh vào buổi sáng để xem ánh sáng và hỏi thêm về phí dịch vụ.',
            'Anh đã ghi nhận em tới xem. Khi nào cân nhắc xong, em cập nhật quyết định thuê giúp anh nhé.',
            'Đã xem phòng Trường Chinh và trao đổi về tiền cọc. Người thuê đang cân nhắc.'
-    UNION ALL SELECT 'contract', '97/13 Đường Ung Văn Khiêm, Phường Thạnh Mỹ Tây, Hồ Chí Minh',
-           'Em đã xem phòng và muốn chuyển đến sau khi trả chỗ ở hiện tại. Anh gửi giúp em hợp đồng để em xem điều khoản nhé.',
-           'Anh gửi hợp đồng để em kiểm tra ngày nhận phòng và tiền cọc trước khi xác nhận.',
-           'Đã xem phòng Ung Văn Khiêm và đồng ý thuê từ ngày nhận phòng ghi trên hợp đồng.'
+    UNION ALL SELECT 'declined', '97/13 Đường Ung Văn Khiêm, Phường Thạnh Mỹ Tây, Hồ Chí Minh',
+           'Cảm ơn anh đã dẫn em xem phòng. Em quyết định ở lại phòng hiện tại ạ.',
+           'Anh đã nhận được phản hồi của em. Cảm ơn em đã tới xem phòng.',
+           'Đã xem phòng Ung Văn Khiêm và quyết định không thuê.'
 ) s
 JOIN rental_houses h ON h.address = s.address
 JOIN posts p ON p.id = (SELECT MIN(candidate.id) FROM posts candidate
@@ -5059,7 +5057,7 @@ INSERT INTO chat_messages (conversation_id, sender_id, client_message_key, messa
 SELECT c.id, IF(p.is_tenant, @t1_id, t.peer_id),
        CONCAT('c10a9185-bf8f-4673-b925-', LEFT(SHA2(CONCAT(t.scenario, ':', p.is_tenant), 256), 12)),
        'TEXT', IF(p.is_tenant, t.asked, t.answered),
-       GREATEST(c.created_at, @t1_now - INTERVAL IF(t.scenario IN ('decision','contract'), 5, 1) DAY)
+       GREATEST(c.created_at, @t1_now - INTERVAL IF(t.scenario IN ('decision','declined'), 5, 1) DAY)
            + INTERVAL IF(p.is_tenant, 0, 5) MINUTE
 FROM seed_tenant01_contexts t JOIN conversations c ON c.id = t.conversation_id
 CROSS JOIN (SELECT TRUE AS is_tenant UNION ALL SELECT FALSE) p
@@ -5117,47 +5115,13 @@ INSERT INTO room_viewing_requests (room_id, house_id, conversation_id, tenant_id
     notes, status, attendance_confirmed_by_id, attendance_confirmed_at, rental_decision, rental_decided_by_id, rental_decided_at)
 SELECT t.room_id, t.house_id, t.conversation_id, @t1_id, t.peer_id, @t1_now - INTERVAL 3 DAY,
        (@t1_now - INTERVAL 3 DAY) + INTERVAL 30 MINUTE, t.viewing_note, 'COMPLETED', t.peer_id, @t1_now - INTERVAL 2 DAY,
-       IF(t.scenario = 'contract', 'AGREED', 'WAITING'), IF(t.scenario = 'contract', @t1_id, NULL),
-       IF(t.scenario = 'contract', @t1_now - INTERVAL 1 DAY, NULL)
+       IF(t.scenario = 'declined', 'DECLINED', 'WAITING'), IF(t.scenario = 'declined', @t1_id, NULL),
+       IF(t.scenario = 'declined', @t1_now - INTERVAL 1 DAY, NULL)
 FROM seed_tenant01_contexts t
-WHERE t.scenario IN ('decision','contract')
+WHERE t.scenario IN ('decision','declined')
   AND (SELECT COUNT(*) FROM conversation_participants cp WHERE cp.conversation_id = t.conversation_id
        AND cp.user_id IN (@t1_id, t.peer_id) AND cp.left_at IS NULL) = 2
   AND NOT EXISTS (SELECT 1 FROM room_viewing_requests v WHERE v.conversation_id = t.conversation_id AND v.notes = t.viewing_note);
-
--- Hợp đồng mới bắt đầu sau thời gian dự kiến rời phòng hiện tại, có sẵn bản chờ người thuê phản hồi.
-INSERT INTO contracts (contract_number, room_id, house_id, landlord_id, viewing_id, viewing_tenant_id,
-    source, start_date, end_date, rent_amount, deposit_amount, created_at)
-SELECT 'HD-79-UVK-001', t.room_id, t.house_id, t.peer_id, v.id, @t1_id, 'NEW_RENTAL',
-       GREATEST(CAST(@t1_today AS DATE) + INTERVAL 30 DAY, COALESCE(home.end_date + INTERVAL 1 DAY, CAST(@t1_today AS DATE))),
-       GREATEST(CAST(@t1_today AS DATE) + INTERVAL 30 DAY, COALESCE(home.end_date + INTERVAL 1 DAY, CAST(@t1_today AS DATE))) + INTERVAL 6 MONTH,
-       t.rent_amount, t.deposit_amount, @t1_now
-FROM seed_tenant01_contexts t
-JOIN room_viewing_requests v ON v.conversation_id = t.conversation_id AND v.notes = t.viewing_note
-LEFT JOIN contracts home ON home.id = @t1_home
-WHERE t.scenario = 'contract' AND t.room_status = 'AVAILABLE' AND v.status = 'COMPLETED' AND v.rental_decision = 'AGREED'
-  AND NOT EXISTS (SELECT 1 FROM contracts c WHERE c.contract_number = 'HD-79-UVK-001' OR c.live_room_id = t.room_id)
-  AND NOT EXISTS (SELECT 1 FROM room_viewing_requests x WHERE x.room_id = t.room_id AND x.status = 'SCHEDULED')
-  AND NOT EXISTS (SELECT 1 FROM room_viewing_proposals p WHERE p.room_id = t.room_id AND p.status = 'PENDING');
-SET @t1_new_contract = (SELECT id FROM contracts WHERE contract_number = 'HD-79-UVK-001' AND created_at = @t1_now);
-INSERT INTO room_tenants (contract_id, room_id, tenant_id, full_name, status, intake_source, planned_move_in_date)
-SELECT c.id, c.room_id, u.id, u.full_name, 'PLANNED', 'INITIAL_CONTRACT', c.start_date
-FROM contracts c JOIN users u ON u.id = @t1_id WHERE c.id = @t1_new_contract;
-INSERT INTO contract_revisions (contract_id, revision_number, created_by_id, kind, status, start_date, end_date, effective_from,
-    rent_amount, deposit_amount, content, members_snapshot, representative_room_tenant_id, landlord_confirmed_by_id, landlord_confirmed_at, sent_at)
-SELECT c.id, 1, c.landlord_id, 'INITIAL', 'PENDING_CONFIRMATION', c.start_date, c.end_date, c.start_date,
-       c.rent_amount, c.deposit_amount,
-       CONCAT('Thuê phòng tại 97/13 Đường Ung Văn Khiêm. Bên thuê nhận chìa khóa và ghi chỉ số công tơ cùng chủ trọ vào ngày bắt đầu. ',
-              'Tiền thuê ', c.rent_amount, ' đồng/tháng, thanh toán trước ngày 10. Tiền cọc ', c.deposit_amount,
-              ' đồng. Hai bên đối chiếu các khoản điện, nước và cọc theo biên bản khi trả phòng.'),
-       JSON_ARRAY(JSON_OBJECT('room_tenant_id', rt.id, 'tenant_id', rt.tenant_id, 'full_name', rt.full_name)),
-       rt.id, c.landlord_id, @t1_now, @t1_now
-FROM contracts c JOIN room_tenants rt ON rt.contract_id = c.id AND rt.tenant_id = @t1_id WHERE c.id = @t1_new_contract;
-UPDATE contracts c JOIN contract_revisions rv ON rv.contract_id = c.id AND rv.revision_number = 1
-SET c.representative_room_tenant_id = rv.representative_room_tenant_id, c.current_revision_id = rv.id, c.status = 'PENDING_CONFIRMATION'
-WHERE c.id = @t1_new_contract;
-UPDATE rooms r JOIN contracts c ON c.id = @t1_new_contract AND c.room_id = r.id
-SET r.status = 'RESERVED';
 
 INSERT INTO occupant_join_requests (contract_id, source_roommate_request_id, applicant_id, requested_by_id,
     representative_room_tenant_id, planned_move_in_date, representative_consented_by_id, representative_consented_at, message)
@@ -5201,8 +5165,6 @@ FROM (
            'Chủ trọ hẹn gặp tại đầu hẻm 224. Mở lịch xem để kiểm tra giờ hẹn.', 'ROOM_VIEWING', v.id
     FROM room_viewing_requests v WHERE v.tenant_id = @t1_id AND v.status = 'SCHEDULED'
       AND v.notes = 'Gặp ở đầu hẻm 224 Lý Thường Kiệt, xem phòng và lối để xe máy.'
-    UNION ALL SELECT 'CONTRACT_SENT', 'Hợp đồng phòng Ung Văn Khiêm chờ xác nhận',
-           'Bạn có thể đọc điều khoản, xác nhận hoặc gửi góp ý cho chủ trọ.', 'CONTRACT', @t1_new_contract
 ) n
 WHERE n.resource_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM notifications existing WHERE existing.user_id = @t1_id
@@ -6620,7 +6582,7 @@ INSERT INTO d_guard SELECT 'no_overlap',COUNT(*)=0 FROM d_chats x JOIN room_view
  AND a.status='SCHEDULED' AND a.starts_at<x.starts+INTERVAL 30 MINUTE AND a.ends_at>x.starts;
 UPDATE d_chats SET opened=LEAST(TIMESTAMP(@d_now)-INTERVAL (175-slot) HOUR,starts-INTERVAL 1 DAY);
 -- Khi nạp lại giữa tuần, không để đề nghị chờ xử lý ở giờ đã qua.
-UPDATE d_visits v JOIN d_chats x ON x.slot=v.slot SET v.state=IF(x.starts+INTERVAL 30 MINUTE<=@d_now,'COMPLETED','SCHEDULED'),
+UPDATE d_visits v JOIN d_chats x ON x.slot=v.slot SET v.state=IF(x.starts<=@d_now,'COMPLETED','SCHEDULED'),
  v.reply='Tôi xác nhận lịch. Hẹn gặp bạn tại cổng nhà trọ.'
 WHERE x.starts<=@d_now+INTERVAL 1 MINUTE;
 INSERT INTO room_search_profiles(tenant_id,details)
@@ -6662,7 +6624,7 @@ INSERT INTO room_viewing_requests(room_id,house_id,conversation_id,tenant_id,cre
     attendance_confirmed_by_id,attendance_confirmed_at,rental_decision,rental_decided_by_id,rental_decided_at,
     cancelled_at,cancelled_by_id,cancellation_reason,created_at)
 SELECT x.room_id,x.house_id,x.chat_id,x.tenant_id,x.owner_id,x.starts,x.starts + INTERVAL 30 MINUTE,v.notes,v.state,
-    IF(v.state='COMPLETED',x.owner_id,NULL),IF(v.state='COMPLETED',x.starts + INTERVAL 30 MINUTE,NULL),'WAITING',
+    IF(v.state='COMPLETED',x.owner_id,NULL),IF(v.state='COMPLETED',LEAST(x.starts + INTERVAL 30 MINUTE,@d_now),NULL),'WAITING',
     NULL,NULL,NULL,NULL,NULL,
     x.opened + INTERVAL 20 MINUTE
 FROM d_chats x JOIN d_visits v ON v.slot=x.slot WHERE v.state<>'PENDING';

@@ -3537,6 +3537,8 @@ API này không có JSON body.
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 409 STATE_CONFLICT, 409 IDEMPOTENCY_KEY_REUSED, 422 VALIDATION_ERROR, 409 OPEN_CONTRACT_EXISTS, 422 VIEWING_NOT_ELIGIBLE, 422 HOUSE_RIGHT_NOT_EFFECTIVE, 422 ROOM_CAPACITY_EXCEEDED
 - **Headers** — Authorization: Bearer <accessToken>, Content-Type: application/json, Idempotency-Key: <UUID>
 
+Khi lập hợp đồng từ lịch xem, `rentAmount` lấy theo giá hiện tại của phòng. Nếu giá gửi lên khác giá trong hệ thống, API trả HTTP 409. Chủ trọ nhập riêng `depositAmount` và có thể đặt bằng 0.
+
 **Request**
 
 ```json
@@ -3573,7 +3575,7 @@ API này không có JSON body.
 
 - **Quyền** — LANDLORD: sở hữu nhà/phòng/hợp đồng
 - **HTTP** — 200
-- **Dữ liệu trả về** — {futureViewingsCount,pendingProposalsCount,expiredProposalsCount,asOf}
+- **Dữ liệu trả về** — {futureViewingsCount,pendingProposalsCount,expiredProposalsCount,rentAmount,serviceTerms,asOf}
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND
 - **Headers** — Authorization: Bearer <accessToken>
 

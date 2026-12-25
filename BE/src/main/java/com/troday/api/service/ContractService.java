@@ -125,8 +125,15 @@ public class ContractService {
         Viewing v =
                 viewings.findById(viewingId).orElseThrow(() -> notFound("Không tìm thấy lịch xem"));
         if (!v.getCreatedById().equals(me)) throw forbidden("Không có quyền");
+        if ("COMPLETED".equals(v.getStatus()) && "AGREED".equals(v.getRentalDecision())) {
+            // The preview has no dates yet. Creation checks all members and dates under lock.
+            queries.checkContractTenants(json.write(List.of(v.getTenantId())), null, null, null);
+        }
+        Room room = rooms.findById(v.getRoomId()).orElseThrow(() -> notFound("Không tìm thấy phòng"));
         return pages.apply(
                 Map.of(
+                        "rentAmount",
+                        room.getRentPrice(),
                         "serviceTerms",
                         pricing.offer(v.getRoomId()),
                         "futureViewingsCount",
@@ -182,6 +189,7 @@ public class ContractService {
     @Transactional
     public Map<String, ?> patchRevision(OperationContext r, Long cid, Long rid, JsonNode b) {
         Long owner = r.actor().requireUserId();
+        domain.lockContract(cid);
         Contract c = access(r, cid);
         if (!c.getLandlordId().equals(owner)) throw forbidden("Chỉ chủ trọ được sửa bản nháp");
         ContractRevision n =
@@ -197,16 +205,28 @@ public class ContractService {
         if (n.getServiceTermsSnapshot() == null)
             n.setServiceTermsSnapshot(json.write(pricing.offer(c.getRoomId())));
         if (b.hasNonNull("endDate")) n.setEndDate(date(b, "endDate"));
-        if (b.hasNonNull("rentAmount")) n.setRentAmount(decimal(b, "rentAmount", BigDecimal.ZERO));
+        if (b.hasNonNull("rentAmount")) {
+            BigDecimal rent = decimal(b, "rentAmount", BigDecimal.ZERO);
+            requireRoomRent(c, rent);
+            n.setRentAmount(rent);
+        }
         if (b.hasNonNull("depositAmount"))
             n.setDepositAmount(decimal(b, "depositAmount", BigDecimal.ZERO));
         if (b.hasNonNull("content")) n.setContent(text(b, "content"));
         return revisionData(revisions.save(n));
     }
 
+    private void requireRoomRent(Contract contract, BigDecimal rent) {
+        if (!"NEW_RENTAL".equals(contract.getSource())) return;
+        Room room = rooms.findById(contract.getRoomId()).orElseThrow(() -> notFound("Không tìm thấy phòng"));
+        if (room.getRentPrice().compareTo(rent) != 0)
+            throw conflict("Tiền thuê phải bằng giá hiện tại của phòng. Vui lòng tải lại thông tin phòng.");
+    }
+
     @Transactional
     public Map<String, ?> submitRevision(OperationContext r, Long cid, Long rid) {
         Long owner = r.actor().requireUserId();
+        domain.lockContract(cid);
         Contract c = access(r, cid);
         if (!c.getLandlordId().equals(owner)) throw forbidden("Chỉ chủ trọ được gửi revision");
         ContractRevision n =
@@ -215,6 +235,8 @@ public class ContractService {
                         .filter(x -> x.getContractId().equals(cid))
                         .orElseThrow(() -> notFound("Không tìm thấy revision"));
         if (!"DRAFT".equals(n.getStatus())) throw conflict("Revision không còn là bản nháp");
+        requireRoomRent(c, n.getRentAmount());
+        queries.checkContractTenants(null, n.getStartDate(), n.getEndDate(), cid);
         pricing.signedTerms(c.getRoomId(), n.getServiceTermsSnapshot());
         n.setStatus("PENDING_CONFIRMATION");
         n.setLandlordConfirmedById(owner);
@@ -243,6 +265,7 @@ public class ContractService {
         if (!"PENDING_CONFIRMATION".equals(c.getStatus())
                 || !"PENDING_CONFIRMATION".equals(n.getStatus()))
             throw conflict("Hợp đồng không chờ xác nhận");
+        queries.checkContractTenants(null, n.getStartDate(), n.getEndDate(), id);
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
         pricing.signedTerms(c.getRoomId(), n.getServiceTermsSnapshot());
         n.setTenantConfirmedById(me);
@@ -309,6 +332,11 @@ public class ContractService {
         c.setRentAmount(decimal(b, "rentAmount", BigDecimal.ZERO));
         c.setDepositAmount(decimal(b, "depositAmount", BigDecimal.ZERO));
         c.setStatus("DRAFT");
+        List<Long> tenantIds = new ArrayList<>();
+        for (JsonNode member : b.get("members")) {
+            if (member.hasNonNull("tenantId")) tenantIds.add(requiredLong(member, "tenantId"));
+        }
+        queries.checkContractTenants(json.write(tenantIds), c.getStartDate(), c.getEndDate(), null);
         c = contracts.saveAndFlush(c);
         List<RoomTenant> imported = new ArrayList<>();
         List<Map<String, Object>> snapshots = new ArrayList<>();

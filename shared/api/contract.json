@@ -338,14 +338,14 @@
         "name": "rentAmount",
         "type": "money",
         "required": true,
-        "rule": "Không âm.",
+        "rule": "Khớp với giá thuê hiện tại của phòng, chỉ đọc trên biểu mẫu.",
         "example": "3800000.00"
       },
       {
         "name": "depositAmount",
         "type": "money",
         "required": true,
-        "rule": "Không âm.",
+        "rule": "Chủ trọ nhập tiền cọc không âm, độc lập với giá thuê.",
         "example": "3800000.00"
       },
       {
@@ -375,14 +375,14 @@
         "name": "rentAmount",
         "type": "money",
         "required": true,
-        "rule": "Không âm.",
+        "rule": "Khớp với giá thuê hiện tại của phòng, chỉ đọc trên biểu mẫu.",
         "example": "3800000.00"
       },
       {
         "name": "depositAmount",
         "type": "money",
         "required": true,
-        "rule": "Không âm.",
+        "rule": "Chủ trọ nhập tiền cọc không âm, độc lập với giá thuê.",
         "example": "3800000.00"
       },
       {
@@ -5996,14 +5996,14 @@
           "name": "rentAmount",
           "type": "money",
           "required": true,
-          "rule": "Không âm.",
+          "rule": "Khớp với giá thuê hiện tại của phòng, chỉ đọc trên biểu mẫu.",
           "example": "3800000.00"
         },
         {
           "name": "depositAmount",
           "type": "money",
           "required": true,
-          "rule": "Không âm.",
+          "rule": "Chủ trọ nhập tiền cọc không âm, độc lập với giá thuê.",
           "example": "3800000.00"
         },
         {
@@ -6055,7 +6055,7 @@
       "access": "LANDLORD: sở hữu nhà/phòng/hợp đồng",
       "input": null,
       "inputFields": [],
-      "output": "{futureViewingsCount,pendingProposalsCount,expiredProposalsCount,serviceTerms,asOf}",
+      "output": "{futureViewingsCount,pendingProposalsCount,expiredProposalsCount,rentAmount,serviceTerms,asOf}",
       "headers": [
         "Authorization: Bearer <accessToken>"
       ],
@@ -6174,14 +6174,14 @@
           "name": "rentAmount",
           "type": "money",
           "required": false,
-          "rule": "Không âm.",
+          "rule": "Khớp với giá thuê hiện tại của phòng, chỉ đọc trên biểu mẫu.",
           "example": "3800000.00"
         },
         {
           "name": "depositAmount",
           "type": "money",
           "required": false,
-          "rule": "Không âm.",
+          "rule": "Chủ trọ nhập tiền cọc không âm, độc lập với giá thuê.",
           "example": "3800000.00"
         },
         {

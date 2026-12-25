@@ -112,7 +112,7 @@ Mong đợi `db`, `be`, `ai` có trạng thái `healthy` và `web` đang chạy.
 
 [Image MySQL](https://github.com/docker-library/docs/blob/master/mysql/README.md#initializing-a-fresh-instance) chạy bản sao của `BE/schema.sql` khi volume trống. Không chạy lại schema. Trên VPS công khai, **không nạp `BE/insert_data.sql`** vì có tài khoản admin dùng mật khẩu mẫu đã biết. Các tài khoản và phòng đã thử trên máy của nhóm không tự xuất hiện trên VPS.
 
-Trong **SSH**, kiểm tra đủ 49 bảng, 36 trigger và 35 procedure. Sau đó thêm tám tiêu chí ở ghép và tạo tài khoản quản trị riêng. Lệnh thêm tiêu chí giữ nguyên các mã đã có, kể cả khi admin đã tắt tiêu chí.
+Trong **SSH**, kiểm tra đủ 49 bảng, 36 trigger và 36 procedure. Sau đó thêm tám tiêu chí ở ghép và tạo tài khoản quản trị riêng. Lệnh thêm tiêu chí giữ nguyên các mã đã có, kể cả khi admin đã tắt tiêu chí.
 
 ```bash
 cd ~/apps/troday
