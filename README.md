@@ -46,7 +46,17 @@ npm.cmd --prefix FE_Web ci
 npm.cmd --prefix FE_Web run dev
 ```
 
-Web giữ các màn hình nghiệp vụ theo wireframe, đăng nhập/vai trò, tìm kiếm/phân trang, upload và SSE. API proxy mặc định tới `127.0.0.1:8081`. Xem [FE_Web/README.md](FE_Web/README.md).
+Web dùng API proxy mặc định tới `127.0.0.1:8081`. Xem [FE_Web/README.md](FE_Web/README.md).
+
+### Chat và thông báo
+
+Web và Mobile dùng chung [ChatSocket](shared/api/chatSocket.ts). Kết nối STOMP qua `/api/v1/ws`, truyền Bearer token trong khung CONNECT và đăng ký kênh riêng `/user/queue/chat`. Client gửi các lệnh `send`, `read`, `watch`, `unwatch`, `typing` đến `/app/chat`. Backend xác định tài khoản từ phiên đăng nhập và kiểm tra quyền trong hội thoại.
+
+Tin nhắn và mốc đã xem được lưu trong MySQL. Trạng thái trực tuyến và đang nhập chỉ tồn tại khi kết nối. Khi mất WebSocket hoặc chờ xác nhận quá 5 giây, ứng dụng thử REST với cùng `clientMessageKey`. Lỗi nghiệp vụ được trả về trực tiếp. Lịch sử và đồng bộ sau khi kết nối lại dùng REST.
+
+Kênh SSE `GET /api/v1/events` chuyển thông báo đến chuông, bao gồm `NEW_MESSAGE` khi người nhận bật thông báo. Nội dung chat đi qua WebSocket. Thông báo được ghi trực tiếp bằng SQL vẫn cần đồng bộ qua API.
+
+Simple Broker chạy trong một tiến trình Spring Boot. Cần hỗ trợ WebSocket Upgrade tại proxy. Không cần migration hoặc container mới. Để kiểm thử hai tài khoản với MySQL demo cục bộ tách biệt, đặt `TRODAY_TEST_API` trỏ đến `http://127.0.0.1:<port>/api/v1`, đặt `TRODAY_ALLOW_TEST_WRITES=1` và chạy `node --experimental-strip-types FE_Web/tests/chat-live.mts`.
 
 ## Mobile
 

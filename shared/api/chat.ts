@@ -11,8 +11,34 @@ export function chatMessageUnread(message: RecordValue, conversation: RecordValu
     if (!viewerId || message.senderId == null || String(message.senderId) === viewerId) return false;
     if (conversation.lastReadAt === null) return true;
     if (typeof conversation.lastReadAt !== "string" || typeof message.sentAt !== "string") return false;
-    const cursor = { id: conversation.lastReadMessageId ?? "9223372036854775807", sentAt: conversation.lastReadAt };
+    const cursor = readCursor(conversation);
     return compareMessages({ message, ...messageOrder(message) }, { message: cursor, ...messageOrder(cursor) }) > 0;
+}
+
+function readCursor(reader: RecordValue) {
+    return { id: reader.lastReadMessageId ?? "9223372036854775807", sentAt: reader.lastReadAt };
+}
+
+export function readByPartner(message: RecordValue, conversation: RecordValue, me?: string) {
+    const partner = chatPartner(conversation, me);
+    return message.senderId === me && typeof partner?.lastReadAt === "string"
+        && !chatMessageUnread(message, partner, String(partner.userId));
+}
+
+export function withReadReceipt<T extends RecordValue>(chat: T, receipt: RecordValue, me?: string): T {
+    if (String(chat.id) !== receipt.conversationId) return chat;
+    const self = receipt.readerId === me;
+    const reader = self ? chat : chatPartner(chat, me);
+    if (!reader || (!self && String(reader.userId) !== receipt.readerId)) return chat;
+    const cursor = { lastReadAt: receipt.lastReadAt, lastReadMessageId: receipt.lastReadMessageId };
+    if (typeof cursor.lastReadAt !== "string") return chat;
+    if (typeof reader.lastReadAt === "string") {
+        const before = readCursor(reader), next = readCursor(cursor);
+        if (compareMessages({ message: next, ...messageOrder(next) },
+                { message: before, ...messageOrder(before) }) <= 0) return chat;
+    }
+    if (self) return { ...chat, ...cursor, unreadCount: chatUnreadCount(receipt.unreadCount) };
+    return { ...chat, participants: (chat.participants as RecordValue[]).map(p => p === reader ? { ...p, ...cursor } : p) };
 }
 
 export function chatMessageQuery(before?: string) {

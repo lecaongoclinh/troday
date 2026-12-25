@@ -261,7 +261,27 @@ public class MessagingService {
         participants.saveAndFlush(p);
         Map<String, Object> read = conversationReadData(id, me);
         read.put("conversationId", id);
+        var receipt = new LinkedHashMap<>(read);
+        receipt.put("readerId", me);
+        hub.publish(me, "read", null, receipt);
+        receipt = new LinkedHashMap<>(receipt);
+        receipt.remove("unreadCount");
+        hub.publish(otherMember(id, me), "read", null, receipt);
         return read;
+    }
+
+    private Long otherMember(Long id, Long me) {
+        return participants.findByConversationId(id).stream()
+                .map(ConversationParticipant::getUserId).filter(uid -> !uid.equals(me))
+                .findFirst().orElseThrow(() -> forbidden("Không tìm thấy người nhận"));
+    }
+
+    @Transactional
+    public Long chatPeer(OperationContext context, Long id, boolean typing) {
+        Long me = context.actor().requireUserId();
+        Conversation conversation = member(id, me);
+        if (typing) ensureCanSend(conversation);
+        return otherMember(id, me);
     }
 
     @Transactional

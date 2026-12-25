@@ -14,7 +14,7 @@ import { isRecord } from "../api/types";
 import type { Role, SessionUser, RecordValue } from "../api/types";
 import { useRealtimeUpdates } from "../hooks/useRealtimeUpdates";
 
-interface AppContextValue {
+interface AppContextValue extends ReturnType<typeof useRealtimeUpdates> {
     client: ApiClient;
     user: SessionUser | null;
     role: Role | "guest";
@@ -89,7 +89,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return api;
     }, [baseUrl, token, refreshToken, clear]);
     const invalidate = useCallback(() => setRevision(n => n + 1), []);
-    useRealtimeUpdates(client.baseUrl, token, invalidate);
+    const realtime = useRealtimeUpdates(client.baseUrl, token, invalidate);
     const roles: Role[] = (user?.roles ?? [])
         .map((r) => r.toLowerCase())
         .filter((r): r is Role => ["tenant", "landlord", "admin"].includes(r));
@@ -144,6 +144,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     // Native UUID implementation is supplied by expo-crypto; never use Math.random for command keys.
     const value: AppContextValue = {
+        ...realtime,
         client,
         user,
         role,

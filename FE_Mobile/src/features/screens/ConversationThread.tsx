@@ -41,7 +41,8 @@ import { dateTime, money } from "../../utils/format";
 import { MutationAttempt } from "../forms/attempt";
 import { displayFieldValue, displayValue } from "../forms/labels";
 import { messagePreview, roomName } from "../presentation";
-import { chatMessageUnread, chatPartner, chatTimeline, groupChatConversations } from "../../../../shared/api/chat.ts";
+import { chatMessageUnread, chatPartner, chatTimeline, groupChatConversations, readByPartner } from "../../../../shared/api/chat.ts";
+import type { PeerState } from "../../../../shared/api/chatSocket.ts";
 
 type Navigation = NativeStackNavigationProp<RootStackParamList, "Resource">;
 
@@ -86,7 +87,13 @@ export function Chat({
     const [selectedId, setSelectedId] = useState(conversationId);
     const active = threads.find(item => item.id === selectedId) ?? threads[0];
     const activeId = typeof active?.id === "string" ? active.id : conversationId;
-    const { history, refresh, hasOlder, loadingOlder, olderError, loadOlder } =
+    const { chat } = app;
+    const [presence, setPresence] = useState<PeerState>({});
+    const peerId = peer?.userId;
+    useEffect(() => {
+        if (focused && peerId) return chat.watch(activeId, String(peerId), setPresence);
+    }, [chat, focused, activeId, peerId]);
+    const { history, refresh, hasOlder, loadingOlder, olderError, loadOlder, append } =
         useChatHistory(conversations.map(item => String(item.id)), list.refresh);
     const showOlderControls = hasOlder || loadingOlder || Boolean(olderError);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -170,20 +177,22 @@ export function Chat({
             const results = await Promise.allSettled(pending.map(async ([id, messageId]) => {
                 readMessages.current.set(id, messageId);
                 try {
-                    await client.request(endpoint(81), {
-                        params: { conversationId: id }, body: { lastReadMessageId: messageId },
-                    });
+                    const body = { lastReadMessageId: messageId };
+                    const ack = await chat.request("read", id, body);
+                    if (ack) return false;
+                    await client.request(endpoint(81), { params: { conversationId: id }, body });
+                    return true;
                 } catch (error) {
                     if (readMessages.current.get(id) === messageId) readMessages.current.delete(id);
                     throw error;
                 }
             }));
-            if (results.some(result => result.status === "fulfilled")) invalidate();
+            if (results.some(result => result.status === "fulfilled" && result.value)) invalidate();
         };
         void markRead();
         const subscription = AppState.addEventListener("change", markRead);
         return () => subscription.remove();
-    }, [client, focused, invalidate, me, readState, readingLatest]);
+    }, [client, focused, invalidate, me, readState, readingLatest, chat]);
 
     async function send() {
         if (!peer || !active || busy || !text.trim()) return;
@@ -196,6 +205,7 @@ export function Chat({
             request: new MutationAttempt(randomUUID),
         };
         attempts.current.set(activeId, attempt);
+        chat.typing(activeId, false);
         setBusy(true);
         setErrors(previous => ({ ...previous, [activeId]: "" }));
         try {
@@ -205,18 +215,20 @@ export function Chat({
                 content: text.trim(),
             };
             const key = attempt.request.begin(body);
-            await app.client.request(endpoint(80), {
-                params: { conversationId: activeId },
-                body,
-                idempotencyKey: key,
-            });
+            const ack = await chat.request("send", activeId, body);
+            if (isRecord(ack?.message)) append(ack.message);
+            else {
+                await app.client.request(endpoint(80), {
+                    params: { conversationId: activeId }, body, idempotencyKey: key,
+                });
+                app.invalidate();
+            }
             attempts.current.delete(activeId);
             setDrafts(previous => ({ ...previous, [activeId]: "" }));
             jumpToLatest();
-            refresh();
-            app.invalidate();
         } catch (caught) {
-            const error = caught instanceof ApiError ? caught : new ApiError("Không thể gửi tin.");
+            const error = caught instanceof ApiError ? caught :
+                new ApiError(caught instanceof Error ? caught.message : "Không thể gửi tin.");
             attempt.request.finish(error.ambiguous);
             if (!error.ambiguous) attempts.current.delete(activeId);
             setErrors(previous => ({
@@ -270,6 +282,8 @@ export function Chat({
                         key={String(message.id ?? `${item.id}:${index}`)}
                         message={message}
                         mine={message.senderId === me}
+                        receipt={message.id === latestMessageId && message.senderId === me
+                            ? readByPartner(message, item, me) ? "Đã xem" : "Đã gửi" : undefined}
                         unread={chatMessageUnread(message, item, me)}
                         navigation={navigation}
                     />
@@ -291,6 +305,11 @@ export function Chat({
     return (
         <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.page }}
             onLayout={({ nativeEvent }) => setCompact(nativeEvent.layout.height < 410)}>
+            {(presence.typing || presence.online != null) && (
+                <Text style={[ui.muted, { paddingHorizontal: 16, paddingVertical: 4, color: presence.online ? colors.teal : colors.muted }]}>
+                    {presence.typing ? "Đang nhập…" : presence.online ? "Trực tuyến" : "Ngoại tuyến"}
+                </Text>
+            )}
             {active.type === "ROOM_INQUIRY" && (
                 <ChatViewingContext key={activeId} conversation={active} peerId={String(peer.userId)} navigation={navigation} />
             )}
@@ -412,7 +431,11 @@ export function Chat({
                         multiline
                         numberOfLines={Platform.OS === "web" ? 1 : undefined}
                         value={text}
-                        onChangeText={value => setDrafts(previous => ({ ...previous, [activeId]: value }))}
+                        onChangeText={value => {
+                            chat.typing(activeId, Boolean(value.trim()));
+                            setDrafts(previous => ({ ...previous, [activeId]: value }));
+                        }}
+                        onBlur={() => chat.typing(activeId, false)}
                         placeholder="Nhập tin nhắn…"
                         placeholderTextColor={colors.muted}
                         maxLength={2000}
@@ -452,9 +475,10 @@ function chatContextLabel(conversation: RecordValue) {
     return roomName(conversation) ?? (conversation.roomId ? `Phòng #${conversation.roomId}` : "Phòng đã trao đổi");
 }
 
-function ChatMessage({ message, mine, unread, navigation }: {
+function ChatMessage({ message, mine, receipt, unread, navigation }: {
     message: RecordValue;
     mine: boolean;
+    receipt?: string;
     unread: boolean;
     navigation: Navigation;
 }) {
@@ -479,7 +503,7 @@ function ChatMessage({ message, mine, unread, navigation }: {
             )}
             {typeof message.sentAt === "string" && (
                 <Text style={[ui.muted, { fontSize: 10, color: mine && !system ? "#BDD1C2" : colors.muted, textAlign: system ? "center" : "left" }]}>
-                    {dateTime(message.sentAt)}
+                    {dateTime(message.sentAt)}{receipt ? " · " + receipt : ""}
                 </Text>
             )}
             {unread && <View accessibilityLabel="Chưa đọc" accessible testID="chat-message-unread"

@@ -36,6 +36,12 @@
 .viewing-buttons:empty { display: none; }
 .viewing-buttons .button.small { font-size: 11px; min-height: 36px; padding: 6px 9px; }
 .viewing-pages { padding: 10px var(--inset); justify-content: space-between; color: var(--subtle); font-size: 12px; }
+.viewing-list { container-type: inline-size; }
+@container (max-width: 530px) {
+  .viewing-list .table-pagination { gap: 8px; padding: 12px; }
+  .viewing-list .page-numbers { width: 100%; justify-content: center; gap: 4px; }
+  .viewing-list .page-numbers button { min-width: 0; flex: 0 1 30px; padding-inline: 2px; }
+}
 
 .viewing-request { background: #fffcf6; border: 1px solid #f1e4cc; border-radius: 13px; margin: 0 var(--inset) 12px; padding: 14px; }
 .viewing-request .viewing-room { border-bottom: 1px solid #f0e6d5; padding-bottom: 11px; }

@@ -1,8 +1,36 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Client } from "@stomp/stompjs";
+import { ChatSocket } from "../../../shared/api/chatSocket.ts";
 import { AppState } from "react-native";
 import { fetch } from "expo/fetch";
 
 export function useRealtimeUpdates(baseUrl: string, accessToken: string | undefined, invalidate: () => void) {
+    const chat = useMemo(() => new ChatSocket(), [baseUrl, accessToken]);
+    const [chatRevision, setChatRevision] = useState(0);
+    useEffect(() => {
+        if (!baseUrl || !accessToken) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const off = chat.listen(type => {
+            if (type === "connected" || type === "disconnected" || type === "message" || type === "read") {
+                if (!timer) timer = setTimeout(() => {
+                    timer = undefined;
+                    if (!AppState.currentState || AppState.currentState === "active") setChatRevision(n => n + 1);
+                }, 180);
+            }
+        });
+        const sync = (state: string | null | undefined) => {
+            if (!state || state === "active") chat.connect(baseUrl, accessToken, options => new Client(options));
+            else chat.close();
+        };
+        const subscription = AppState.addEventListener("change", sync);
+        sync(AppState.currentState);
+        return () => {
+            subscription.remove();
+            off();
+            clearTimeout(timer);
+            chat.close(true);
+        };
+    }, [baseUrl, accessToken, chat]);
     useEffect(() => {
         if (!baseUrl || !accessToken) return;
         const url = new URL(`${baseUrl}/events`);
@@ -40,6 +68,8 @@ export function useRealtimeUpdates(baseUrl: string, accessToken: string | undefi
                     while (separator) {
                         const event = buffer.slice(0, separator.index);
                         buffer = buffer.slice(separator.index + separator[0].length);
+                        if (chat.connected && (/^event:[ \t]*message\r?$/m.test(event)
+                            || /"type"\s*:\s*"NEW_MESSAGE"/.test(event))) continue;
                         if (/^event:[ \t]*(message|notification)[ \t]*\r?$/m.test(event)) {
                             clearTimeout(update);
                             update = setTimeout(invalidate, 200);
@@ -73,5 +103,6 @@ export function useRealtimeUpdates(baseUrl: string, accessToken: string | undefi
         });
         void connect();
         return () => { subscription.remove(); stop(); };
-    }, [baseUrl, accessToken, invalidate]);
+    }, [baseUrl, accessToken, invalidate, chat]);
+    return { chat, chatRevision };
 }

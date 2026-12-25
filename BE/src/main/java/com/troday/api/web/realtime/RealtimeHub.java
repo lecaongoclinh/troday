@@ -1,7 +1,7 @@
 package com.troday.api.web.realtime;
 
 import com.troday.api.realtime.RealtimePublisher;
-import com.troday.api.service.*;
+import com.troday.api.web.ApiAdvice;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -17,6 +17,13 @@ public class RealtimeHub implements RealtimePublisher {
     private record Subscription(Long user, SseEmitter emitter, BooleanSupplier authorized) {}
 
     private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
+    private final ChatSessions chat;
+    private final ApiAdvice wire;
+
+    public RealtimeHub(ChatSessions chat, ApiAdvice wire) {
+        this.chat = chat;
+        this.wire = wire;
+    }
 
     public SseEmitter connect(Long user, BooleanSupplier authorized) {
         SseEmitter emitter = new SseEmitter(600_000L);
@@ -30,11 +37,14 @@ public class RealtimeHub implements RealtimePublisher {
     }
 
     public void publish(Long user, String event, String id, Object value) {
-        Runnable send =
-                () ->
-                        subscriptions.stream()
-                                .filter(s -> s.user().equals(user))
-                                .forEach(s -> send(s, event, id, value));
+        Runnable send = () -> {
+            if ("notification".equals(event)) {
+                subscriptions.stream().filter(s -> s.user().equals(user))
+                        .forEach(s -> send(s, event, id, value));
+                return;
+            }
+            chat.publish(user, event, wire.wireValues(value));
+        };
         if (TransactionSynchronizationManager.isSynchronizationActive())
             TransactionSynchronizationManager.registerSynchronization(
                     new TransactionSynchronization() {

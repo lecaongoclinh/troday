@@ -9,7 +9,9 @@ export function useApi(
   id: number | string | null,
   options: RequestOptions = {},
 ) {
-  const { client, revision, role, user } = useApp();
+  const { client, revision, role, user, chatRevision } = useApp();
+  // Refresh conversation summaries, notifications and counters without reloading unrelated screens.
+  const chatVersion = id === 77 || id === 86 || id === 87 ? chatRevision : 0;
   const [result, setResult] = useState<ApiResult>(),
     [error, setError] = useState<ApiError>(),
     [loading, setLoading] = useState(false),
@@ -18,8 +20,8 @@ export function useApi(
   const focused = useIsFocused();
   // Stack screens stay mounted. Defer invalidations while covered and reuse a
   // completed read on return if neither its inputs nor the revision changed.
-  const read = useMemo(() => ({ id, key, client, revision, reload, role, user }),
-    [id, key, client, revision, reload, role, user]);
+  const read = useMemo(() => ({ id, key, client, revision, reload, role, user, chatVersion }),
+    [id, key, client, revision, reload, role, user, chatVersion]);
   const completed = useRef<typeof read | null>(null);
   const previousScope = useRef("");
   useEffect(() => {

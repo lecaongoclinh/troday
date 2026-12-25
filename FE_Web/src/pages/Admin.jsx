@@ -1,22 +1,93 @@
-import { useRef, useState } from 'react';
-import { ListSearch, TablePagination } from '../components/ListControls';
+import { useEffect, useRef, useState } from 'react';
+import { ListSearch, PagedTable, Pagination, TablePagination } from '../components/ListControls';
 import { postText } from '../../../shared/api/post-content.ts';
 import '../styles/templates.css';
 import { useApp } from '../context/AppContext';
 import PostGallery from '../components/PostGallery';
 import { PostContent } from '../components/PostContent';
-import { asset, dateLabel, money } from '../data/selectors';
+import { asset, dateLabel, money, normalize } from '../data/selectors';
 import { Avatar, Badge, Button, Empty, PageHeader, Section, Table, Tabs } from '../components/ui';
+
+function VerificationTable({ title, resource, rows, columns, filter }) {
+  const resultsRef = useRef(null);
+  const [pageSize, setSize] = useState(20);
+  const [selected, setPage] = useState(1);
+  const totalPages = Math.ceil(rows.length / pageSize);
+  const page = Math.min(selected, Math.max(1, totalPages));
+  useEffect(() => setPage(1), [filter]);
+  useEffect(() => { if (selected !== page) setPage(page); }, [selected, page]);
+
+  return <div className="paged-results" ref={resultsRef}>
+    <Section title={title}>
+      <div className="results-table">
+        <Table rows={rows.slice((page - 1) * pageSize, page * pageSize)} columns={columns} empty="Không có hồ sơ phù hợp" />
+        <Pagination resultsRef={resultsRef} resource={resource} unit="hồ sơ"
+          pagination={{ page, pageSize, totalPages, totalItems: rows.length }}
+          onChange={(next, size) => { setPage(next); setSize(size); }} />
+      </div>
+    </Section>
+  </div>;
+}
 
 export function Verifications() {
   const { data, person, house, openDialog } = useApp();
   const [tab, setTab] = useState('PENDING');
-  return <><PageHeader title="Xác minh hồ sơ" description="Cẩn trọng từng hồ sơ, xây dựng cộng đồng đáng tin cậy." /><div className="filter-bar"><Tabs value={tab} onChange={setTab} items={ [['PENDING', 'Chờ xét duyệt'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Cần bổ sung'], ['all', 'Tất cả']] } /></div><Section title="Danh tính người dùng"><Table rows={data.verifications.filter(v => tab === 'all' || v.status === tab)} columns={[{ label: 'Người gửi', render: v => <div className="room-row"><Avatar id={v.userId} /><strong>{person(v.userId).name}</strong></div> }, { label: 'Loại hồ sơ', key: 'type' }, { label: 'Ngày gửi', render: v => dateLabel(v.date) }, { label: 'Trạng thái', render: v => <Badge status={v.status} /> }, { actions: true, render: v => <Button variant="small" onClick={() => openDialog('verification', { id: v.id, kind: 'identity' })}>Xem hồ sơ</Button> }]} /></Section><Section title="Quyền cho thuê từng nhà trọ"><Table rows={data.houseVerifications.filter(v => tab === 'all' || v.status === tab)} columns={[{ label: 'Nhà trọ', render: v => <><strong>{house(v.houseId)?.name || `Nhà #${v.houseId}`}</strong><span className="cell-sub">{house(v.houseId)?.address}</span></> }, { label: 'Người nộp', render: v => person(v.applicantId).name }, { label: 'Căn cứ', render: v => ({ OWNER: 'Chủ sở hữu', AUTHORIZED: 'Được ủy quyền', SUBLESSOR: 'Cho thuê lại' })[v.rightType] || 'Chủ sở hữu' }, { label: 'Trạng thái', render: v => <Badge status={v.status} /> }, { actions: true, render: v => <Button variant="small" onClick={() => openDialog('verification', { id: v.id, kind: 'house' })}>Xem hồ sơ</Button> }]} /></Section></>;
+  const [query, search] = useState('');
+  const matches = (v, text) => (tab === 'all' || v.status === tab) && normalize(text).includes(normalize(query));
+  const people = data.verifications
+    .filter(v => matches(v, `${person(v.userId).name} #${v.userId} ${v.type}`))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id.localeCompare(a.id, 'vi', { numeric: true }));
+  const houses = data.houseVerifications.filter(v => matches(v,
+    `${house(v.houseId)?.name || ''} #${v.houseId} ${person(v.applicantId).name} #${v.applicantId}`));
+  const filter = tab + ':' + query;
+  return <>
+    <PageHeader title="Xác minh hồ sơ" description="Cẩn trọng từng hồ sơ, xây dựng cộng đồng đáng tin cậy." />
+    <div className="results-toolbar">
+      <Tabs value={tab} onChange={setTab} items={[['PENDING', 'Chờ xét duyệt'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Cần bổ sung'], ['all', 'Tất cả']]} />
+      <ListSearch label="Tìm người nộp, loại hồ sơ hoặc nhà trọ" primary clearable onSearch={search} />
+    </div>
+    <VerificationTable title="Danh tính người dùng" resource="hồ sơ người dùng" rows={people} filter={filter} columns={[
+      { label: 'Người gửi', render: v => <div className="room-row"><Avatar id={v.userId} /><strong>{person(v.userId).name}</strong></div> },
+      { label: 'Loại hồ sơ', key: 'type' },
+      { label: 'Ngày gửi', render: v => dateLabel(v.date) },
+      { label: 'Trạng thái', render: v => <Badge status={v.status} /> },
+      { actions: true, render: v => <Button variant="small" onClick={() => openDialog('verification', { id: v.id, kind: 'identity' })}>Xem hồ sơ</Button> },
+    ]} />
+    <VerificationTable title="Quyền cho thuê từng nhà trọ" resource="hồ sơ nhà trọ" rows={houses} filter={filter} columns={[
+      { label: 'Nhà trọ', render: v => <><strong>{house(v.houseId)?.name || `Nhà #${v.houseId}`}</strong><span className="cell-sub">{house(v.houseId)?.address}</span></> },
+      { label: 'Người nộp', render: v => person(v.applicantId).name },
+      { label: 'Căn cứ', render: v => ({ OWNER: 'Chủ sở hữu', AUTHORIZED: 'Được ủy quyền', SUBLESSOR: 'Cho thuê lại' })[v.rightType] || 'Chủ sở hữu' },
+      { label: 'Trạng thái', render: v => <Badge status={v.status} /> },
+      { actions: true, render: v => <Button variant="small" onClick={() => openDialog('verification', { id: v.id, kind: 'house' })}>Xem hồ sơ</Button> },
+    ]} />
+  </>;
 }
+
 export function Moderation() {
   const { data, route, room, house, navigate, openDialog, setListQuery } = useApp();
-  const tab = route.listQuery.status || 'all';
-  return <><PageHeader title="Kiểm duyệt tin đăng" description="Để mọi thông tin đến với người thuê đều rõ ràng và phù hợp." /><div className="filter-bar"><Tabs value={tab} onChange={value => setListQuery({ status: value === 'all' ? '' : value })} items={ [['PENDING_REVIEW', 'Chờ duyệt'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Từ chối'], ['HIDDEN', 'Đã ẩn'], ['all', 'Tất cả']] } /></div><Table rows={data.posts} columns={[{ label: 'Tin đăng', render: p => <div className="room-row"><img src={asset(p.photo)} alt="" /><div><strong>{p.title}</strong><span className="cell-sub">{room(p.roomId)?.code} · {house(room(p.roomId)?.houseId)?.name}</span></div></div> }, { label: 'Giá thuê', render: p => money(room(p.roomId)?.price) }, { label: 'Trạng thái', render: p => <Badge status={p.status} /> }, { actions: true, render: p => <div className="table-actions"><Button variant="small" onClick={() => navigate('detail', p.id)}>Xem tin</Button>{p.status === 'PENDING_REVIEW' && <><Button variant="small primary" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'APPROVED', title: 'Duyệt tin đăng' })}>Duyệt</Button><Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'REJECTED', title: 'Từ chối tin đăng', reason: true })}>Từ chối</Button></>}{p.status === 'APPROVED' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'HIDDEN', title: 'Ẩn tin đăng', reason: true })}>Ẩn tin</Button>}{p.status === 'HIDDEN' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'APPROVED', title: 'Khôi phục tin đăng' })}>Khôi phục</Button>}</div> }]} /></>;
+  const filters = <Tabs value={route.listQuery.status || 'all'}
+    onChange={value => setListQuery({ status: value === 'all' ? '' : value })}
+    items={[['PENDING_REVIEW', 'Chờ duyệt'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Từ chối'], ['HIDDEN', 'Đã ẩn'], ['all', 'Tất cả']]} />;
+  return <>
+    <PageHeader title="Kiểm duyệt tin đăng" description="Để mọi thông tin đến với người thuê đều rõ ràng và phù hợp." />
+    <PagedTable resource="tin đăng" unit="tin" searchLabel="Tìm tiêu đề, nội dung hoặc mã phòng" filters={filters}>
+      <Table rows={data.posts} empty="Không có tin đăng phù hợp" columns={[
+        { label: 'Tin đăng', render: p => <div className="room-row"><img src={asset(p.photo)} alt="" /><div><strong>{p.title}</strong>
+          <span className="cell-sub">{room(p.roomId)?.code} · {house(room(p.roomId)?.houseId)?.name}</span></div></div> },
+        { label: 'Giá thuê', render: p => money(room(p.roomId)?.price) },
+        { label: 'Trạng thái', render: p => <Badge status={p.status} /> },
+        { actions: true, render: p => <div className="table-actions">
+          <Button variant="small" onClick={() => navigate('detail', p.id)}>Xem tin</Button>
+          {p.status === 'PENDING_REVIEW' && <>
+            <Button variant="small primary" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'APPROVED', title: 'Duyệt tin đăng' })}>Duyệt</Button>
+            <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'REJECTED', title: 'Từ chối tin đăng', reason: true })}>Từ chối</Button>
+          </>}
+          {p.status === 'APPROVED' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'HIDDEN', title: 'Ẩn tin đăng', reason: true })}>Ẩn tin</Button>}
+          {p.status === 'HIDDEN' && <Button variant="small" onClick={() => openDialog('decision', { collection: 'posts', id: p.id, status: 'APPROVED', title: 'Khôi phục tin đăng' })}>Khôi phục</Button>}
+        </div> },
+      ]} />
+    </PagedTable>
+  </>;
 }
 
 export function PostReviewDetail() {
@@ -101,14 +172,51 @@ export function Templates() {
 }
 export function Reports() {
   const { data, route, person, openDialog, setListQuery } = useApp();
-  const tab = route.listQuery.status || 'all';
-  return <><PageHeader title="Báo cáo & tranh chấp" description="Lắng nghe cộng đồng và xử lý những điều cần làm rõ." /><div className="filter-bar"><Tabs value={tab} onChange={value => setListQuery({ status: value === 'all' ? '' : value })} items={ [['all', 'Tất cả'], ['PENDING', 'Chờ xử lý'], ['RESOLVED', 'Đã xử lý']] } /></div><Table rows={data.reports} columns={[{ label: 'Đối tượng', key: 'target' }, { label: 'Người gửi', render: r => person(r.from).name }, { label: 'Nội dung', render: r => <>{r.reason}{r.resolution && <span className="cell-sub">Kết luận: {r.resolution}</span>}</> }, { label: 'Ngày gửi', render: r => dateLabel(r.date) }, { label: 'Trạng thái', render: r => <Badge status={r.status} /> }, { actions: true, render: r => ['PENDING', 'INVESTIGATING'].includes(r.status) && <Button variant="small primary" onClick={() => openDialog('resolve-report', { id: r.id })}>Xử lý</Button> }]} /></>;
+  const filters = <Tabs value={route.listQuery.status || 'all'}
+    onChange={value => setListQuery({ status: value === 'all' ? '' : value })}
+    items={[['all', 'Tất cả'], ['PENDING', 'Chờ xử lý'], ['RESOLVED', 'Đã xử lý']]} />;
+  return <>
+    <PageHeader title="Báo cáo & tranh chấp" description="Lắng nghe cộng đồng và xử lý những điều cần làm rõ." />
+    <PagedTable resource="báo cáo" unit="báo cáo" searchLabel="Tìm nội dung báo cáo" filters={filters}>
+      <Table rows={data.reports} empty="Không có báo cáo phù hợp" columns={[
+        { label: 'Đối tượng', key: 'target' },
+        { label: 'Người gửi', render: r => person(r.from).name },
+        { label: 'Nội dung', render: r => <>{r.reason}{r.resolution && <span className="cell-sub">Kết luận: {r.resolution}</span>}</> },
+        { label: 'Ngày gửi', render: r => dateLabel(r.date) },
+        { label: 'Trạng thái', render: r => <Badge status={r.status} /> },
+        { actions: true, render: r => ['PENDING', 'INVESTIGATING'].includes(r.status) && <Button variant="small primary" onClick={() => openDialog('resolve-report', { id: r.id })}>Xử lý</Button> },
+      ]} />
+    </PagedTable>
+  </>;
 }
+
 export function Users() {
   const { data, me, openDialog } = useApp();
-  return <><PageHeader title="Người dùng" description="Quản lý thành viên và giữ gìn cộng đồng trọDay an toàn." /><Table rows={data.users} columns={[{ label: 'Thành viên', render: p => <div className="room-row"><Avatar id={p.id} /><strong>{p.name}</strong></div> }, { label: 'Vai trò', render: p => ({ ADMIN: 'Quản trị', LANDLORD: 'Chủ trọ', TENANT: 'Người thuê' })[p.role] }, { label: 'Trạng thái', render: p => <Badge tone={data.lockedUsers.includes(p.id) ? 'red' : 'green'}>{data.lockedUsers.includes(p.id) ? 'Đã khóa' : 'Hoạt động'}</Badge> }, { actions: true, render: p => p.id !== me && <Button variant="small" onClick={() => openDialog('user-lock', { id: p.id })}>{data.lockedUsers.includes(p.id) ? 'Mở khóa' : 'Khóa tài khoản'}</Button> }]} /></>;
+  return <>
+    <PageHeader title="Người dùng" description="Quản lý thành viên và giữ gìn cộng đồng trọDay an toàn." />
+    <PagedTable resource="người dùng" unit="người" searchLabel="Tìm tên, email hoặc số điện thoại">
+      <Table rows={data.users} empty="Không tìm thấy người dùng" columns={[
+        { label: 'Thành viên', render: p => <div className="room-row"><Avatar id={p.id} /><strong>{p.name}</strong></div> },
+        { label: 'Vai trò', render: p => ({ ADMIN: 'Quản trị', LANDLORD: 'Chủ trọ', TENANT: 'Người thuê' })[p.role] },
+        { label: 'Trạng thái', render: p => <Badge tone={data.lockedUsers.includes(p.id) ? 'red' : 'green'}>{data.lockedUsers.includes(p.id) ? 'Đã khóa' : 'Hoạt động'}</Badge> },
+        { actions: true, render: p => p.id !== me && <Button variant="small" onClick={() => openDialog('user-lock', { id: p.id })}>{data.lockedUsers.includes(p.id) ? 'Mở khóa' : 'Khóa tài khoản'}</Button> },
+      ]} />
+    </PagedTable>
+  </>;
 }
+
 export function Audit() {
   const { data, person } = useApp();
-  return <><PageHeader title="Nhật ký quản trị" description="Lịch sử hoạt động được ghi lại để dễ dàng đối chiếu." /><Table rows={data.audit} columns={[{ label: 'Thời gian', render: a => dateLabel(a.date) }, { label: 'Người thực hiện', render: a => person(a.actorId).name }, { label: 'Thao tác', render: a => <Badge tone="green">{a.action}</Badge> }, { label: 'Đối tượng', key: 'target' }, { label: 'Lý do / ghi chú', key: 'reason' }]} /></>;
+  return <>
+    <PageHeader title="Nhật ký quản trị" description="Lịch sử hoạt động được ghi lại để dễ dàng đối chiếu." />
+    <PagedTable resource="hoạt động" unit="dòng" searchLabel="Tìm thao tác hoặc ghi chú">
+      <Table rows={data.audit} empty="Không tìm thấy hoạt động" columns={[
+        { label: 'Thời gian', render: a => dateLabel(a.date) },
+        { label: 'Người thực hiện', render: a => person(a.actorId).name },
+        { label: 'Thao tác', render: a => <Badge tone="green">{a.action}</Badge> },
+        { label: 'Đối tượng', key: 'target' },
+        { label: 'Lý do / ghi chú', key: 'reason' },
+      ]} />
+    </PagedTable>
+  </>;
 }

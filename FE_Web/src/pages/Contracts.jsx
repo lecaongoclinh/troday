@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { isOnListPage } from '../data/api';
 import { contractLocation, dateLabel, money, visibleContracts } from '../data/selectors';
 import { useOccupantJoinRequests } from '../components/OccupantJoinRequests';
-import ListControls from '../components/ListControls';
+import ListControls, { ListSearch, TablePagination } from '../components/ListControls';
 import { Badge, Button, Icon, PageHeader, Table, Tabs } from '../components/ui';
 
 const changeTypes = { RENEWAL: 'Gia hạn hợp đồng', TRANSFER: 'Chuyển phòng', TERMINATION: 'Kết thúc hợp đồng' };
@@ -78,6 +78,7 @@ function ContractRequests({ contracts, changes }) {
 }
 
 export default function Contracts() {
+  const resultsRef = useRef(null);
   const { data, route, role, me, room, house, person, openDialog, setListQuery } = useApp();
   const contracts = visibleContracts(data, me, role);
   const rows = contracts.filter(contract => isOnListPage(data, contract.id));
@@ -112,13 +113,14 @@ export default function Contracts() {
       </div>
     )}
     <div className="contracts-layout">
-      <section className="contract-register" aria-label="Danh sách hợp đồng">
+      <section className="contract-register" aria-label="Danh sách hợp đồng" ref={resultsRef}>
         <div className="contract-filters">
           <Tabs label="Trạng thái hợp đồng" value={route.listQuery.status || 'all'}
             onChange={value => setListQuery({ status: value === 'all' ? '' : value })}
             items={[['all', 'Tất cả'], ['ACTIVE', 'Đang hiệu lực'], ['PENDING_CONFIRMATION', 'Chờ xác nhận'], ['TERMINATED', 'Đã kết thúc']]} />
         </div>
-        <ListControls searchLabel="Tìm mã hợp đồng" />
+        {role === 'tenant' ? <ListSearch label="Tìm mã hợp đồng" primary clearable />
+          : <ListControls searchLabel="Tìm mã hợp đồng" />}
         <Table rows={rows} empty="Không tìm thấy hợp đồng" columns={[
           { label: 'Hợp đồng', render: c => <><strong>{c.number}</strong><span className="cell-sub contract-location">{contractLocation(c, room, house)}</span></> },
           { label: 'Người thuê', render: c => c.members.find(m => m.id === String(c.representativeRoomTenantId))?.name || (c.tenantId ? person(c.tenantId).name : '—') },
@@ -128,6 +130,7 @@ export default function Contracts() {
           { actions: true, render: c => <Button variant="small" aria-label={'Chi tiết hợp đồng ' + c.number}
             onClick={() => openDialog('contract-detail', { id: c.id })}>Chi tiết</Button> },
         ]} />
+        {role === 'tenant' && <TablePagination resultsRef={resultsRef} resource="hợp đồng" unit="hợp đồng" />}
       </section>
       <ContractRequests contracts={contracts} changes={changes} />
     </div>

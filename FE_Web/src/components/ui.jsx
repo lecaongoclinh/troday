@@ -36,5 +36,13 @@ export function PageHeader({ title, description, children }) { return <div class
 export function Section({ title, action, children, className = '' }) { return <section className={className}><div className="section-bar"><h2>{title}</h2>{action}</div>{children}</section>; }
 export function Field({ label, children, full, ...props }) { return <label className={`field ${full ? 'full' : ''}`} {...props}>{label}{children}</label>; }
 export function Tabs({ items, value, onChange, label = 'Lọc danh sách' }) { return <div className="segmented" role="group" aria-label={label}>{items.map(([id, text]) => <button key={id} type="button" className={value === id ? 'active' : ''} aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}</div>; }
-export function Table({ columns, rows, empty = 'Chưa có mục nào', rowKey = 'id' }) { return <div className="table-surface table-scroll">{rows.length ? <table><thead><tr>{columns.map((c, index) => <th scope="col" key={c.key || index}>{c.label || <span className="sr-only">Thao tác</span>}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row[rowKey] || index}>{columns.map((c, index) => <td key={c.key || index} className={c.actions ? 'actions-cell' : ''}>{c.render ? c.render(row) : row[c.key]}</td>)}</tr>)}</tbody></table> : <Empty title={empty} />}</div>; }
+export function Table({ columns, rows, empty = 'Chưa có mục nào', rowKey = 'id' }) {
+  return <div className="table-surface table-scroll">{rows.length ? <table>
+    <thead><tr>{columns.map((c, index) => <th scope="col" key={c.key || index}>{c.label || <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>
+    <tbody>{rows.map((row, index) => <tr key={row[rowKey] || index}>
+      {columns.map((c, index) => <td key={c.key || index} className={c.actions ? 'actions-cell' : ''}
+        data-label={typeof c.label === 'string' ? c.label : undefined}>{c.render ? c.render(row) : row[c.key]}</td>)}
+    </tr>)}</tbody>
+  </table> : <Empty title={empty} />}</div>;
+}
 export function TextLink({ children, to }) { const { navigate } = useApp(); return <Button variant="text-button" onClick={() => navigate(to)}>{children}<Icon name="arrow-right" /></Button>; }

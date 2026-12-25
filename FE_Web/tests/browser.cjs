@@ -202,6 +202,9 @@ async function mockBackend() {
     });
     if (/^\/me\/notifications\/\d+\/read-state$/.test(route)) { notifications.find(n => n.id === suffixId).isRead = true; return reply(notifications.find(n => n.id === suffixId)); }
     if (route === '/me/notifications/read-all') { notifications.forEach(n => n.isRead = true); return reply({ updatedCount: 1 }); }
+    if (route === '/admin/identity-verifications') return reply(Array.from({ length: 23 }, (_, i) => ({
+      id: i + 1, tenantId: 1000 + i, status: 'PENDING', createdAt: '2026-12-01T09:00:00',
+    })));
     if (method === 'GET' && /\/(?:identity|landlord)-verifications$/.test(route)) return reply([]);
     if (route === '/me/favorites') return reply([...favorites].map(postId => ({ postId, post: posts.some(p => p.id === postId) ? post(posts.find(p => p.id === postId)) : null })));
     if (route.startsWith('/me/favorites/')) { method === 'PUT' ? favorites.add(suffixId) : favorites.delete(suffixId); return reply({ postId: suffixId, saved: method === 'PUT' }); }
@@ -473,8 +476,15 @@ async function mockBackend() {
     if (route === '/landlord/dashboard') return reply({ roomCount: rooms.length });
     unknown.push(`${method} ${route}`); return reply(`Missing fixture: ${method} ${route}`, 500);
   });
+  // Exercise the REST fallback against the old SSE-only fixture. Live STOMP has its own integration test.
+  let chatUpgrades = 0;
+  server.on('upgrade', (req, socket) => {
+    if (req.url === '/api/v1/ws' && req.headers.upgrade === 'websocket') chatUpgrades++;
+    else unknown.push('UPGRADE ' + req.url);
+    socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+  });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { chatEvents, origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages,
+  return { chatEvents, get chatUpgrades() { return chatUpgrades; }, origin: `http://127.0.0.1:${server.address().port}`, calls, unknown, users, houses, rooms, notifications, favorites, proposals, viewings, contracts, invoices, templates, posts, changes, conversations, messages,
     delayNext, delayNextRead: (...routes) => delayNext('GET', ...routes),
     delayNextOlderMessages: () => { let release; heldOlderMessages = new Promise(resolve => { release = resolve; }); return release; }, fail: (method, route, status = 409) => { fail = { method, route, status }; }, expire: () => { expired = true; }, close: () => new Promise(resolve => { stream?.end(); server.close(resolve); }) };
 }
@@ -601,6 +611,17 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('!window.__beforeReload && Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading && __troday.getState().favorites.includes("201")');
   assert.ok(await evaluate('!JSON.stringify(sessionStorage).includes("refreshToken") && !JSON.stringify(localStorage).includes("troday-react-demo")'));
   fixture.favorites.add(999); await navigate('favorites'); await waitFor('document.querySelector("main").textContent.includes("Tin #999")'); await click('Bỏ lưu tin'); await waitFor('!__troday.getState().favorites.includes("999")');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 1');
+  const extraFavorites = Array.from({ length: 10 }, (_, i) => 8000 + i);
+  extraFavorites.forEach(id => fixture.favorites.add(id));
+  await navigate('favorites');
+  await selectValue('.room-results .table-pagination select', '10');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalPages === 2');
+  await click('2', '.page-numbers');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2 && __troday.getState().favorites.length === 1');
+  await click('Bỏ lưu tin');
+  await waitFor('!__troday.getState().loading && __troday.getState().pagination.totalItems === 10 && __troday.getState().pagination.page === 1 && __troday.getState().favorites.length === 10');
+  extraFavorites.forEach(id => fixture.favorites.delete(id));
   const adminReads = fixture.calls.filter(c => c.route.startsWith('/admin/')).length;
   await page('Page.navigate', { url: (await evaluate('location.origin')) + '/?role=admin&view=users' });
   await waitFor('Boolean(window.__troday) && !__troday.getState().booting && !__troday.getState().loading && __troday.getState().role === "tenant"');
@@ -633,8 +654,13 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await evaluate('document.querySelectorAll(".save-room")[1].click()');
   await waitFor('document.querySelectorAll(".save-room")[1].matches(":enabled[aria-pressed=false]")');
   assert.equal(fixture.calls.slice(beforeFavorites).filter(c => c.method === 'GET').length, 0, 'Saving does not reload discovery');
-  await click('Sau');
+  assert.equal(await evaluate('document.querySelector(".rooms-section-bar .result-count").textContent'), '12');
+  assert.equal(await evaluate('document.querySelector(".room-results .page-range").textContent'), '1–10 trong 12 phòng');
+  assert.ok(await evaluate('!document.querySelector(".room-results .page-size")'));
+  assert.ok(await evaluate('document.querySelector(".room-results .table-pagination").getBoundingClientRect().top >= document.querySelector(".property-grid").getBoundingClientRect().bottom'));
+  await evaluate(`document.querySelector('.room-results [aria-label="Trang sau"]').click()`);
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2 && document.querySelectorAll(".property-card").length === 2');
+  assert.equal(await evaluate('document.querySelector(".room-results .page-range").textContent'), '11–12 trong 12 phòng');
   assert.equal(fixture.calls.filter(c => c.route === '/recommendations/rooms').at(-1).query.q, 'Discovery page');
   await setInput('input[name=query]', 'Discovery page 4');
   await evaluate('document.querySelector(".discovery-search").requestSubmit()');
@@ -699,6 +725,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await navigate('chats', '501');
   await waitFor('!document.querySelector(".chat-unread-badge")');
   const beforeSend = fixture.calls.length;
+  assert.ok(fixture.chatUpgrades > 0, 'WebSocket upgrade should be attempted before testing fallback');
   const held = fixture.chatEvents.holdSend();
   const sentBubbles = '[...document.querySelectorAll(".message-row.mine .message-text")].filter(el => el.textContent === "Tin nhắn qua API").length';
   try {
@@ -927,6 +954,26 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await click('Tất cả', '.viewing-filters');
   await shot('viewings-tenant');
   await click('Đồng ý thuê'); await waitFor('__troday.getState().viewings[0].decision === "AGREED"');
+  const moreAppointments = Array.from({ length: 22 }, (_, i) => ({ ...fixture.viewings[0], id: 8100 + i, status: 'NO_SHOW' }));
+  const moreProposals = Array.from({ length: 4 }, (_, i) => ({ ...fixture.proposals[0], id: 8200 + i }));
+  fixture.viewings.push(...moreAppointments);
+  fixture.proposals.push(...moreProposals);
+  await navigate('viewings');
+  await click('2', '.viewing-proposals .page-numbers');
+  await click('6', '.viewing-bookings .page-numbers');
+  assert.equal(await evaluate('document.querySelectorAll(".viewing-request").length'), 2);
+  assert.equal(await evaluate('document.querySelectorAll(".viewing-appointment").length'), 3);
+  await click('Vắng mặt (22)', '.viewing-filters');
+  assert.equal(await evaluate('document.querySelector(".viewing-bookings .page-range").textContent'), '1–4 trong 22 lịch đã hẹn');
+  assert.equal(await evaluate('document.querySelector(".viewing-proposals .page-range").textContent'), '4–5 trong 5 đề nghị');
+  await page('Emulation.setDeviceMetricsOverride', { width: 320, height: 844, deviceScaleFactor: 1, mobile: true });
+  await waitFor('document.querySelectorAll(".viewing-request").length === 1');
+  await evaluate('document.querySelector(".viewing-bookings .page-numbers").scrollIntoView({block:"center"})');
+  assert.ok(await evaluate('[...document.querySelectorAll(".viewing-list .page-numbers")].every(el => el.scrollWidth <= el.clientWidth && el.firstElementChild.offsetTop === el.lastElementChild.offsetTop)'));
+  await shot('tenant-viewing-pages-320');
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  fixture.viewings.splice(-moreAppointments.length);
+  fixture.proposals.splice(-moreProposals.length);
   await navigate('roommates');
   await waitFor('document.querySelector(".roommate-swipe-guide[open]")?.textContent.includes("Vuốt phải để gửi lời mời ở ghép")');
   await click('Đã hiểu'); await waitFor('!document.querySelector(".roommate-swipe-guide[open]")');
@@ -1768,6 +1815,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   fixture.viewings.push({ id: 9906, roomId: 6, status: 'CANCELLED', tenantId: 1, createdById: 2 });
   await navigate('invoices');
   assert.equal(fixture.calls.findLast(c => c.route === '/invoices').query.audience, 'tenant');
+  assert.ok(await evaluate('document.querySelector(".invoice-page .table-pagination").getBoundingClientRect().top >= document.querySelector(".invoice-page .table-scroll").getBoundingClientRect().bottom - 1'));
   assert.ok(!fixture.calls.slice(callsBeforeInvoices).some(c => c.route === '/rooms/6'));
   assert.ok(await evaluate('!document.querySelector(".invoice-page").innerText.includes("Bản nháp")'));
   assert.equal(await evaluate(`${issueButtons}.length`), 0);
@@ -1776,6 +1824,7 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
     fixture.invoices.filter(i => i.status !== 'DRAFT').length);
   fixture.viewings.pop();
   await navigate('contracts');
+  assert.ok(await evaluate('document.querySelector(".contract-register .table-pagination").getBoundingClientRect().top >= document.querySelector(".contract-register .table-scroll").getBoundingClientRect().bottom - 1'));
   assert.equal(await evaluate('document.querySelector(".rental-location h2").textContent'), 'Nhà từ API · Phòng P102');
   assert.equal(await evaluate('document.querySelector(".rental-location p").textContent'), '10 Đường Kiểm Thử, Hà Nội');
   for (const width of [1440, 320]) {
@@ -1928,6 +1977,17 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   assert.ok(dashboardCalls.filter(c => c.route === '/admin/posts').every(c => c.query.pageSize === '1'));
   assert.equal(await evaluate('__troday.getState().postCounts.total'), fixture.posts.length);
   assert.equal(await evaluate('__troday.getState().postCounts.approved'), fixture.posts.filter(p => p.status === 'APPROVED').length);
+  await navigate('verifications');
+  assert.equal(await evaluate('document.querySelectorAll(".results-table .table-pagination").length'), 2);
+  await click('Tất cả', '.results-toolbar');
+  await click('2', '.page-numbers');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".page-range")].map(el => el.textContent)'),
+    ['21–23 trong 23 hồ sơ người dùng', '1 hồ sơ nhà trọ']);
+  await setInput('.results-toolbar input', '1000');
+  await click('Tìm kiếm', '.results-toolbar');
+  await waitFor('document.querySelector(".page-range").textContent === "1 hồ sơ người dùng"');
+  assert.equal(await evaluate('document.querySelectorAll(".results-table tbody tr").length'), 1);
+  await shot('admin-verifications-pagination');
   await navigate('templates');
   await waitFor('document.querySelector(".template-results .page-range")?.textContent === "1–2 trong 2 mẫu hợp đồng"');
   assert.ok(await evaluate('!document.querySelector("main .server-list-controls")'));
@@ -1980,21 +2040,31 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await click('Đã duyệt');
   await waitFor('!__troday.getState().loading && __troday.getState().posts.some(p => p.id === "203")');
   assert.equal(fixture.calls.filter(c => c.route === '/admin/posts').at(-1).query.status, 'APPROVED');
-  await evaluate('(() => { const select = document.querySelector(".list-paging select"); select.value = "10"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  assert.ok(await evaluate('document.querySelector(".page-heading").getBoundingClientRect().bottom <= document.querySelector(".results-toolbar").getBoundingClientRect().top'));
+  assert.ok(await evaluate('!document.querySelector(".server-list-controls")'));
+  await selectValue('.table-pagination select', '10');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.pageSize === 10');
   assert.equal(await evaluate('document.querySelectorAll("main table tbody tr").length'), 10);
   const firstPostIds = await evaluate('__troday.getState().posts.map(post => post.id)');
-  await click('Sau');
+  await evaluate(`document.querySelector('.table-pagination [aria-label="Trang sau"]').click()`);
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2');
   const secondPostIds = await evaluate('__troday.getState().posts.map(post => post.id)');
   assert.ok(secondPostIds.every(id => !firstPostIds.includes(id)), 'The second page contains different rows');
-  await click('Trước');
+  await evaluate(`document.querySelector('.table-pagination [aria-label="Trang trước"]').click()`);
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1');
-  await click('Sau');
+  await click('2', '.page-numbers');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 2');
-  await setInput('.server-list-controls input', 'Paging example 4000');
-  await evaluate('document.querySelector(".server-list-controls form").requestSubmit()');
+  await page('Emulation.setDeviceMetricsOverride', { width: 320, height: 844, deviceScaleFactor: 1, mobile: true });
+  await evaluate('window.scrollTo(0,0)');
+  await shot('admin-moderation-filters-320');
+  await evaluate('document.querySelector(".table-pagination").scrollIntoView({block:"center"})');
+  await shot('admin-moderation-320');
+  await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await evaluate('window.scrollTo(0,0)');
+  await setInput('.results-toolbar input', 'Paging example 4000');
+  await evaluate('document.querySelector(".results-toolbar form").requestSubmit()');
   await waitFor('!__troday.getState().loading && __troday.getState().pagination.page === 1 && __troday.getState().pagination.totalItems === 1');
+  await shot('admin-moderation-pagination');
   assert.deepEqual(await evaluate('__troday.getState().posts.map(post => post.id)'), ['4000']);
   fixture.posts.splice(-extraPosts.length);
   await navigate('reports'); await click('Xử lý'); await waitFor('Boolean(document.querySelector("dialog form"))'); await setInput('dialog textarea[name=resolution]', 'Đang kiểm tra'); await submit(); await waitFor('__troday.getState().reports[0].status === "INVESTIGATING"');
@@ -2010,6 +2080,12 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
       assert.equal(await evaluate('document.querySelector(".topbar-actions select")?.value'), role);
       for (const [view] of nav) {
         await navigate(view); assert.ok(await evaluate('Boolean(document.querySelector("main h1"))'), `${role}/${view}`);
+        assert.ok(await evaluate('[...document.querySelectorAll("main .table-pagination")].every(el => el.scrollWidth <= el.clientWidth + 1)'), `${width}px ${role}/${view} pagination overflow`);
+        if (width <= 390) assert.ok(await evaluate('[...document.querySelectorAll(".results-table .table-scroll")].every(el => el.scrollWidth <= el.clientWidth + 1)'), `${width}px ${role}/${view} mobile list overflow`);
+        if (width === 320 && role === 'tenant' && view === 'contracts') {
+          await evaluate('document.querySelector(".contract-register .table-pagination").scrollIntoView({block:"center"})');
+          await shot('tenant-contracts-320');
+        }
         const text = await evaluate('document.querySelector("main").innerText');
         assert.doesNotMatch(text, /\b(?:AGREED|DECLINED|WAITING|PENDING_CONFIRMATION|PENDING_REVIEW|USER_LOCK|LOCKED|ROOM_INQUIRY|SUPERSEDED|EXPIRED)\b|ends At|attendance Confirmed At/, `${role}/${view} has untranslated system text`);
         const bounds = await evaluate('({ scroll: document.documentElement.scrollWidth, width: innerWidth })'); assert.ok(bounds.scroll <= bounds.width + 1, `${width}px ${role}/${view} overflow: ${JSON.stringify(bounds)}`); screens++;
