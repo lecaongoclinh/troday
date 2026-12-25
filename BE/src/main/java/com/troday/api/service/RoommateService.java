@@ -22,6 +22,7 @@ import com.troday.api.validation.InputNumbers;
 
 import jakarta.transaction.Transactional;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -40,6 +41,8 @@ public class RoommateService {
     private final RoommateQueries queries;
 
     private static final int RERANK_WINDOW = 100;
+    private static final String HYBRID_METHOD = "hybrid-cosine-lifestyle";
+    private final double lifestyleWeight;
     private final DomainPolicy domain;
     private final InferenceClient inference;
     private final RoommateVectors vectors;
@@ -64,7 +67,11 @@ public class RoommateService {
             RoommateVectors vectors,
             ObjectMapper mapper,
             MessagingService messaging,
-            ResultPage pages) {
+            ResultPage pages,
+            @Value("${troday.ai.roommate-lifestyle-weight}") double lifestyleWeight) {
+        if (!Double.isFinite(lifestyleWeight) || lifestyleWeight < 0 || lifestyleWeight > 1)
+            throw new IllegalArgumentException("ROOMMATE_LIFESTYLE_WEIGHT must be between 0 and 1");
+        this.lifestyleWeight = lifestyleWeight;
         profiles = p;
         criteria = c;
         lifestyles = l;
@@ -219,6 +226,18 @@ public class RoommateService {
             Map<Long, Preference> preferences,
             RoommateVectors.ProfileVectors vectors) {}
 
+    private record RankedMatch(Match match, double cosine, double hybridScore) {
+        private static final Comparator<RankedMatch> ORDER =
+                Comparator.comparingDouble(RankedMatch::hybridScore)
+                        .reversed()
+                        .thenComparing(
+                                Comparator.comparingDouble(
+                                                (RankedMatch row) -> row.match().pair().meanCoverage())
+                                        .reversed())
+                        .thenComparing(Comparator.comparingDouble(RankedMatch::cosine).reversed())
+                        .thenComparingLong(row -> row.match().profile().getId());
+    }
+
     public Object matches(OperationContext r) {
         var storedMine = my(r);
         if (!storedMine.isActive()) return pages.apply(List.of(), r);
@@ -261,13 +280,13 @@ public class RoommateService {
         var similarity = vectors.compare(viewer, matches.stream().map(Match::vectors).toList());
         var shortlisted =
                 IntStream.range(0, matches.size())
-                        .boxed()
-                        .sorted(
-                                Comparator.<Integer>comparingDouble(
-                                                index -> similarity.scores().get(index))
-                                        .reversed()
-                                        .thenComparingLong(
-                                                index -> matches.get(index).profile().getId()))
+                        .mapToObj(index -> {
+                            Match match = matches.get(index);
+                            double cosine = similarity.scores().get(index);
+                            return new RankedMatch(
+                                    match, cosine, match.pair().hybridScore(cosine, lifestyleWeight));
+                        })
+                        .sorted(RankedMatch.ORDER)
                         .limit(onlyLiked ? matches.size() : RERANK_WINDOW)
                         .toList();
         var prediction =
@@ -275,7 +294,7 @@ public class RoommateService {
                         ? Optional.<InferenceClient.Scores>empty()
                         : inference.scoreRoommates(
                                 shortlisted.stream()
-                                        .map(index -> matches.get(index).pair().values())
+                                        .map(row -> row.match().pair().values())
                                         .toList());
         var latest = activeProfiles();
         // Gender and active tenancy may change without incrementing the roommate profile version.
@@ -283,8 +302,8 @@ public class RoommateService {
             return pages.apply(List.of(), r);
         var responses = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < shortlisted.size(); i++) {
-            int index = shortlisted.get(i);
-            Match match = matches.get(index);
+            var ranked = shortlisted.get(i);
+            Match match = ranked.match();
             RoommateProfile candidate = match.profile();
             if (!active.get(candidate.getId()).equals(latest.get(candidate.getId()))) continue;
             Map<String, Object> item = new LinkedHashMap<>();
@@ -316,23 +335,28 @@ public class RoommateService {
                     "score",
                     prediction.isPresent()
                             ? prediction.get().values().get(i)
-                            : similarity.scores().get(index));
-            item.put("similarity", similarity.scores().get(index));
+                            : ranked.hybridScore());
+            item.put("similarity", ranked.cosine());
+            item.put("hybridScore", ranked.hybridScore());
             item.put("embeddingVersion", similarity.version());
             item.put(
                     "algorithmVersion",
-                    prediction.map(InferenceClient.Scores::version).orElse(similarity.version()));
-            item.put("method", prediction.isPresent() ? "logistic-regression" : "embedding-cosine");
+                    prediction.map(InferenceClient.Scores::version).orElse(HYBRID_METHOD + "-v1"));
+            item.put("method", prediction.isPresent() ? "logistic-regression" : HYBRID_METHOD);
             // Show only the viewer's preferences, independently of the final ranking model.
             var viewerFit = match.pair().viewer();
             if (viewerFit.compared() > 0) {
                 item.put("lifestyleFit", viewerFit.score());
                 item.put("viewerLifestyleCoverage", viewerFit.coverage());
             }
-            item.put("explanations", match.pair().explanations());
+            var explanations = new ArrayList<>(match.pair().explanations());
+            explanations.addAll(RoommateFeatures.lifestyleReasons(first, match.preferences()));
+            item.put("explanations", explanations);
             item.put("feedbackRevision", match.revision());
             responses.add(item);
         }
+        // Without a model, preserve the shortlist order including coverage ties.
+        if (prediction.isEmpty()) return responses;
         responses.sort(
                 Comparator.<Map<String, Object>>comparingDouble(
                                 item -> ((Number) item.get("score")).doubleValue())

@@ -45,4 +45,5 @@ troday:
     enabled: ${BACKGROUND_JOBS_ENABLED:true}
   ai:
     url: ${AI_SERVICE_URL:}
+    roommate-lifestyle-weight: ${ROOMMATE_LIFESTYLE_WEIGHT:0.30}
     index-interval-ms: ${AI_INDEX_INTERVAL_MS:15000}

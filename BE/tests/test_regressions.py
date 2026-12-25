@@ -840,7 +840,12 @@ class Regressions(unittest.TestCase):
                         if match['profile']['id'] == target['id'])
                    for user, target in [(first, right), (second, left)]]
         revision = matches[0]['feedbackRevision']
-        self.assertTrue(all(match['method'] in {'embedding-cosine', 'logistic-regression'} for match in matches))
+        self.assertTrue(all(match['method'] in {'hybrid-cosine-lifestyle', 'logistic-regression'} for match in matches))
+        self.assertTrue(all(0 <= match['hybridScore'] <= 1 for match in matches))
+        self.assertAlmostEqual(matches[0]['hybridScore'], matches[1]['hybridScore'], places=6)
+        for match in matches:
+            if match['method'] == 'hybrid-cosine-lifestyle':
+                self.assertEqual(match['score'], match['hybridScore'])
         self.assertTrue(all(-1 <= match['similarity'] <= 1 for match in matches))
         self.assertEqual(revision, matches[1]['feedbackRevision'])
         path = f"/roommate-matches/{right['id']}/feedback"

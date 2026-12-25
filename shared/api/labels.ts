@@ -16,6 +16,7 @@ export const labels: Record<string, string> = {
     sendInvitation: "Gửi lời mời kết nối",
     lifestyles: "Nếp sinh hoạt",
     similarity: "Độ tương đồng hai chiều",
+    hybridScore: "Điểm kết hợp",
     lifestyleFit: "Mức đáp ứng nếp sinh hoạt của bạn",
     viewerLifestyleCoverage: "Tỷ lệ trọng số đã đối chiếu",
     embeddingVersion: "Phiên bản gợi ý nội dung",
@@ -590,6 +591,7 @@ export const values: Record<string, string> = {
     "filters-only": "Lọc theo nhu cầu",
     "keyword-fallback": "Tìm theo từ khóa",
     "embedding-cosine": "So khớp nội dung phòng",
+    "hybrid-cosine-lifestyle": "Kết hợp độ tương đồng và nếp sinh hoạt",
     "logistic-regression": "Gợi ý theo mức độ phù hợp",
     rules: "Đối chiếu tiêu chí sinh hoạt",
 };
