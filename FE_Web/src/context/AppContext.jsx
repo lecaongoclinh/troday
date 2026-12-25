@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { NAV } from '../data/navigation';
+import { useChatSync } from './useChatSync';
 import { defaultListQuery, emptyData, id, loadData, patchRecord, personData, request, saveRecord, send, storedSession, storeSession, userRoles } from '../data/api';
 import { roomSearchParams, savedRoomSearchPath, validateQuickRoomSearch } from '../../../shared/api/room-saved-search.ts';
 
@@ -42,6 +43,7 @@ export function AppProvider({ children }) {
   const toastTimer = useRef(), mainRef = useRef(), abort = useRef(), mutation = useRef(false), sessionRef = useRef(session), routeRef = useRef(route), generation = useRef(0);
   sessionRef.current = session; routeRef.current = route;
   const me = id(session?.user?.id), availableRoles = userRoles(session?.user);
+  const chat = useChatSync(data, setData, route, me);
   const notify = useCallback(message => { clearTimeout(toastTimer.current); setToast(message); toastTimer.current = setTimeout(() => setToast(''), 6000); }, []);
   const navigate = useCallback((view, target = null, requestedRole) => {
     const current = sessionRef.current, roles = userRoles(current?.user);
@@ -99,24 +101,36 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!session || booting) return;
     // Polling also reconciles notifications written by SQL workflows.
-    const timer = setInterval(() => { if (!document.hidden && !mutation.current && !dialog) reload({ background: true }); }, 30000);
-    return () => clearInterval(timer);
-  }, [session, booting, dialog, reload]);
+    const onVisible = () => { if (!document.hidden && chat.current.active) void chat.current.recover(); };
+    const timer = setInterval(() => {
+      if (document.hidden || mutation.current || dialog) return;
+      if (chat.current.active) void chat.current.recover();
+      else void reload({ background: true });
+    }, 30000);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [session, booting, dialog, reload, chat]);
   useEffect(() => {
     if (!session?.accessToken || booting) return;
     const controller = new AbortController(); let retry, refresh;
     const connect = async () => {
       try {
         const response = await fetch(`${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/events`, { headers: { Accept: 'text/event-stream', Authorization: `Bearer ${session.accessToken}` }, signal: controller.signal });
-        if (!response.ok || !response.body) return;
+        if (!response.ok || !response.body) throw new Error('SSE unavailable');
+        if (retry && chat.current.active) void chat.current.recover();
         const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
         while (!controller.signal.aborted) {
           const chunk = await reader.read(); if (chunk.done) break;
-          buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, '\n');
+          buffer = (buffer + decoder.decode(chunk.value, { stream: true })).replace(/\r\n/g, '\n');
           let end;
           while ((end = buffer.indexOf('\n\n')) >= 0) {
             const event = buffer.slice(0, end); buffer = buffer.slice(end + 2);
-            if (/event:\s*(message|notification)\b/.test(event)) {
+            const type = event.match(/^event:\s*(message|notification)\b/m)?.[1];
+            if (type && !controller.signal.aborted) {
+              let payload;
+              try { payload = JSON.parse(event.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5)).join('\n')); }
+              catch { /* Recover from the API if an event cannot be decoded. */ }
+              if (chat.current.event(type, payload)) continue;
               clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden && !mutation.current) reload({ background: true }); }, 200);
             }
           }
@@ -125,7 +139,7 @@ export function AppProvider({ children }) {
       if (!controller.signal.aborted) retry = setTimeout(connect, 5000);
     };
     connect(); return () => { controller.abort(); clearTimeout(retry); clearTimeout(refresh); };
-  }, [session?.accessToken, booting, reload]);
+  }, [session?.accessToken, booting, reload, chat]);
   useEffect(() => {
     document.body.dataset.role = route.role; document.body.dataset.view = route.view;
     document.body.classList.toggle('auth-open', AUTH_VIEWS.includes(route.view));
@@ -198,6 +212,6 @@ export function AppProvider({ children }) {
     window.__troday = { getState: () => structuredClone({ ...data, ...route, me, loading, booting, authenticated: !!session }), navigate, navigation: NAV };
     return () => { delete window.__troday; };
   }, [data, route, me, loading, booting, session, navigate]);
-  return <Context.Provider value={{ data, route, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ data, route, chat: chat.current, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, busy, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(null), toast, notify, mainRef }}>{children}</Context.Provider>;
 }
 export const useApp = () => useContext(Context);

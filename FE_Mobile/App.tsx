@@ -68,7 +68,7 @@ function Navigation() {
     return (
         <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior={Platform.OS === "web" ? undefined : "padding"}
         >
             <NavigationContainer theme={theme} linking={linking}>
                 <Stack.Navigator

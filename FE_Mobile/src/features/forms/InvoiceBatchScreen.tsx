@@ -1,5 +1,6 @@
+import { FormScrollView } from "../../components/KeyboardForm";
 import React, { useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
@@ -59,7 +60,7 @@ export function InvoiceBatchScreen({ navigation }: NativeStackScreenProps<RootSt
     const [saving, setSaving] = useState(false);
     const [retry, setRetry] = useState<BatchSubmission>();
     const attempt = useRef(new MutationAttempt(randomUUID));
-    const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+    const scroll = useRef<React.ComponentRef<typeof FormScrollView>>(null);
     const { houseId, billingPeriod: period } = scope;
     const { dueDate, readings, excluded } = draft;
     const hasPeriod = validDate(period) && period.endsWith("-01");
@@ -134,7 +135,7 @@ export function InvoiceBatchScreen({ navigation }: NativeStackScreenProps<RootSt
 
     if (!permitted) return <EmptyState title="Chỉ chủ trọ được nhập chỉ số theo nhà"
         description="Đăng nhập bằng tài khoản chủ trọ để tiếp tục." />;
-    return <ScrollView ref={scroll} style={{ width: "100%", minWidth: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.body}>
+    return <FormScrollView ref={scroll} style={{ width: "100%", minWidth: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.body}>
         <Heading title="Nhập chỉ số theo nhà" />
         {result && <View accessibilityLiveRegion="polite" style={[ui.card, { gap: 10 }]}>
             <Text style={ui.section}>Hóa đơn vừa tạo ({result.created.length})</Text>
@@ -200,5 +201,5 @@ export function InvoiceBatchScreen({ navigation }: NativeStackScreenProps<RootSt
         {error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
         <Button title={retry ? "Thử lại tạo bản nháp" : `Tạo bản nháp hóa đơn (${ready.length})`}
             loading={saving} disabled={!retry && (!ready.length || !validDate(dueDate))} onPress={save} />
-    </ScrollView>;
+    </FormScrollView>;
 }

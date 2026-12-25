@@ -1,3 +1,4 @@
+import { FormScrollView } from "../../components/KeyboardForm";
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { filterResidents, preferredHouse, residentHouses, residentStatuses, searchResidentHouses, type ResidentHouse } from "../../../../shared/api/residents.ts";
@@ -161,7 +162,7 @@ export function ResidentsScreen(props: Props) {
             notify(error instanceof Error ? error.message : "Không xuất được danh sách.");
         } finally { setExporting(false); }
     };
-    return <ScrollView contentContainerStyle={[ui.body, { gap: 12 }]} keyboardShouldPersistTaps="handled"
+    return <FormScrollView contentContainerStyle={[ui.body, { gap: 12 }]} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={homes.loading} onRefresh={invalidate} />}>
         <View style={[ui.between, { flexWrap: "wrap" }]}>
             <Text style={ui.title}>Người ở</Text>
@@ -170,5 +171,5 @@ export function ResidentsScreen(props: Props) {
         <HousePicker houses={houses} house={house} select={select} />
         <Requests key={"requests-" + house.id} {...props} house={house} />
         <Residents key={house.id} {...props} house={house} />
-    </ScrollView>;
+    </FormScrollView>;
 }

@@ -1,6 +1,7 @@
+import { FormScrollView, KeyboardSheet } from "../../components/KeyboardForm";
 import { inputKind, updateDraft } from "../../../../shared/api/input.ts";
 import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { endpoint } from "../../api/catalog";
 import { Button, ErrorState, Heading, Icon } from "../../components/common";
 import { useApp } from "../../contexts/AppContext";
@@ -72,8 +73,8 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
                 </View>
             )}
             <Modal transparent visible={open} animationType="slide" onRequestClose={() => { if (!saving) setOpen(false); }}>
-                <View style={styles.backdrop}>
-                    <ScrollView style={styles.sheet} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+                <KeyboardSheet>
+                    <FormScrollView style={styles.sheet} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
                         <Heading title={editLabel} description="Nhập ít nhất một nhu cầu. Phân cách các tiện ích bằng dấu phẩy."
                             accessory={<Pressable accessibilityRole="button" accessibilityLabel="Đóng hồ sơ tìm trọ"
                                 disabled={saving} hitSlop={8} onPress={() => setOpen(false)}
@@ -103,8 +104,8 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
                         {error && error !== areaSelectionError ? <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text> : null}
                         <Button title="Lưu và tìm phòng" loading={saving} onPress={save} />
                         <Button secondary title="Hủy" disabled={saving} onPress={() => setOpen(false)} />
-                    </ScrollView>
-                </View>
+                    </FormScrollView>
+                </KeyboardSheet>
             </Modal>
         </View>
     );
@@ -112,7 +113,6 @@ export function RoomSearchProfilePanel({ active, onApply, profile }: {
 
 const styles = StyleSheet.create({
     actions: { gap: 8, marginTop: 8 },
-    backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#15382E66" },
     sheet: { maxHeight: "88%", backgroundColor: colors.page, borderTopLeftRadius: 25, borderTopRightRadius: 25 },
     form: { padding: 24, gap: 16 },
     closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
