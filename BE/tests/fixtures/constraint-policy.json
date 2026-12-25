@@ -2013,6 +2013,46 @@
         "id"
       ],
       "definition": "CONSTRAINT fk_feedback_high FOREIGN KEY (high_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "fk_invite_contract",
+      "table": "occupant_email_invitations",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "contract_id",
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invite_contract` FOREIGN KEY (`contract_id`, `representative_room_tenant_id`) REFERENCES `room_tenants` (`contract_id`, `id`)"
+    },
+    {
+      "name": "fk_invite_sender",
+      "table": "occupant_email_invitations",
+      "columns": [
+        "representative_room_tenant_id",
+        "requested_by_id"
+      ],
+      "target": "room_tenants",
+      "targetColumns": [
+        "id",
+        "tenant_id"
+      ],
+      "definition": "CONSTRAINT `fk_invite_sender` FOREIGN KEY (`representative_room_tenant_id`, `requested_by_id`) REFERENCES `room_tenants` (`id`, `tenant_id`)"
+    },
+    {
+      "name": "fk_invite_join",
+      "table": "occupant_email_invitations",
+      "columns": [
+        "join_request_id"
+      ],
+      "target": "occupant_join_requests",
+      "targetColumns": [
+        "id"
+      ],
+      "definition": "CONSTRAINT `fk_invite_join` FOREIGN KEY (`join_request_id`) REFERENCES `occupant_join_requests` (`id`)"
     }
   ],
   "applicationRules": [
@@ -3557,9 +3597,57 @@
       "columns": [
         "high_profile_id"
       ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "contract_id",
+        "representative_room_tenant_id"
+      ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "representative_room_tenant_id",
+        "requested_by_id"
+      ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "join_request_id"
+      ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "contract_id",
+        "open_email"
+      ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "token_hash"
+      ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "email",
+        "queued_at"
+      ]
+    },
+    {
+      "table": "occupant_email_invitations",
+      "columns": [
+        "status",
+        "delivery_status",
+        "queued_at"
+      ]
     }
   ],
-  "retainedCheckCount": 81,
+  "retainedCheckCount": 83,
   "explicitIndexesAdded": 85,
   "retiredFeatureChecks": [
     "ck_verification_tokens_link_target"

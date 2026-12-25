@@ -1,5 +1,5 @@
--- Trọday | CSDL mới cho MySQL 8.0.16+ (InnoDB, utf8mb4), gồm các thay đổi đến V012.
--- 49 bảng (42 nghiệp vụ và 7 hỗ trợ API), 148 FK, 81 CHECK, 7 view, 36 trigger, 36 procedure.
+-- Trọday | CSDL mới cho MySQL 8.0.16+ (InnoDB, utf8mb4), gồm các thay đổi đến V013.
+-- 50 bảng (43 nghiệp vụ và 7 hỗ trợ API), 151 FK, 83 CHECK, 7 view, 36 trigger, 36 procedure.
 -- BE/schema.sql và BE/schema_v2.sql tương đương. Chỉ chạy MỘT tệp trên MySQL chưa có troday.
 -- Dừng ngay khi có lỗi. Không dùng --force, không nạp thêm migration hoặc api-support.sql.
 -- Sau khi tạo xong, có thể nạp BE/insert_data.sql một lần cho môi trường local/test.
@@ -2992,3 +2992,37 @@ CREATE TABLE IF NOT EXISTS roommate_pair_feedback (
   CONSTRAINT fk_feedback_low FOREIGN KEY (low_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE,
   CONSTRAINT fk_feedback_high FOREIGN KEY (high_profile_id) REFERENCES roommate_profiles(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE occupant_email_invitations (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  contract_id BIGINT NOT NULL,
+  requested_by_id BIGINT NOT NULL,
+  representative_room_tenant_id BIGINT NOT NULL,
+  representative_consented_at DATETIME(6) NOT NULL,
+  email VARCHAR(150) NOT NULL,
+  planned_move_in_date DATE NOT NULL,
+  message VARCHAR(2000),
+  status VARCHAR(32) NOT NULL DEFAULT 'PENDING_REGISTRATION',
+  token_hash CHAR(64) UNIQUE,
+  expires_at DATETIME(6) NOT NULL,
+  claimed_at DATETIME(6),
+  join_request_id BIGINT UNIQUE,
+  delivery_status VARCHAR(16) NOT NULL DEFAULT 'QUEUED',
+  queued_at DATETIME(6) NOT NULL,
+  sending_at DATETIME(6),
+  last_sent_at DATETIME(6),
+  send_count INT NOT NULL DEFAULT 1,
+  open_email VARCHAR(150) GENERATED ALWAYS AS
+    (CASE WHEN status='PENDING_REGISTRATION' THEN email END) STORED,
+  UNIQUE KEY uq_occupant_open_email (contract_id, open_email),
+  KEY ix_occupant_delivery (status, delivery_status, queued_at),
+  KEY ix_occupant_target (email, queued_at),
+  KEY ix_occupant_sender (requested_by_id, queued_at),
+  CONSTRAINT fk_invite_contract FOREIGN KEY (contract_id, representative_room_tenant_id)
+    REFERENCES room_tenants(contract_id, id),
+  CONSTRAINT fk_invite_sender FOREIGN KEY (representative_room_tenant_id, requested_by_id)
+    REFERENCES room_tenants(id, tenant_id),
+  CONSTRAINT fk_invite_join FOREIGN KEY (join_request_id) REFERENCES occupant_join_requests(id),
+  CONSTRAINT ck_invite_status CHECK (status IN ('PENDING_REGISTRATION','CLAIMED','EXPIRED','CANCELLED')),
+  CONSTRAINT ck_invite_delivery CHECK (delivery_status IN ('QUEUED','SENDING','SENT','FAILED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

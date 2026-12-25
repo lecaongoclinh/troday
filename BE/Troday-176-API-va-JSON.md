@@ -2381,7 +2381,8 @@ API này không có JSON body.
 
 - **Quyền** — TENANT: chỉ chính người thuê và tài nguyên được phép
 - **HTTP** — 200
-- **Dữ liệu trả về** — Match[] {profile,score|null,algorithmVersion,explanations}
+- **Dữ liệu trả về** — Match[] {profile,score,hybridScore,similarity,lifestyleFit,viewerLifestyleCoverage,embeddingVersion,method,algorithmVersion,explanations,feedbackRevision}
+- **Xếp hạng** — `similarity` là cosine hai chiều. `hybridScore` kết hợp cosine với mức đáp ứng sinh hoạt đã điều chỉnh theo độ bao phủ từng chiều. `score` bằng `hybridScore` khi dùng `hybrid-cosine-lifestyle`, hoặc bằng xác suất dự đoán khi dùng `logistic-regression`. Hai trường `lifestyleFit` và `viewerLifestyleCoverage` chỉ có khi đối chiếu được tiêu chí của người xem.
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 422 VALIDATION_ERROR
 - **Headers** — Authorization: Bearer <accessToken>
 - **Phân trang** — page
@@ -3469,7 +3470,7 @@ API này không có JSON body.
 
 - **Quyền** — TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng
 - **HTTP** — 200
-- **Dữ liệu trả về** — Contract[] {id,number,status,room,dates,currentRepresentative}
+- **Dữ liệu trả về** — Contract[] {id,contractNumber,status,houseName,roomCode,houseAddress,landlordId,landlordSummary:{id,fullName},startDate,endDate,representativeTenantId}
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND, 422 VALIDATION_ERROR
 - **Headers** — Authorization: Bearer <accessToken>
 - **Query** — status,roomId,source
@@ -3504,7 +3505,7 @@ API này không có JSON body.
 
 - **Quyền** — TENANT: chỉ chính người thuê và tài nguyên được phép hoặc LANDLORD: sở hữu nhà/phòng/hợp đồng
 - **HTTP** — 200
-- **Dữ liệu trả về** — Contract,currentRevision,members,allowedActions
+- **Dữ liệu trả về** — Contract {houseName,roomCode,houseAddress,landlordId,landlordSummary:{id,fullName},currentRevisionId,members}
 - **Mã lỗi** — 400 BAD_REQUEST, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 RESOURCE_NOT_FOUND
 - **Headers** — Authorization: Bearer <accessToken>
 

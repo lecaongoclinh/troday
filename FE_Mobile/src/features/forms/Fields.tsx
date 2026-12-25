@@ -56,8 +56,7 @@ export function Fields({
         return false;
     }
     if (
-      ["ContractChange", "ContractChangeAmendment"].includes(schema) &&
-      values.type !== "TRANSFER" &&
+      (schema === "ContractChange" || (schema === "ContractChangeAmendment" && values.type !== "TRANSFER")) &&
       ["proposal", "targetRoomId"].includes(field.name)
     )
       return false;
@@ -85,7 +84,9 @@ export function Fields({
           nullable = value === null;
         const options = schema === "PersonalProfile" && name === "gender"
           ? personalGenderChoices.map(([key]) => key)
-          : field.type.startsWith("enum") ? enumOptions(schema, field) : [];
+          : schema === "ContractChange" && name === "type"
+            ? ["RENEWAL", "TERMINATION"]
+            : field.type.startsWith("enum") ? enumOptions(schema, field) : [];
         const complex =
           field.type.startsWith("object") ||
           (field.type.endsWith("[]") && children);
@@ -173,9 +174,8 @@ export function Fields({
                     <Pressable
                       key={option}
                       accessibilityRole="radio"
-                      accessibilityState={{
-                        selected: value === option,
-                      }}
+                      accessibilityState={{ checked: value === option }}
+                      aria-checked={value === option}
                       disabled={disabled}
                       onPress={() => update(name, option)}
                       style={{

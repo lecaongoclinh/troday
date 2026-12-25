@@ -899,5 +899,35 @@
     "method": "PUT",
     "path": "/api/v1/me/room-saved-search",
     "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/contracts/{contractId}/join-candidates/search",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/contracts/{contractId}/occupant-email-invitations",
+    "status": 202
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/contracts/{contractId}/occupant-email-invitations",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/occupant-email-invitations/{id}/resend",
+    "status": 202
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/occupant-email-invitations/{id}/cancel",
+    "status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/occupant-email-invitations/claim",
+    "status": 200
   }
 ]

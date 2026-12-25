@@ -41,6 +41,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         return !r.getRequestURI().startsWith("/api/v1/")
                 || !Set.of("POST", "PATCH", "PUT", "DELETE").contains(r.getMethod())
                 || r.getHeader("Idempotency-Key") == null
+                || r.getRequestURI().endsWith("/join-candidates/search")
                 // Retired operations must never replay a cached success from an older deployment.
                 || r.getRequestURI().equals("/api/v1/me/residency-links")
                 || r.getRequestURI().equals("/api/v1/admin/rental-services")

@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -88,10 +89,23 @@ class Regressions(unittest.TestCase):
         self.assertEqual(422,call('/posts?pageSize=101')[0]);self.assertEqual(422,call('/posts?page=0')[0])
         self.assertEqual([],data('/posts?q=zzzz-no-such-post-9911')['items'])
 
+    def test_public_post_landlord_summary(self):
+        post = rows(data('/posts?pageSize=1'))[0]
+        owner = int(post['landlordId'])
+        name = sql(f'SELECT full_name FROM users WHERE id={owner}')
+        expected = {'id': str(owner), 'fullName': name}
+        self.assertEqual(expected, post['landlordSummary'])
+        self.assertEqual(expected, data(f"/posts/{post['id']}")['landlordSummary'])
+
     def test_02_resident_contract_access_and_csv(self):
         contracts=rows(data('/contracts',self.tenant['accessToken']))
         self.assertTrue(contracts)
-        self.assertEqual(200,call('/contracts/'+str(contracts[0]['id']),self.tenant['accessToken'])[0])
+        contract = contracts[0]
+        detail = data(f"/contracts/{contract['id']}", self.tenant['accessToken'])
+        owner = int(contract['landlordId'])
+        expected = {'id': str(owner), 'fullName': sql(f'SELECT full_name FROM users WHERE id={owner}')}
+        self.assertEqual(expected, contract['landlordSummary'])
+        self.assertEqual(expected, detail['landlordSummary'])
         token=self.owner['accessToken']
         self.assertEqual(422,call('/residents/export',token)[0])
         houses=rows(data('/houses',token))
@@ -560,6 +574,93 @@ class Regressions(unittest.TestCase):
         result = data(f'{url}/complete', self.owner['accessToken'], {}, 'POST')
         self.assertEqual(applicant['user']['id'], result['member']['tenantId'])
 
+    def test_occupant_candidate_search(self):
+        sender, applicant = self.new_user(), self.new_user()
+        cid = self.paper_contract(sender)['id']
+        token = sender['accessToken']
+        path = f'/contracts/{cid}/join-candidates/search'
+        email = applicant['user']['email']
+        lookup = lambda query: data(path, token, {'query': query}, 'POST')
+        self.assertEqual(403, call(path, applicant['accessToken'], {'query': email}, 'POST')[0])
+        self.assertFalse(lookup('regression-')['items'])
+        row = lookup(email)['items'][0]
+        self.assertEqual(applicant['user']['id'], row['id'])
+        self.assertNotIn(email, str(row))
+        phone = '09' + str(uuid.uuid4().int)[:8]
+        sql(f"UPDATE users SET phone_number='{phone}' WHERE id={row['id']}")
+        self.assertEqual(row['id'], lookup(phone)['items'][0]['id'])
+        self.assertFalse(lookup('099999999999999')['canInviteByEmail'])
+        self.assertTrue(lookup('absent@example.test')['canInviteByEmail'])
+        self.assertFalse(lookup(sender['user']['email'])['canInviteByEmail'])
+        sql(f"INSERT INTO roommate_requests(sender_id,receiver_id,scenario,status) "
+            f"VALUES({row['id']},{sender['user']['id']},'FIND_TOGETHER','ACCEPTED')")
+        self.assertEqual(row['id'], lookup('regression-')['items'][0]['id'])
+        data('/occupant-join-requests', token, {'applicantId': row['id'], 'contractId': cid,
+             'plannedMoveInDate': str(TODAY)}, 'POST')
+        self.assertFalse(lookup(email)['items'])
+        self.assertFalse(lookup(email)['canInviteByEmail'])
+
+    @unittest.skipUnless(os.getenv('TRODAY_TEST_INBOX'), 'Requires local invitation inbox')
+    def test_occupant_email_invitation(self):
+        owner = self.new_user()
+        token = owner['accessToken']
+        cid = self.paper_contract(owner)['id']
+        path = f'/contracts/{cid}/occupant-email-invitations'
+        email = uuid.uuid4().hex + '@example.test'
+        body = {'email': email, 'plannedMoveInDate': str(TODAY), 'message': 'Hẹn gặp bạn',
+                'representativeConsent': True}
+        self.assertEqual(409, call(path, token, {**body, 'email': self.b['user']['email']}, 'POST')[0])
+        self.assertEqual(403, call(path, self.b['accessToken'], body, 'POST')[0])
+        result = data(path, token, body, 'POST')
+        self.assertFalse('token' in str(result))
+        self.assertEqual(409, call(path, token, body, 'POST')[0])
+        item = '/occupant-email-invitations/' + result['id']
+        self.assertEqual(429, call(item + '/resend', token, {}, 'POST')[0])
+        self.assertEqual(1, len(data(path, token)))
+        def read_token(previous=None):
+            for _ in range(60):
+                for file in Path(os.environ['TRODAY_TEST_INBOX']).glob('*.txt'):
+                    text = file.read_text(encoding='utf8')
+                    if 'target=' + email in text and '#invite=' in text:
+                        value = text.split('#invite=')[1].splitlines()[0]
+                        if value != previous:
+                            return value
+                time.sleep(.25)
+            self.fail('Invitation not received')
+        first = read_token()
+        claim = '/occupant-email-invitations/claim'
+        self.assertEqual(403, call(claim, self.b['accessToken'], {'token': first}, 'POST')[0])
+        sql(f"UPDATE occupant_email_invitations SET queued_at=UTC_TIMESTAMP()-INTERVAL 2 MINUTE WHERE id={result['id']}")
+        data(item + '/resend', token, {}, 'POST')
+        self.assertEqual(409, call(claim, self.b['accessToken'], {'token': first}, 'POST')[0])
+        second = read_token(first)
+        account = {'email': email, 'fullName': 'Người nhận', 'password': 'Test-Password-123'}
+        data('/auth/register', body=account, method='POST')
+        other = data('/auth/login', body={'identifier': email, 'password': account['password']}, method='POST')['accessToken']
+        self.assertFalse(rows(data('/occupant-join-requests', other)))
+        with ThreadPoolExecutor(2) as pool:
+            attempts = list(pool.map(lambda _: call(claim, other, {'token': second}, 'POST')[0], range(2)))
+        self.assertEqual([200, 409], sorted(attempts))
+        self.assertEqual([], data(path, token))
+        joins = rows(data('/occupant-join-requests', other))
+        self.assertEqual(1, len(joins))
+        join = joins[0]
+        self.assertEqual('PENDING_CONSENT', join['status'])
+        self.assertEqual('Hẹn gặp bạn', join['message'])
+        self.assertTrue(join['representativeConsented'])
+        self.assertFalse(join['applicantConsented'])
+        self.assertEqual('PENDING_LANDLORD', data(f"/occupant-join-requests/{join['id']}/consents",
+                         other, {'consent': True}, 'POST')['status'])
+        for action in ('cancel', 'expire'):
+            item = data(path, token, {**body, 'email': uuid.uuid4().hex + '@example.test'}, 'POST')
+            url = '/occupant-email-invitations/' + item['id']
+            if action == 'cancel':
+                self.assertEqual('CANCELLED', data(url + '/cancel', token, {}, 'POST')['status'])
+            else:
+                sql(f"UPDATE occupant_email_invitations SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 HOUR WHERE id={item['id']}")
+            self.assertEqual(409, call(url + '/resend', token, {}, 'POST')[0])
+            self.assertEqual([], data(path, token))
+
     def test_32_contract_rates_survive_listing_changes_and_early_renewal(self):
         owner = self.owner['accessToken']
         user = self.new_user()
@@ -840,7 +941,12 @@ class Regressions(unittest.TestCase):
                         if match['profile']['id'] == target['id'])
                    for user, target in [(first, right), (second, left)]]
         revision = matches[0]['feedbackRevision']
-        self.assertTrue(all(match['method'] in {'embedding-cosine', 'logistic-regression'} for match in matches))
+        self.assertTrue(all(match['method'] in {'hybrid-cosine-lifestyle', 'logistic-regression'} for match in matches))
+        self.assertTrue(all(0 <= match['hybridScore'] <= 1 for match in matches))
+        self.assertAlmostEqual(matches[0]['hybridScore'], matches[1]['hybridScore'], places=6)
+        for match in matches:
+            if match['method'] == 'hybrid-cosine-lifestyle':
+                self.assertEqual(match['score'], match['hybridScore'])
         self.assertTrue(all(-1 <= match['similarity'] <= 1 for match in matches))
         self.assertEqual(revision, matches[1]['feedbackRevision'])
         path = f"/roommate-matches/{right['id']}/feedback"

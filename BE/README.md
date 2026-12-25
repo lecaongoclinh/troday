@@ -2,9 +2,9 @@
 
 Xem [cấu trúc và ranh giới các tầng](../docs/BACKEND_ARCHITECTURE.md) trước khi thêm endpoint, truy vấn hoặc tích hợp mới.
 
-Schema hiện tại giữ 148 khóa ngoại chính và 81 CHECK nghiệp vụ; bỏ 8 FK bắc cầu, 76 CHECK đã có kiểm tra trong BE và các cấu trúc riêng của chức năng liên kết cư trú đã loại bỏ. Xem [chính sách ràng buộc dữ liệu](../docs/DATABASE_CONSTRAINT_POLICY.md). Với database có sẵn, triển khai BE mới rồi chạy [V004](../database/migrations/V004__retain_core_references.sql); migration hỗ trợ cả database đã chạy V003. Sau V004, chạy [V005](../database/migrations/V005__remove_residency_account_link.sql) để gỡ liên kết tài khoản với lượt cư trú. Backend không tự chạy migration. Không chạy lại V004 sau V005.
+Schema hiện tại giữ 151 khóa ngoại chính và 83 CHECK nghiệp vụ; bỏ 8 FK bắc cầu, 76 CHECK đã có kiểm tra trong BE và các cấu trúc riêng của chức năng liên kết cư trú đã loại bỏ. Xem [chính sách ràng buộc dữ liệu](../docs/DATABASE_CONSTRAINT_POLICY.md). Với database có sẵn, triển khai BE mới rồi chạy [V004](../database/migrations/V004__retain_core_references.sql); migration hỗ trợ cả database đã chạy V003. Sau V004, chạy [V005](../database/migrations/V005__remove_residency_account_link.sql) để gỡ liên kết tài khoản với lượt cư trú. Backend không tự chạy migration. Không chạy lại V004 sau V005.
 
-Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, áp dụng theo phòng qua `room_services`; không có danh mục dịch vụ chung. Với database đã chạy V005, chạy [V006](../database/migrations/V006__house_owned_services.sql). Với database đã chạy V006, chạy [V007](../database/migrations/V007__contract_expiry_with_active_stays.sql) để bật nhắc hết hạn hợp đồng và cho phép hợp đồng hết hạn khi người thuê vẫn ở. Database mới dùng bootstrap hiện tại có 49 bảng. Xem [mô hình dịch vụ theo nhà](../docs/HOUSE_SERVICES.md).
+Dịch vụ được quản lý trực tiếp theo nhà qua `house_services`, áp dụng theo phòng qua `room_services`; không có danh mục dịch vụ chung. Với database đã chạy V005, chạy [V006](../database/migrations/V006__house_owned_services.sql). Với database đã chạy V006, chạy [V007](../database/migrations/V007__contract_expiry_with_active_stays.sql) để bật nhắc hết hạn hợp đồng và cho phép hợp đồng hết hạn khi người thuê vẫn ở. Database mới dùng bootstrap hiện tại có 50 bảng. Xem [mô hình dịch vụ theo nhà](../docs/HOUSE_SERVICES.md).
 
 Trước khi chạy BE mới trên cơ sở dữ liệu cũ, áp dụng [V008](../database/migrations/V008__contract_service_terms.sql) để lưu giá dịch vụ cùng phiên bản hợp đồng. Sau V008, chạy [V009](../database/migrations/V009__align_upgraded_schema.sql) để cập nhật view cư trú, thứ tự trigger và tên chỉ mục. Hai tệp khởi tạo mới đã có các thay đổi này. Xem [cách xử lý hợp đồng thiếu bảng giá](../docs/HOUSE_SERVICES.md#giá-theo-hợp-đồng).
 
@@ -33,6 +33,24 @@ File dùng định dạng `KEY=value`, không thêm `export` hoặc dấu nháy 
 
 Việc đọc file sử dụng [cơ chế nhập cấu hình của Spring Boot](https://docs.spring.io/spring-boot/3.5/reference/features/external-config.html#features.external-config.files.importing.extensionless).
 
+## Mời người ở ghép
+
+Với CSDL đã có V012, chọn đúng database và chạy [V013](../database/migrations/V013__occupant_email_invitations.sql) một lần trước khi chạy backend mới. Database khởi tạo từ schema mới đã có bảng này.
+
+Đặt các biến dưới đây trong `BE/.env` nếu chạy Java trực tiếp, `.env` gốc với Docker Compose local hoặc `deploy/.env` trên VPS. Khởi động lại backend sau khi cấu hình. Không đưa thông tin xác thực vào Git.
+
+| Biến | Cách dùng |
+|---|---|
+| `INVITATION_WEB_URL` | URL gốc của Web mà người nhận mở được. Dùng HTTPS khi gửi thật. Compose production dùng miền `APP_DOMAIN`. Máy phát triển có thể dùng `http://localhost:5173`. |
+| `SMTP_HOST`, `SMTP_PORT` | Máy chủ SMTP hỗ trợ STARTTLS, mặc định cổng 587. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Tài khoản SMTP, mật khẩu ứng dụng và địa chỉ gửi đã được nhà cung cấp cho phép. Nếu bỏ trống địa chỉ gửi, dùng tên tài khoản. |
+| `VERIFICATION_DELIVERY_URL`, `VERIFICATION_DELIVERY_TOKEN` | Nếu bỏ trống `SMTP_HOST`, BE có thể dùng dịch vụ HTTP đang gửi OTP. Dịch vụ cần hỗ trợ POST JSON gồm `target`, `purpose=OCCUPANT_REGISTRATION_INVITE`, `inviteUrl`, `expiresAt`, chấp nhận header `Idempotency-Key` và trả 2xx khi tiếp nhận. |
+| `VERIFICATION_LOCAL_INBOX` | Chỉ dành cho thử nghiệm khi không cấu hình SMTP và HTTP. Trỏ tới thư mục riêng, ngoài thư mục công khai, ví dụ `../.cache/invite-inbox` nếu chạy từ BE. Mỗi tệp chứa một liên kết dùng một lần. Compose production luôn tắt hộp thư này. |
+
+Đại diện mở **Hợp đồng → Mời người ở ghép vào phòng**. Có thể chọn kết nối được gợi ý hoặc nhập đầy đủ email/SĐT tài khoản khác. Hệ thống chỉ đề nghị gửi thư khi email chưa có tài khoản. Mở lại form để kiểm tra trạng thái, rút thư hoặc gửi lại sau 60 giây. Trạng thái chờ đăng ký nghĩa là dịch vụ gửi thư đã tiếp nhận. Thao tác gửi lại vô hiệu hóa liên kết cũ và tạo hạn dùng 48 giờ mới.
+
+Người nhận mở liên kết trên Web và đăng ký hoặc đăng nhập bằng chính email nhận thư. Nếu tải lại trang trong lúc đăng ký, mở lại liên kết từ email. Sau khi nhận lời mời, người thuê có thể phản hồi từ Web hoặc Mobile trong mục Hợp đồng. Không có bước tự động đồng ý hay tự động thêm thành viên. Việc tìm tài khoản và gửi lời mời trong ứng dụng vẫn hoạt động khi chưa cấu hình dịch vụ mail.
+
 ## Chạy local
 
 Dùng MySQL 8 riêng cho local/test, chưa có database `troday`. Trong MySQL Workbench, bật dừng khi gặp lỗi và mở [schema.sql](schema.sql) trước. Khi tạo thành công, chọn `troday`, chạy [insert_data.sql](insert_data.sql) một lần rồi chạy [verify_demo.sql](../database/seed/verify_demo.sql). Hoặc chạy từ thư mục gốc dự án trong PowerShell, dừng ngay khi có lỗi.
@@ -46,7 +64,7 @@ mysql --default-character-set=utf8mb4 -u root -p troday -e "SOURCE database/seed
 python database/seed/install_demo_files.py
 ```
 
-**Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 49 bảng gồm 42 bảng nghiệp vụ và 7 bảng hỗ trợ API, 148 FK, 81 CHECK, 7 view, 36 trigger và 36 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
+**Chỉ chọn một schema.** [schema.sql](schema.sql) và [schema_v2.sql](schema_v2.sql) có nội dung giống nhau. Mỗi tệp tạo 50 bảng gồm 43 bảng nghiệp vụ và 7 bảng hỗ trợ API, 151 FK, 83 CHECK, 7 view, 36 trigger và 36 procedure. Bỏ qua các migration và `api-support.sql` khi nạp mới. Nếu đã có CSDL, xem [hướng dẫn nâng cấp](../database/README.md). Không dùng `--force`.
 
 **Kết quả trên CSDL mới** gồm 160 tài khoản, 68 nhà, 134 phòng, 94 tin với 407 ảnh, 88 hồ sơ tìm trọ, 87 hồ sơ ở ghép, 43 hợp đồng, 44 phiên bản và 166 hóa đơn. Các dòng `so_loi` đều bằng 0. Tệp dữ liệu dùng ngày tương đối theo giờ Việt Nam và lưu thời điểm theo UTC. Phiên đăng nhập, tin nhắn riêng và lịch sử phát sinh trên máy của từng người không được sao chép vào bộ mẫu.
 

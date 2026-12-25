@@ -45,8 +45,23 @@ Nếu chạy Spring Boot trực tiếp trên máy và AI bằng Docker Compose, 
 ### Gợi ý ở ghép
 
 1. Backend chỉ giữ các cặp có ít nhất một người đang tìm chỗ ở và đáp ứng yêu cầu về giới tính, nếp sinh hoạt của cả hai bên. Lượt cư trú đang hoạt động được ưu tiên so với trạng thái đã lưu. Khi một bên yêu cầu giới tính cụ thể, bên kia phải có giới tính phù hợp trong hồ sơ cá nhân. Sau bước lọc, hệ thống lấy trung bình cosine giữa vector mong muốn của mỗi người và vector hồ sơ của đối phương. Dịch vụ AI dùng multilingual E5. Backend có vector đặc trưng cục bộ dựa trên khu vực, ngân sách, thời điểm, chỗ ở và thói quen để vẫn dùng cosine khi E5 chưa sẵn sàng. Web và Mobile hiển thị từng hồ sơ với thao tác quẹt và hai nút đánh giá tương ứng.
-2. Backend chỉ gửi tối đa 100 ứng viên có cosine cao nhất tới `/roommates/score` khi `/health` báo đã nạp mô hình Logistic Regression dùng `roommate-pair-v2`. Nếu phiên bản mô hình thay đổi giữa hai lần gọi hoặc điểm dự đoán không hợp lệ, backend giữ thứ tự cosine. Mô hình dùng độ giao trên hợp ngân sách, mức tương ứng khu vực, chênh lệch thời điểm, khả năng ghép theo trạng thái chỗ ở, mức đáp ứng sinh hoạt hai chiều và độ đầy đủ dữ liệu. Với ngân sách, mẫu số là `max(bu, bv) - min(au, av)`. Hai điểm ngân sách bằng nhau có độ giao bằng 1. Giá trị thiếu có cờ riêng.
-3. Vuốt trái ghi phản hồi không phù hợp. Vuốt phải ghi phản hồi phù hợp, đưa hồ sơ vào mục **Bạn quan tâm** và gửi lời mời ở ghép trong cùng giao dịch. Hai bên đánh giá độc lập trên đúng phiên bản hồ sơ đã xem. Phản hồi từ thao tác vuốt được dùng để gán nhãn huấn luyện. Người nhận xử lý lời mời trong mục **Lời mời**.
+2. Backend xếp hạng theo điểm kết hợp `hybridScore`. Khi bằng điểm, ưu tiên độ bao phủ trung bình cao hơn, sau đó đến cosine cao hơn và mã hồ sơ nhỏ hơn. Mục **Bạn quan tâm** cũng dùng thứ tự này và giữ tất cả hồ sơ đã thích còn hợp lệ.
+3. Với gợi ý mới, backend chọn tối đa 100 ứng viên có điểm kết hợp cao nhất. Khi `/health` báo đã nạp mô hình Logistic Regression dùng `roommate-pair-v2`, backend gửi 11 đặc trưng của mỗi cặp tới `/roommates/score`. Nếu phiên bản mô hình thay đổi hoặc điểm dự đoán không hợp lệ, backend giữ thứ tự theo điểm kết hợp. Thứ tự và ý nghĩa 11 đặc trưng huấn luyện vẫn giữ nguyên.
+4. Vuốt trái ghi phản hồi không phù hợp. Vuốt phải ghi phản hồi phù hợp, đưa hồ sơ vào mục **Bạn quan tâm** và gửi lời mời ở ghép trong cùng giao dịch. Hai bên đánh giá độc lập trên đúng phiên bản hồ sơ đã xem. Phản hồi từ thao tác vuốt được dùng để gán nhãn huấn luyện. Người nhận xử lý lời mời trong mục **Lời mời**.
+
+API bổ sung tối đa hai lý do về sinh hoạt trong `explanations`. Backend chọn các tiêu chí được đáp ứng hoàn toàn, ưu tiên mức quan trọng cao nhất của người xem. Điểm và độ bao phủ riêng của chiều ngược lại chỉ dùng trong backend.
+
+#### Điểm kết hợp
+
+Backend dùng `ROOMMATE_LIFESTYLE_WEIGHT` trong khoảng 0–1, mặc định `0.30`. Gọi hệ số này là w và S là cosine hai chiều giới hạn trong [0, 1]. Riêng trường `similarity` vẫn giữ cosine gốc. Trong mỗi chiều, D là trung bình điểm đáp ứng theo trọng số 1–5 trên các tiêu chí có dữ liệu. F là phần tổng trọng số có thể đối chiếu, bằng 0 khi không có tiêu chí để so sánh.
+
+```text
+adjustedAB = F_AB × D_AB + (1 − F_AB) × S
+adjustedBA = F_BA × D_BA + (1 − F_BA) × S
+hybridScore = (1 − w) × S + w × (adjustedAB + adjustedBA) / 2
+```
+
+Với cấu hình mặc định, độ bao phủ đầy đủ cho tỷ trọng cosine và sinh hoạt lần lượt là 70% và 30%. Nếu độ bao phủ trung bình là 50%, hai tỷ trọng là 85% và 15%. Nếu cả hai chiều thiếu dữ liệu sinh hoạt thì `hybridScore = S`. Trường `score` bằng `hybridScore` khi `method` là `hybrid-cosine-lifestyle`, hoặc bằng xác suất dự đoán khi dùng `logistic-regression`.
 
 Web và Mobile chỉ hiển thị hồ sơ cùng các thao tác ở ghép. Điểm cosine, xác suất dự đoán, mức đáp ứng, độ bao phủ và lý do gợi ý được giữ trong kết quả API để phục vụ kiểm tra. Khi đủ dữ liệu để đối chiếu ít nhất một tiêu chí, `lifestyleFit` là điểm đáp ứng có trọng số theo mong muốn của người xem và `viewerLifestyleCoverage` là tỷ lệ tổng trọng số có thể đối chiếu. Hai giá trị này thuộc khoảng 0–1. Trọng số 0 bỏ qua mong muốn khi tính điểm nhưng vẫn kiểm tra nếu tiêu chí là bắt buộc.
 

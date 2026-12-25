@@ -4,9 +4,9 @@ Giữ khóa ngoại bảo vệ quan hệ chính; chỉ bỏ những FK có thể
 
 | Thành phần | Schema gốc | Schema hiện tại |
 |---|---:|---:|
-| Bảng chính và hỗ trợ | 50 | 49 |
-| Khóa ngoại | 158 | 148 |
-| CHECK | 159 | 81 |
+| Bảng chính và hỗ trợ | 50 | 50 |
+| Khóa ngoại | 158 | 151 |
+| CHECK | 159 | 83 |
 
 ## Tám FK bắc cầu được bỏ
 
@@ -35,13 +35,13 @@ Không thể bỏ một FK chỉ vì có đường JOIN giữa hai bảng: cần
 
 Các kiểm tra tại entity không phụ thuộc HTTP hay repository. Service giữ các quy tắc nghiệp vụ và phân quyền; controller ánh xạ lỗi ra HTTP. Stored procedure tiếp tục sử dụng kiểm tra đầu vào và các giá trị trạng thái do workflow sinh ra.
 
-81 CHECK còn lại bảo vệ quan hệ giữa nhiều trường, bằng chứng và đồng thuận, vòng đời hợp đồng/cư trú, dữ liệu snapshot, tính tiền/chỉ số và điều kiện cập nhật đồng thời. Khóa chính, UNIQUE, NOT NULL, trigger, stored procedure và transaction vẫn được giữ. Index tra cứu có khai báo tường minh; V004 không xóa index, V005/V006 chỉ dọn index và cột của những chức năng đã loại bỏ.
+83 CHECK còn lại bảo vệ quan hệ giữa nhiều trường, bằng chứng và đồng thuận, vòng đời hợp đồng/cư trú, dữ liệu snapshot, tính tiền/chỉ số và điều kiện cập nhật đồng thời. Khóa chính, UNIQUE, NOT NULL, trigger, stored procedure và transaction vẫn được giữ. Index tra cứu có khai báo tường minh; V004 không xóa index, V005/V006 chỉ dọn index và cột của những chức năng đã loại bỏ.
 
 Danh sách từng FK, CHECK, lý do và quy tắc BE nằm trong `BE/tests/fixtures/constraint-policy.json`. Công cụ ghi SQL trực tiếp phải tuân thủ các kiểm tra đã chuyển về Java.
 
 ## Áp dụng
 
-Khi tạo mới, dùng `BE/schema.sql` hoặc `BE/schema_v2.sql`. Hai tệp giống nhau, gồm 49 bảng và các thay đổi đến V009. Chỉ nạp một tệp schema. Xem [hướng dẫn nạp dữ liệu local](../BE/README.md#chạy-local). Bản `database/source/schema.sql` giữ tên database V5 riêng.
+Khi tạo mới, dùng `BE/schema.sql` hoặc `BE/schema_v2.sql`. Hai tệp giống nhau, gồm 50 bảng và các thay đổi đến V013. Chỉ nạp một tệp schema. Xem [hướng dẫn nạp dữ liệu local](../BE/README.md#chạy-local). Bản `database/source/schema.sql` giữ tên database V5 riêng.
 
 Khi nâng cấp, sao lưu và tạm dừng ghi. Dùng backend đã có validation, chọn đúng database rồi chạy các bước còn thiếu. Không chạy lại bootstrap trên database có dữ liệu.
 
@@ -81,9 +81,13 @@ V007 gửi thông báo cho chủ trọ và người đang ở một ngày trư�
 
 Chạy sau V006. Hợp đồng đã `EXPIRED` không thể mở lại; gia hạn phải được áp dụng khi hợp đồng còn `ACTIVE`.
 
+## Thư mời đăng ký ở ghép (V013)
+
+Bảng `occupant_email_invitations` có ba khóa ngoại bảo vệ quan hệ giữa hợp đồng, đại diện, người gửi và yêu cầu sau đăng ký. Hai CHECK giới hạn trạng thái nghiệp vụ và trạng thái gửi. Khóa duy nhất trên cặp `contract_id` và `open_email` ngăn hai thư đang chờ cùng lúc cho một email trong một hợp đồng.
+
 ## Kiểm thử
 
-`EntityValueValidationTest` kiểm tra trực tiếp các setter được thay CHECK: nhận giá trị hợp lệ, xử lý null và từ chối giá trị sai. `BE/tests/test_schema_constraints.py` kiểm tra danh sách 148 FK, 81 CHECK, index, khả năng chặn tham chiếu mồ côi và validation qua API.
+`EntityValueValidationTest` kiểm tra trực tiếp các setter được thay CHECK: nhận giá trị hợp lệ, xử lý null và từ chối giá trị sai. `BE/tests/test_schema_constraints.py` kiểm tra danh sách 151 FK, 83 CHECK, index, khả năng chặn tham chiếu mồ côi và validation qua API.
 
 Bộ hồi quy API tiếp tục kiểm tra hợp đồng, cư trú, hóa đơn, chat, file và phân quyền trên MySQL riêng. Quy trình kiểm thử migration bao gồm bootstrap mới, nâng cấp từ schema gốc và nâng cấp sau V003; chạy V004 hai lần, đối chiếu index/số dòng và thử dữ liệu mồ côi. Không áp dụng lên database đang sử dụng.
 

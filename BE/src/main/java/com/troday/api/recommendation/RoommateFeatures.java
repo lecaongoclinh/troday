@@ -11,6 +11,7 @@ import java.time.DateTimeException;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,9 +21,46 @@ public final class RoommateFeatures {
 
     public record Direction(double score, double coverage, int compared) {}
 
-    public record Pair(double[] values, List<String> explanations, Direction viewer) {}
+    public record Pair(
+            double[] values, List<String> explanations, Direction viewer, Direction candidate) {
+        public double meanCoverage() {
+            return (viewer.coverage() + candidate.coverage()) / 2;
+        }
+
+        public double hybridScore(double cosine, double lifestyleWeight) {
+            double semantic = Math.max(0, Math.min(1, cosine));
+            // Unobserved preferences keep their share of the semantic score in each direction.
+            double adjustment =
+                    (viewer.coverage() * (viewer.score() - semantic)
+                                    + candidate.coverage() * (candidate.score() - semantic))
+                            / 2;
+            return semantic + lifestyleWeight * adjustment;
+        }
+    }
 
     private RoommateFeatures() {}
+
+    public static List<String> lifestyleReasons(
+            Map<Long, Preference> viewer, Map<Long, Preference> candidate) {
+        // Use only the viewer's priorities and the candidate's public self-description.
+        return viewer.entrySet().stream()
+                .filter(entry -> entry.getValue().importance() > 0)
+                .filter(entry -> {
+                    Preference actual = candidate.get(entry.getKey());
+                    return actual != null && similarity(entry.getValue(), actual.self()) == 1;
+                })
+                .map(Map.Entry::getValue)
+                .sorted(Comparator.comparingInt(Preference::importance).reversed()
+                        .thenComparing(Preference::code))
+                .limit(2)
+                .map(preference -> {
+                    JsonNode value = preference.preferred();
+                    String label = value.isBoolean() ? (value.asBoolean() ? "Có" : "Không") : value.asText();
+                    return "Phù hợp tiêu chí " + preference.name()
+                            + (label.isBlank() ? "" : " (" + label + ")");
+                })
+                .toList();
+    }
 
     public static boolean compatibleProfiles(
             RoommateProfile a, String genderA, RoommateProfile b, String genderB) {
@@ -144,7 +182,7 @@ public final class RoommateFeatures {
                     (ab.coverage() + ba.coverage()) / 2,
                     ab.compared() + ba.compared()
                 },
-                explanations, ab);
+                explanations, ab, ba);
     }
 
     static double overlap(BigDecimal a, BigDecimal b, BigDecimal c, BigDecimal d) {

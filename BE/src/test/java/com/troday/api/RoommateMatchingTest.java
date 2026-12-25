@@ -116,7 +116,7 @@ class RoommateMatchingTest {
         var vectors = mock(RoommateVectors.class);
         var inference = mock(InferenceClient.class);
         var service = new RoommateService(profiles, null, null, null, null, new JsonCodec(mapper),
-                queries, null, inference, vectors, mapper, null, new ResultPage(mapper));
+                queries, null, inference, vectors, mapper, null, new ResultPage(mapper), 0.30);
         var all = new ArrayList<RoommateProfile>();
         var active = new HashMap<Long, ActiveProfile>();
         for (long id = 1; id <= 6; id++) {
@@ -192,6 +192,10 @@ class RoommateMatchingTest {
                 pair.viewer().score() / 2, 0, 0.375, 3);
         var reverse = RoommateFeatures.build(b, a, second, first);
         assertThat(reverse.values()).containsExactly(pair.values());
+        assertThat(pair.candidate()).isEqualTo(reverse.viewer());
+        assertThat(pair.hybridScore(0.80, 0.30))
+                .isCloseTo(0.80 + 0.15 * 0.75 * (10.45 / 12 - 0.80), within(1e-10))
+                .isEqualTo(reverse.hybridScore(0.80, 0.30));
         assertThat(reverse.viewer().compared()).isZero();
     }
 
@@ -210,13 +214,107 @@ class RoommateMatchingTest {
     }
 
     @Test
+    void importanceChangesHybridEvenWhenE5TextAndCosineStayTheSame() {
+        var a = new RoommateProfile();
+        var b = new RoommateProfile();
+        var low = Map.of(1L, pref("SMOKING", "CATEGORY", "no", "no", 1, false),
+                2L, pref("PETS", "BOOLEAN", true, true, 1, false));
+        var high = Map.of(1L, pref("SMOKING", "CATEGORY", "no", "no", 5, false),
+                2L, low.get(2L));
+        var peer = Map.of(1L, pref("SMOKING", "CATEGORY", "yes", "no", 5, false),
+                2L, pref("PETS", "BOOLEAN", true, true, 2, false));
+        assertThat(RoommateVectors.profile(a, low, null).query().text())
+                .isEqualTo(RoommateVectors.profile(a, high, null).query().text());
+        var before = RoommateFeatures.build(a, b, low, peer);
+        var after = RoommateFeatures.build(a, b, high, peer);
+        assertThat(before.hybridScore(0.90, 0.30)).isCloseTo(0.855, within(1e-10));
+        assertThat(after.hybridScore(0.90, 0.30)).isCloseTo(0.805, within(1e-10));
+        assertThat(after.hybridScore(0.90, 0)).isEqualTo(0.90);
+        assertThat(after.hybridScore(0.90, 1)).isCloseTo(7.0 / 12, within(1e-10));
+    }
+
+    @Test
+    void lifestyleReasonsUseOnlyTheViewersHighestPriorityExactMatches() {
+        var viewer = Map.of(
+                1L, pref("SLEEP_SCHEDULE", "CATEGORY", "Ngủ muộn", "Ngủ sớm", 3, false),
+                2L, pref("SMOKING", "CATEGORY", "Không hút", "Không hút", 5, false),
+                3L, pref("PETS", "BOOLEAN", false, true, 0, false),
+                4L, pref("CLEANLINESS", "NUMBER", 4, 5, 5, false),
+                5L, pref("GUESTS", "CATEGORY", "Hiếm khi", "Hiếm khi", 2, false));
+        var peer = Map.of(
+                1L, pref("SLEEP_SCHEDULE", "CATEGORY", "Ngủ sớm", null, 0, false),
+                2L, pref("SMOKING", "CATEGORY", "Không hút", "Thỉnh thoảng", 1, false),
+                3L, pref("PETS", "BOOLEAN", true, false, 5, false),
+                4L, pref("CLEANLINESS", "NUMBER", 4, 4, 5, false),
+                5L, pref("GUESTS", "CATEGORY", "Hiếm khi", null, 0, false));
+        assertThat(RoommateFeatures.lifestyleReasons(viewer, peer)).containsExactly(
+                "Phù hợp tiêu chí SMOKING (Không hút)", "Phù hợp tiêu chí SLEEP_SCHEDULE (Ngủ sớm)");
+        assertThat(RoommateFeatures.lifestyleReasons(viewer, Map.of(3L, peer.get(3L)))).isEmpty();
+    }
+
+    @Test
+    void missingDataReturnsItsWeightToCosineInEachDirection() {
+        var a = new RoommateProfile();
+        var b = new RoommateProfile();
+        var empty = RoommateFeatures.build(a, b, Map.of(), Map.of());
+        assertThat(empty.hybridScore(0.80, 0.30)).isEqualTo(0.80);
+        assertThat(empty.hybridScore(-0.40, 0.30)).isZero();
+        var first = Map.of(1L, pref("PETS", "BOOLEAN", true, false, 1, false),
+                2L, pref("PRIVACY", "BOOLEAN", null, true, 3, false));
+        var second = Map.of(1L, pref("PETS", "BOOLEAN", false, false, 3, false),
+                2L, pref("PRIVACY", "BOOLEAN", null, true, 1, false));
+        var pair = RoommateFeatures.build(a, b, first, second);
+        assertThat(pair.viewer().coverage()).isEqualTo(0.25);
+        assertThat(pair.candidate().coverage()).isEqualTo(0.75);
+        assertThat(pair.meanCoverage()).isEqualTo(0.5);
+        // At 50% mean coverage, 85% is cosine. Only the forward direction matches.
+        assertThat(pair.hybridScore(0.80, 0.30)).isCloseTo(0.85 * 0.80 + 0.15 * 0.25, within(1e-10));
+    }
+
+    @Test
+    void hybridOrdersByCoverageThenCosineThenIdWhenScoresTie() {
+        var profiles = mock(RoommateProfileRepository.class);
+        var queries = mock(RoommateQueries.class);
+        var vectors = mock(RoommateVectors.class);
+        var inference = mock(InferenceClient.class);
+        var service = new RoommateService(profiles, null, null, null, null, new JsonCodec(mapper),
+                queries, null, inference, vectors, mapper, null, new ResultPage(mapper), 0.30);
+        var all = new ArrayList<RoommateProfile>();
+        var active = new HashMap<Long, ActiveProfile>();
+        for (long id = 6; id >= 1; id--) {
+            all.add(mapper.convertValue(Map.of("id", id, "tenantId", id,
+                    "active", true, "housingStatus", "NO_ACCOMMODATION"), RoommateProfile.class));
+            active.put(id, new ActiveProfile(1, "User " + id, null, null));
+        }
+        when(profiles.findByTenantId(1L)).thenReturn(Optional.of(all.get(5)));
+        when(profiles.findByActiveTrue()).thenReturn(all);
+        when(queries.findRoommateProfilesForActiveProfiles()).thenReturn(active);
+        var same = Map.of(1L, pref("PETS", "BOOLEAN", true, true, 5, false));
+        var opposite = Map.of(1L, pref("PETS", "BOOLEAN", false, false, 5, false));
+        when(queries.findProfileLifestylesForPreferences()).thenReturn(
+                Map.of(1L, same, 6L, same, 5L, opposite, 4L, opposite));
+        when(vectors.compare(any(), anyList())).thenReturn(
+                new RoommateVectors.Similarities("test", List.of(0.4, -0.1, -0.1, -0.2, -0.05)));
+        var context = new OperationContext(new Actor(1L, null, false), Map.of(), null);
+        var result = mapper.valueToTree(service.matches(context));
+        assertThat(result.findValuesAsText("id")).containsExactly("6", "4", "5", "2", "3");
+        var best = result.get(0);
+        assertThat(best.path("method").asText()).isEqualTo("hybrid-cosine-lifestyle");
+        assertThat(best.path("similarity").asDouble()).isEqualTo(0.4);
+        assertThat(best.path("hybridScore").asDouble()).isCloseTo(0.58, within(1e-10));
+        assertThat(best.path("score")).isEqualTo(best.path("hybridScore"));
+        assertThat(best.path("lifestyleFit").asDouble()).isOne();
+        assertThat(result.get(3).has("lifestyleFit")).isFalse();
+    }
+
+    @Test
     void reportTable27ReranksOnlyTop100AndRechecksVersions() {
         var profiles = mock(RoommateProfileRepository.class);
         var queries = mock(RoommateQueries.class);
         var vectors = mock(RoommateVectors.class);
         var inference = mock(InferenceClient.class);
         var service = new RoommateService(profiles, null, null, null, null, new JsonCodec(mapper),
-                queries, null, inference, vectors, mapper, null, new ResultPage(mapper));
+                queries, null, inference, vectors, mapper, null, new ResultPage(mapper), 0.30);
         var all = new ArrayList<RoommateProfile>();
         var active = new HashMap<Long, ActiveProfile>();
         for (long id = 1; id <= 102; id++) {
@@ -232,10 +330,15 @@ class RoommateMatchingTest {
         when(queries.findRoommateProfilesForActiveProfiles()).thenReturn(active).thenReturn(latest);
         var cosine = new ArrayList<>(List.of(0.92, 0.89, 0.86, 0.82, 0.79));
         cosine.addAll(Collections.nCopies(96, 0.50));
+        // The last candidate by cosine must enter the shortlist before the model is called.
+        cosine.set(100, 0.49);
+        var shared = Map.of(1L, pref("PETS", "BOOLEAN", true, true, 5, false));
+        when(queries.findProfileLifestylesForPreferences()).thenReturn(Map.of(1L, shared, 102L, shared));
         when(vectors.compare(any(), anyList())).thenReturn(new RoommateVectors.Similarities("test", cosine));
         when(inference.scoreRoommates(anyList())).thenAnswer(invocation -> {
             List<double[]> rows = invocation.getArgument(0);
             assertThat(rows).hasSize(100).allSatisfy(row -> assertThat(row).hasSize(11));
+            assertThat(rows.get(5)[7]).isOne();
             var scores = new ArrayList<>(List.of(0.81, 0.94, 0.88, 0.75, 0.68));
             scores.addAll(Collections.nCopies(95, 0.01));
             return Optional.of(new InferenceClient.Scores("logistic-test", scores));
@@ -244,7 +347,10 @@ class RoommateMatchingTest {
         var result = mapper.valueToTree(service.matches(context));
         var ids = result.findValues("id").stream().map(node -> node.asLong()).toList();
         assertThat(ids).hasSize(99).startsWith(3L, 4L, 2L, 5L, 6L, 7L, 9L)
-                .doesNotContain(1L, 8L, 102L);
+                .endsWith(102L).doesNotContain(1L, 8L, 101L);
+        assertThat(result.get(0).path("method").asText()).isEqualTo("logistic-regression");
+        assertThat(result.get(0).path("score").asDouble()).isEqualTo(0.94);
+        assertThat(result.get(0).path("hybridScore").asDouble()).isEqualTo(0.89);
     }
 
     @Test

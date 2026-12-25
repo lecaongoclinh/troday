@@ -1,3 +1,4 @@
+import JoinInvitation from './JoinInvitation';
 import { InvoiceManualItems, InvoiceService } from './InvoiceCharges';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -32,7 +33,7 @@ const text = (name, label, extra = {}) => ({ name, label, required: true, ...ext
 const number = (name, label, extra = {}) => text(name, label, { type: 'number', min: 0, step: '0.01', max: '9999999999999.99', ...extra });
 const select = (name, label, options, extra = {}) => text(name, label, { type: 'select', options, ...extra });
 const options = (rows, label) => rows.map(r => [r.id, label(r)]);
-function Editor({ title, fields = [], initial = {}, onSubmit, beforeFields, children, layout, actionSummary, submitLabel = 'Lưu thay đổi', submitDisabled = false }) {
+function Editor({ title, fields = [], initial = {}, onSubmit, beforeFields, children, layout, actionSummary, submitLabel = 'Lưu thay đổi', submitDisabled = false, successMessage = 'Đã lưu thay đổi.' }) {
   const { closeDialog, notify } = useApp();
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), submitting = useRef(false);
   const submit = async e => {
@@ -46,7 +47,7 @@ function Editor({ title, fields = [], initial = {}, onSubmit, beforeFields, chil
       }
     }
     submitting.current = true; setBusy(true); setError('');
-    try { await onSubmit(values, form); closeDialog(); notify('Đã lưu thay đổi.'); }
+    try { await onSubmit(values, form); closeDialog(); notify(successMessage); }
     catch (e) { setError(e.message || 'Vui lòng kiểm tra thông tin và thử lại.'); }
     finally { submitting.current = false; setBusy(false); }
   };
@@ -200,22 +201,7 @@ function DialogContent() {
     case 'join': {
       const c = contract(d.id);
       if (role !== 'tenant' || c?.status !== 'ACTIVE' || c.tenantId !== me || c.end < day()) return <Unavailable title="Thêm người ở ghép">Cần hợp đồng đang hiệu lực và quyền đại diện để gửi lời mời.</Unavailable>;
-      const peers = [...new Set(data.roommateInvites.filter(i => i.status === 'ACCEPTED').map(i => i.senderId === me ? i.receiverId : i.senderId))];
-      const firstDay = c.start > day() ? c.start : day();
-      return <Editor title="Mời thêm người ở ghép" initial={{ plannedMoveInDate: firstDay }} beforeFields={<p>Phòng {room(c.roomId)?.code || `#${c.roomId}`} · Hợp đồng {c.number}. Người được mời đồng ý trước khi chủ trọ duyệt.</p>} fields={[
-        ...(peers.length ? [select('applicantId', 'Bạn đã kết nối', [['', 'Chọn kết nối nếu có'], ...peers.map(id => [id, person(id).name])], { required: false })] : []),
-        text('applicantContact', 'Email hoặc số điện thoại đăng nhập của người được mời', { required: !peers.length, maxLength: 150, full: true }),
-        text('plannedMoveInDate', 'Ngày dự kiến vào ở', { type: 'date', min: firstDay, max: c.end }),
-        text('message', 'Lời nhắn', { required: false, type: 'textarea', full: true }),
-      ]} submitLabel="Đồng ý và gửi lời mời" onSubmit={v => {
-        const contact = v.applicantContact.trim();
-        if (Boolean(v.applicantId) === Boolean(contact)) throw new Error('Chọn một kết nối hoặc nhập email/số điện thoại đăng nhập.');
-        if (v.message.length > 2000) throw new Error('Lời nhắn dài tối đa 2.000 ký tự.');
-        return saveResult('joinRequests', () => send('/occupant-join-requests', {
-          contractId: c.id, ...(contact ? { applicantContact: contact } : { applicantId: v.applicantId }),
-          plannedMoveInDate: v.plannedMoveInDate, message: v.message, representativeConsent: true,
-        }));
-      }} />;
+      return <JoinInvitation contract={c} Editor={Editor} />;
     }
     case 'room-search-profile': {
       const fields = roomSearchFields.map(f => text(f.name, f.label, {
@@ -495,16 +481,29 @@ function useTransferOptions(contractId) {
 
 function ChangeEditor() {
   const { data, dialog: d, execute } = useApp(), c = data.contracts.find(c => c.id === d.id);
-  const [type, setType] = useState(d.changeType || 'RENEWAL');
-  const { targets, error } = useTransferOptions(type === 'TRANSFER' ? c?.id : null);
+  const [type, setType] = useState(d.changeType === 'TERMINATION' ? 'TERMINATION' : 'RENEWAL');
   if (!c) return <Unavailable title="Điều chỉnh hợp đồng">Hợp đồng không còn khả dụng.</Unavailable>;
-  return <Editor title="Đề nghị điều chỉnh hợp đồng" initial={{ effective: day(), newEnd: c.end }} beforeFields={<Field label="Loại đề nghị"><select name="type" value={type} onChange={e => setType(e.target.value)}>{[['RENEWAL', 'Gia hạn'], ['TRANSFER', 'Chuyển phòng'], ['TERMINATION', 'Kết thúc']].map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></Field>} fields={[text('effective', 'Ngày hiệu lực', { type: 'date', min: c.start }), ...(type === 'RENEWAL' ? [text('newEnd', 'Ngày kết thúc mới', { type: 'date', min: c.end })] : []), ...(type === 'TRANSFER' ? [select('targetRoomId', 'Phòng đích cùng chủ', [['', 'Chọn phòng trống'], ...targets.map(r => [r.roomId, r.code])]), text('transferEnd', 'Ngày kết thúc tại phòng mới', { type: 'date' }), text('transferContent', 'Điều khoản tại phòng mới', { type: 'textarea', full: true })] : []), text('reason', 'Lý do điều chỉnh', { type: 'textarea', full: true })]} onSubmit={v => {
-    if (type === 'RENEWAL' && v.newEnd <= c.end) throw new Error('Ngày kết thúc mới phải sau thời hạn hiện tại.');
-    if (type === 'TRANSFER' && (!v.targetRoomId || v.transferEnd < v.effective)) throw new Error('Chọn phòng đích và ngày kết thúc từ ngày hiệu lực trở đi.');
-    return execute(() => send(`/contracts/${c.id}/change-requests`, { type, baseRevisionId: c.currentRevisionId, effectiveDate: v.effective, ...(type === 'RENEWAL' ? { newEndDate: v.newEnd } : {}), ...(type === 'TRANSFER' ? { targetRoomId: v.targetRoomId, proposal: { content: v.transferContent, endDate: v.transferEnd } } : {}), reason: v.reason }));
-  }} submitLabel="Gửi đề nghị">
+  const renewal = type === 'RENEWAL';
+  return <Editor title="Đề nghị điều chỉnh hợp đồng" initial={{ effective: day(), newEnd: c.end }}
+    beforeFields={<Field label="Loại đề nghị">
+      <select name="type" value={type} onChange={e => setType(e.target.value)}>
+        <option value="RENEWAL">Gia hạn</option>
+        <option value="TERMINATION">Kết thúc</option>
+      </select>
+    </Field>}
+    fields={[
+      text('effective', 'Ngày hiệu lực', { type: 'date', min: c.start }),
+      ...(renewal ? [text('newEnd', 'Ngày kết thúc mới', { type: 'date', min: c.end })] : []),
+      text('reason', 'Lý do điều chỉnh', { type: 'textarea', full: true }),
+    ]}
+    onSubmit={v => {
+      if (renewal && v.newEnd <= c.end) throw new Error('Ngày kết thúc mới phải sau thời hạn hiện tại.');
+      return execute(() => send(`/contracts/${c.id}/change-requests`, {
+        type, baseRevisionId: c.currentRevisionId, effectiveDate: v.effective,
+        ...(renewal ? { newEndDate: v.newEnd } : {}), reason: v.reason,
+      }));
+    }} submitLabel="Gửi đề nghị">
     <p>Bạn sẽ xác nhận phương án sau khi chủ trọ gửi lại.</p>
-    {type === 'TRANSFER' && error && <p role="alert">{error}</p>}
   </Editor>;
 }
 

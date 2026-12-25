@@ -75,9 +75,9 @@ public class ContractService {
     public Map<String, Object> list(OperationContext r) {
         Long me = r.actor().requireUserId();
         var page = queries.findContractsPageForList(List.of(me, me), r);
-        var locations = queries.locationsForContracts(page.items());
+        var displayInfo = queries.displayInfoForContracts(page.items());
         return pages.apply(
-                page.map(id -> contractData(contracts.findById(id).orElseThrow(), locations.get(id)))
+                page.map(id -> contractData(contracts.findById(id).orElseThrow(), displayInfo.get(id)))
                         .asMap(),
                 r);
     }
@@ -444,20 +444,24 @@ public class ContractService {
     }
 
     private Map<String, Object> contractData(Contract c) {
-        var location = queries.locationsForContracts(List.of(c.getId())).get(c.getId());
-        return contractData(c, location);
+        var info = queries.displayInfoForContracts(List.of(c.getId())).get(c.getId());
+        return contractData(c, info);
     }
 
-    private Map<String, Object> contractData(Contract c, ContractQueries.Location location) {
+    private Map<String, Object> contractData(Contract c, ContractQueries.DisplayInfo info) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.getId());
         m.put("contractNumber", c.getContractNumber());
         m.put("roomId", c.getRoomId());
         m.put("houseId", c.getHouseId());
-        if (location != null) {
-            m.put("houseName", location.houseName());
-            m.put("roomCode", location.roomCode());
-            m.put("houseAddress", location.houseAddress());
+        if (info != null) {
+            m.put("houseName", info.houseName());
+            m.put("roomCode", info.roomCode());
+            m.put("houseAddress", info.houseAddress());
+            if (info.landlordName() != null && !info.landlordName().isBlank()) {
+                m.put("landlordSummary",
+                        Map.of("id", c.getLandlordId(), "fullName", info.landlordName().strip()));
+            }
         }
         m.put("landlordId", c.getLandlordId());
         m.put("viewingId", c.getViewingId());

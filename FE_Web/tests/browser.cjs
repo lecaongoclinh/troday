@@ -351,6 +351,13 @@ async function mockBackend() {
     }
     if (/^\/contracts\/\d+\/transfer-options$/.test(route)) return reply([{ roomId: 103, code: 'P103' }]);
     if (/^\/contracts\/\d+\/(?:confirm|move-ins|cancel)$/.test(route)) { const c = contracts.find(c => c.id === suffixId); c.status = route.endsWith('/confirm') ? 'CONFIRMED' : route.endsWith('/cancel') ? 'CANCELLED' : 'ACTIVE'; if (c.status === 'ACTIVE') c.members.forEach(m => m.status = 'ACTIVE'); return reply(c); }
+    if (route === '/occupant-email-invitations/claim') return reply({ id: 99, status: 'PENDING_CONSENT' });
+    if (route.endsWith('/join-candidates/search')) {
+      const person = users.find(item => item.email === body.query);
+      return reply({ items: person ? [{ id: person.id, fullName: person.fullName, maskedContact: 'inv***@test.example' }] : [],
+        canInviteByEmail: !person && body.query.includes('@') });
+    }
+    if (route.endsWith('/occupant-email-invitations')) return reply(method === 'GET' ? [] : { id: 99, ...body, deliveryStatus: 'QUEUED' });
     if (route === '/occupant-join-requests') {
       if (method === 'GET') return reply(joins.filter(j => [j.applicantId, j.requestedById, j.landlordId].includes(user.id)));
       const applicant = users.find(u => u.id === Number(body.applicantId) || u.email === body.applicantContact);
@@ -590,9 +597,12 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
       document.querySelector('dialog .dialog-header button').getBoundingClientRect().top > 0;
   })()`));
   fixture.notifications.splice(-olderNotifications.length);
+  fixture.contracts[0].landlordSummary = { id: '2', fullName: 'Nguyễn Văn Tấn' };
   await evaluate('document.querySelector(".notification-link").click()');
   await waitFor('__troday.getState().view === "contracts" && __troday.getState().id === "601" && Boolean(document.querySelector(".contract-detail-dialog[open]"))');
   assert.equal(fixture.calls.filter(c => c.method === 'PUT' && c.route === '/me/notifications/1501/read-state').length, 1);
+  await waitFor('Boolean(document.querySelector("dialog #contract-details .invoice-detail"))');
+  assert.deepEqual(await evaluate('[...document.querySelector("dialog #contract-details .invoice-detail").querySelectorAll("strong")].slice(0, 2).map(el => el.textContent)'), ['Nguyễn Văn Tấn', 'Người thuê API']);
   await evaluate('document.querySelector("dialog .dialog-header button").click()');
   await navigate('discover'); fixture.fail('PUT', '/me/favorites/201'); await evaluate('document.querySelector(".save-room").click()');
   await waitFor('document.querySelector(".toast").textContent.includes("có chủ đích")'); assert.equal(fixture.favorites.size, 0);
@@ -824,15 +834,20 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   const otherPost = fixture.posts.find(p => p.id === 203);
   otherPost.status = 'APPROVED';
   fixture.conversations.push({ ...fixture.conversations[0], id: 509, postId: 203, roomId: 103 });
-  fixture.posts.find(p => p.id === 201).photoUrl = '/assets/r1.webp';
+  const samplePost = fixture.posts.find(p => p.id === 201);
+  samplePost.photoUrl = '/assets/r1.webp';
+  samplePost.landlordSummary = { id: samplePost.landlordId, fullName: 'Lê Thanh Bình' };
   await navigate('detail', '201');
   await waitFor('document.querySelector(".detail-image")?.naturalWidth > 0');
+  assert.equal(await evaluate('document.querySelector(".owner-copy strong").textContent'), 'Lê Thanh Bình');
+  assert.equal(await evaluate('document.querySelector(".detail-sidebar .avatar").textContent'), 'TB');
   assert.equal(await evaluate('document.querySelector(".detail-image").getAttribute("src")'), '/assets/r1.webp');
   assert.equal(await evaluate('document.querySelectorAll(".post-gallery .detail-image").length'), 1);
-  const samplePost = fixture.posts.find(p => p.id === 201);
+  delete samplePost.landlordSummary;
   samplePost.images = ['/assets/r1.webp', '/assets/r2.webp'];
   await navigate('detail', '201');
   await waitFor('document.querySelectorAll(".post-gallery .detail-image").length === 2 && [...document.querySelectorAll(".detail-image")].every(img => img.naturalWidth)');
+  assert.equal(await evaluate('document.querySelector(".owner-copy strong").textContent'), 'Chủ trọ');
   assert.ok(await evaluate('document.querySelector(".post-gallery").getBoundingClientRect().height <= 300'));
   await shot('listing-photos-pair');
   await evaluate('document.querySelector(".post-gallery > button:nth-child(2)").click()');
@@ -1831,11 +1846,44 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
     await page('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 650 });
     await shot('current-home-' + width);
     assert.ok(await evaluate('document.querySelector(".rental-summary").scrollWidth <= document.querySelector(".rental-summary").clientWidth + 1'));
+    await evaluate(`(() => {
+      const title = document.querySelector('.rental-location h2');
+      title.scrollIntoView({ block: 'center' });
+      const box = title.getBoundingClientRect();
+      document.elementFromPoint(box.left + 8, box.top + 6).click();
+    })()`);
+    await waitFor('document.querySelector("dialog #contract-details .contract-paper-head strong")?.textContent === "HD-API-601"');
+    await click('Đóng', 'dialog');
+    await waitFor('!document.querySelector("dialog")');
+    assert.ok(await evaluate(`(() => {
+      const invite = document.querySelector('.rental-summary > .button');
+      const box = invite.getBoundingClientRect();
+      return invite.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    })()`));
   }
   await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await click('Mời người ở ghép vào phòng');
   await waitFor('Boolean(document.querySelector("dialog input[name=applicantContact]"))');
+  assert.ok(await evaluate('document.querySelector("dialog .join-picker").textContent.includes("Phòng P102 · Hợp đồng HD-API-601")'));
+  await setInput('dialog input[name=applicantContact]', 'unknown@test.example');
+  await waitFor('Boolean(document.querySelector("dialog .join-email"))');
+  await submit();
+  await waitFor('!document.querySelector("dialog")');
+  const letter = fixture.calls.find(c => c.route.endsWith('/occupant-email-invitations') && c.method === 'POST');
+  assert.equal(letter.body.email, 'unknown@test.example');
+  assert.equal(letter.body.representativeConsent, true);
+  await click('Mời người ở ghép vào phòng');
+  await waitFor('Boolean(document.querySelector("dialog input[name=applicantContact]"))');
   await setInput('dialog input[name=applicantContact]', 'invitee@test.example');
+  await waitFor('Boolean(document.querySelector("dialog button.join-recipient"))');
+  assert.ok(await evaluate('document.querySelector("dialog button[type=submit]").disabled'));
+  await evaluate('document.querySelector("dialog button.join-recipient").click()');
+  await setInput('dialog input[name=applicantContact]', '0912345678');
+  assert.ok(await evaluate('document.querySelector("dialog button[type=submit]").disabled'));
+  await waitFor('document.querySelector("dialog").innerText.includes("SĐT này")');
+  await setInput('dialog input[name=applicantContact]', 'invitee@test.example');
+  await waitFor('Boolean(document.querySelector("dialog button.join-recipient"))');
+  await evaluate('document.querySelector("dialog button.join-recipient").click()');
   await submit(); await waitFor('__troday.getState().joinRequests[0]?.status === "PENDING_CONSENT"');
   assert.equal(fixture.calls.find(c => c.route === '/occupant-join-requests' && c.method === 'POST').body.representativeConsent, true);
   await login('tenant', 'invitee'); await navigate('contracts'); await click('Đồng ý vào ở');
@@ -1925,14 +1973,17 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await waitFor('!!document.querySelector(".resident-history:not([open])")');
   assert.match(await evaluate('document.querySelector("#residents-house").value'), /^Nhà từ API · 10 Đường/);
   await page('Emulation.setFocusEmulationEnabled', { enabled: false });
+  delete fixture.contracts.find(c => c.id === 601).landlordSummary;
   await login('tenant'); await navigate('contracts', '601');
   await waitFor('Boolean(document.querySelector("dialog #contract-details"))');
+  assert.equal(await evaluate('document.querySelector("dialog #contract-details .invoice-detail strong").textContent'), 'Chưa có tên chủ trọ');
   assert.ok(await evaluate('document.querySelector("dialog #contract-details").innerText.includes("3.500 đ / kWh")'));
   await evaluate('document.querySelector("dialog .contract-version summary").click()');
   assert.ok(await evaluate('document.querySelector("dialog .contract-version[open]").innerText.includes("Điện hợp đồng")'));
   assert.ok(await evaluate('document.querySelector("dialog .contract-version[open]").textContent.includes("Điều khoản API")'));
   await clickText('Đề nghị điều chỉnh');
   await waitFor('Boolean(document.querySelector("dialog input[name=newEnd]"))');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("dialog select[name=type] option")].map(o => o.value)'), ['RENEWAL', 'TERMINATION']);
   await setInput('dialog input[name=newEnd]', '2028-09-30');
   await setInput('dialog textarea[name=reason]', 'Tiếp tục thuê phòng');
   await submit(); await waitFor('__troday.getState().changeRequests[0]?.status === "PENDING"');
@@ -2094,6 +2145,22 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
     }
   }
   await login('tenant'); await navigate('profile'); fixture.expire(); await evaluate('document.querySelector("main .profile-signout").click()'); await waitFor('!__troday.getState().authenticated && Boolean(document.querySelector(".auth-form"))'); assert.equal(await evaluate('__troday.getState().contracts.length'), 0, 'Expiry clears private data');
+  const testToken = 'a'.repeat(43);
+  const inviteUrl = await evaluate('location.origin') + '/?view=register#invite=' + testToken;
+  await page('Page.navigate', { url: inviteUrl });
+  await waitFor('!!document.querySelector("input[name=fullName]") && !location.hash');
+  assert.ok(await evaluate('document.body.innerText.includes("đúng email nhận thư")'));
+  await setInput('input[name=fullName]', 'Người được mời');
+  await setInput('input[name=email]', 'invitee@test.example');
+  await setInput('input[name=password]', 'Test-password-123');
+  await setInput('input[name=confirmPassword]', 'Test-password-123');
+  await evaluate('document.querySelector(".auth-form").requestSubmit()');
+  await waitFor('!!document.querySelector("input[name=identifier]")');
+  await setInput('input[name=identifier]', 'invitee@test.example');
+  await setInput('input[name=password]', '123456');
+  await evaluate('document.querySelector(".auth-form").requestSubmit()');
+  await waitFor('!!document.querySelector(".contract-register")');
+  assert.equal(fixture.calls.filter(c => c.route === '/occupant-email-invitations/claim' && c.body.token === testToken).length, 1);
   assert.deepEqual([...new Set(errors.filter(e => !e.startsWith('Failed to load resource:')))], [], 'Browser exceptions');
   assert.deepEqual(fixture.unknown, [], 'Every request must have a defined backend fixture');
   const editorAssets = ['quill.js', 'quill.snow.css'].map(file => 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/' + file);

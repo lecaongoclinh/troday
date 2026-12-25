@@ -6,6 +6,12 @@ import { defaultListQuery, emptyData, id, loadData, patchRecord, personData, req
 import { roomSearchParams, savedRoomSearchPath, validateQuickRoomSearch } from '../../../shared/api/room-saved-search.ts';
 
 const Context = createContext(null);
+function takeInvitation() {
+  const token = new URLSearchParams(location.hash.slice(1)).get('invite');
+  if (!token) return null;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  return token;
+}
 export const AUTH_VIEWS = ['login', 'register', 'forgot-password'];
 function readRoute() {
   const p = new URLSearchParams(location.search), role = Object.hasOwn(NAV, p.get('role')) ? p.get('role') : 'tenant';
@@ -36,6 +42,8 @@ function writeRoute(route, replace = false) {
   if (url.href !== location.href) history[replace ? 'replaceState' : 'pushState'](null, '', url);
 }
 export function AppProvider({ children }) {
+  const [invitation, setInvitation] = useState(takeInvitation);
+  const [claimError, setClaimError] = useState('');
   const [session, setSession] = useState(storedSession), [booting, setBooting] = useState(true);
   const [data, setData] = useState(emptyData), [route, setRoute] = useState(readRoute);
   const [loading, setLoading] = useState(false), [loadError, setLoadError] = useState('');
@@ -75,6 +83,28 @@ export function AppProvider({ children }) {
     storeSession(next); sessionRef.current = next; setSession(next); setData(emptyData()); setDialog(null);
   }, []);
   const clearSession = useCallback(() => replaceSession(null), [replaceSession]);
+  useEffect(() => {
+    const read = () => {
+      const token = takeInvitation();
+      if (token) { setInvitation(token); setClaimError(''); }
+    };
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  useEffect(() => {
+    if (booting || !invitation || !session?.accessToken || claimError) return;
+    let active = true;
+    send('/occupant-email-invitations/claim', { token: invitation }).then(() => {
+      if (!active) return;
+      setInvitation(null);
+      navigate('contracts', null, 'tenant');
+      notify('Đã nhận lời mời. Hãy xem và phản hồi trong mục Hợp đồng.');
+    }).catch(error => {
+      if (!active || error.status === 401) return;
+      setClaimError(error.status === 403 ? 'Hãy đăng nhập tài khoản người thuê có email được mời.' : error.message);
+    });
+    return () => { active = false; };
+  }, [booting, invitation, session?.accessToken, claimError, navigate, notify]);
   const reload = useCallback(async ({ background = false, scope = 'screen' } = {}) => {
     const target = routeRef.current;
     if (background && AUTH_VIEWS.includes(target.view)) return;
@@ -244,7 +274,8 @@ export function AppProvider({ children }) {
     if (!result.accessToken || !result.user?.id || !userRoles(result.user).length) throw new Error('Phản hồi đăng nhập thiếu tài khoản hoặc vai trò.');
     const next = { accessToken: result.accessToken, expiresAt: result.expiresAt, user: result.user };
     replaceSession(next);
-    navigate(homeView(userRoles(result.user)[0]), null, userRoles(result.user)[0]);
+    if (invitation) setClaimError('');
+    else navigate(homeView(userRoles(result.user)[0]), null, userRoles(result.user)[0]);
   };
   const logout = () => run(async () => {
     await send('/auth/logout');
@@ -305,6 +336,9 @@ export function AppProvider({ children }) {
     window.__troday = { getState: () => structuredClone({ ...data, ...route, me, loading, booting, authenticated: !!session }), navigate, navigation: NAV };
     return () => { delete window.__troday; };
   }, [data, route, me, loading, booting, session, navigate]);
-  return <Context.Provider value={{ data, route, chat: chat.current, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, isPending, saveRoomSetting, saveResult, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(current => current === dialog ? null : current), toast, notify, mainRef }}>{children}</Context.Provider>;
+  const dismissInvite = () => { setInvitation(null); setClaimError(''); };
+  return <Context.Provider value={{ data, route, chat: chat.current, drafts, setDrafts, setListQuery, role: route.role, me, session, availableRoles, booting, loading, loadError, isPending, saveRoomSetting, saveResult, reload, execute, run, login, logout, saveProfile, revokeSession, searchPosts, saveRoomSearch, toggleFavorite, startChat, openRoommateChat, person, room: target => data.rooms.find(r => r.id === target), house: target => data.houses.find(h => h.id === target), contract: target => data.contracts.find(c => c.id === target), navigate, switchRole: role => navigate(homeView(role), null, role), upsert, patch, decide, dialog, openDialog, closeDialog: () => setDialog(current => current === dialog ? null : current), toast, notify, mainRef,
+    hasInvitation: !!invitation, claimError, retryClaim: () => setClaimError(''), dismissInvite,
+  }}>{children}</Context.Provider>;
 }
 export const useApp = () => useContext(Context);

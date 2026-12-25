@@ -606,9 +606,14 @@ public class PostService {
         Room room = rooms.findById(p.getRoomId()).orElse(null);
         m.put("area", room == null ? "" : Objects.toString(room.getArea(), ""));
         m.put("rentAmount", room == null ? "" : Objects.toString(room.getRentPrice(), ""));
-        RentalHouse house = houses.findById(p.getHouseId()).orElse(null);
+        var house = houses.findPostHouse(p.getHouseId());
         m.put("room", roomData(room));
-        m.put("house", houseData(house));
+        m.put("house", house.map(row -> houseData(row.getHouse())).orElse(null));
+        house.filter(row -> Objects.equals(row.getHouse().getLandlordId(), p.getLandlordId()))
+                .map(RentalHouseRepository.PostHouse::getLandlordName)
+                .map(String::strip)
+                .filter(name -> !name.isEmpty())
+                .ifPresent(name -> m.put("landlordSummary", Map.of("id", p.getLandlordId(), "fullName", name)));
         m.put(
                 "amenities",
                 postAmenities.findByPostId(p.getId()).stream()
