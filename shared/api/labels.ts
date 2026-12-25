@@ -338,6 +338,7 @@ export const labels: Record<string, string> = {
     resourceId: "Đối tượng liên quan",
     scheduledViewingId: "Lịch xem đã hẹn",
     senderId: "Người gửi",
+    readerId: "Người đã xem",
     senderName: "Tên người gửi",
     sharedPostId: "Tin đăng được chia sẻ",
     viewingTenantId: "Người thuê đã xem phòng",

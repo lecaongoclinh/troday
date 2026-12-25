@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import HousePicker from '../components/HousePicker';
-import ListControls from '../components/ListControls';
+import ListControls, { PagedTable } from '../components/ListControls';
 import { isOnListPage } from '../data/api';
 import { money, dateLabel, ownHouses, totalInvoice } from '../data/selectors';
 import { Badge, Button, PageHeader, Table, Tabs } from '../components/ui';
@@ -30,7 +30,7 @@ function InvoiceStats({ summary }) {
 }
 
 export function Invoices() {
-  const { data, route, role, me, room, house, contract, openDialog, setListQuery } = useApp();
+  const { data, route, role, me, openDialog, setListQuery } = useApp();
   const landlord = role === 'landlord';
   const { status, houseId } = route.listQuery;
   const houses = [allHouses, ...ownHouses(data, me)];
@@ -39,6 +39,10 @@ export function Invoices() {
   const linkedInvoiceId = data.invoices.find(invoice => invoice.id === route.id)?.id;
   useEffect(() => { if (linkedInvoiceId) openDialog('invoice-detail', { id: linkedInvoiceId }); }, [linkedInvoiceId, openDialog]);
 
+  const tabs = <Tabs label="Trạng thái hóa đơn" value={status || 'all'}
+    items={landlord ? statusTabs : statusTabs.filter(([key]) => key !== 'DRAFT')}
+    onChange={value => setListQuery({ status: value === 'all' ? '' : value })} />;
+  const searchLabel = 'Tìm mã hóa đơn, hợp đồng hoặc phòng';
   return <div className="invoice-page">
     <PageHeader title="Hóa đơn" description={landlord ? 'Theo dõi thu chi, rõ ràng từng khoản thanh toán.' : 'Mọi khoản chi cho ngôi nhà của bạn, rõ ràng trong một nơi.'}>
       {landlord && <>
@@ -47,17 +51,26 @@ export function Invoices() {
       </>}
     </PageHeader>
     <InvoiceStats summary={data.pagination?.summary} />
-    <div className="invoice-toolbar">
-      <div className="invoice-filters">
-        {landlord && <HousePicker prefix="invoice" houses={houses} house={selected}
-          select={id => { if (id !== selected.id) setListQuery({ houseId: id }); }} />}
-        <Tabs label="Trạng thái hóa đơn" value={status || 'all'}
-          items={landlord ? statusTabs : statusTabs.filter(([key]) => key !== 'DRAFT')}
-          onChange={value => setListQuery({ status: value === 'all' ? '' : value })} />
+    {landlord ? <>
+      <div className="invoice-toolbar">
+        <div className="invoice-filters">
+          <HousePicker prefix="invoice" houses={houses} house={selected}
+            select={id => { if (id !== selected.id) setListQuery({ houseId: id }); }} />
+          {tabs}
+        </div>
+        <ListControls searchLabel={searchLabel} />
       </div>
-      <ListControls searchLabel="Tìm mã hóa đơn, hợp đồng hoặc phòng" />
-    </div>
-    <Table rows={visible} empty="Không có hóa đơn phù hợp" columns={[
+      <InvoiceTable rows={visible} />
+    </> : <PagedTable filters={tabs} resource="hóa đơn" unit="hóa đơn" searchLabel={searchLabel}>
+      <InvoiceTable rows={visible} />
+    </PagedTable>}
+  </div>;
+}
+
+function InvoiceTable({ rows }) {
+  const { role, room, house, contract, openDialog } = useApp();
+  const landlord = role === 'landlord';
+  return <Table rows={rows} empty="Không có hóa đơn phù hợp" columns={[
       { label: 'Hóa đơn', render: i => {
         const r = room(i.roomId);
         const name = house(r?.houseId || contract(i.contractId)?.houseId)?.name;
@@ -79,6 +92,5 @@ export function Invoices() {
         {landlord && ['UNPAID', 'OVERDUE'].includes(i.status) && <Button variant="small primary"
           onClick={() => openDialog('decision', { collection: 'invoices', id: i.id, status: 'PAID', title: 'Xác nhận đã thu tiền' })}>Xác nhận thu</Button>}
       </div> },
-    ]} />
-  </div>;
+    ]} />;
 }

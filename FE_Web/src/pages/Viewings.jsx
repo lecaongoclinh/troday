@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Pagination } from '../components/ListControls';
 import { Avatar, Badge, Button, Icon } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { dateLabel, normalize } from '../data/selectors';
@@ -18,18 +19,27 @@ function byAppointment(a, b) {
   return b.status === 'SCHEDULED' ? 1 : byTime(b, a);
 }
 
-function PagedList({ rows, size, label, empty, children }) {
+function PagedList({ rows, size, resource, empty, children }) {
+  const { role } = useApp();
+  const resultsRef = useRef(null);
   const [requested, setPage] = useState(1);
   const pages = Math.ceil(rows.length / size);
   const page = Math.min(requested, pages);
   if (!rows.length) return <p className="viewing-empty">{empty}</p>;
+  const items = rows.slice((page - 1) * size, page * size).map(children);
+  if (pages === 1) return items;
+  if (role === 'tenant') return <div className="paged-results viewing-list" ref={resultsRef}>
+    {items}
+    <Pagination resultsRef={resultsRef} fixedSize resource={resource} onChange={setPage}
+      pagination={{ page, pageSize: size, totalPages: pages, totalItems: rows.length }} />
+  </div>;
   return <>
-    {rows.slice((page - 1) * size, page * size).map(children)}
-    {pages > 1 && <nav aria-label={label} className="viewing-pages">
+    {items}
+    <nav aria-label={`Phân trang ${resource}`} className="viewing-pages">
       <Button variant="small" disabled={page === 1} onClick={() => setPage(page - 1)}>Trước</Button>
       <span aria-live="polite">{page} / {pages}</span>
       <Button variant="small" disabled={page === pages} onClick={() => setPage(page + 1)}>Sau</Button>
-    </nav>}
+    </nav>
   </>;
 }
 
@@ -98,7 +108,7 @@ function AppointmentPanel({ rows, query }) {
       {options.map(o => <button key={o.value} type="button" aria-pressed={o.value === status}
         onClick={() => setStatus(o.value)}>{o.label}{o.value && ' (' + o.count + ')'}</button>)}
     </div>
-    <PagedList key={status + ':' + query} rows={visible} size={4} label="Phân trang lịch đã hẹn"
+    <PagedList key={status + ':' + query} rows={visible} size={4} resource="lịch đã hẹn"
       empty={status || query ? 'Không có lịch hẹn phù hợp.' : 'Chưa có lịch hẹn.'}>
       {row => <Appointment key={row.id} row={row} />}
     </PagedList>
@@ -150,13 +160,13 @@ export default function Viewings() {
           <h2 id="proposals-title">Đề nghị lịch xem</h2>
           <Badge status="PENDING">{pending.length} chờ duyệt</Badge>
         </div>
-        <PagedList key={query + ':' + narrow} rows={pending} size={narrow ? 1 : 3} label="Phân trang đề nghị"
+        <PagedList key={query + ':' + narrow} rows={pending} size={narrow ? 1 : 3} resource="đề nghị"
           empty={query ? 'Không có đề nghị chờ duyệt phù hợp.' : 'Không có đề nghị chờ duyệt.'}>
           {row => <Proposal key={row.id} row={row} />}
         </PagedList>
         {history.length > 0 && <details className="viewing-history">
           <summary><Icon name="rotate-ccw" width="16" height="16" />Lịch sử đề nghị ({history.length})<Icon name="chevron-down" width="16" height="16" /></summary>
-          <PagedList key={query} rows={history} size={3} label="Phân trang lịch sử đề nghị">
+          <PagedList key={query} rows={history} size={3} resource="đề nghị trước đây">
             {row => <Proposal key={row.id} row={row} />}
           </PagedList>
         </details>}

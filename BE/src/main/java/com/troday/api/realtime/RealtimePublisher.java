@@ -1,6 +1,6 @@
 package com.troday.api.realtime;
 
-/** Application-facing event port. The web adapter owns subscriptions and SSE emitters. */
+/** The web adapter routes notifications to SSE and private chat events to STOMP. */
 public interface RealtimePublisher {
     void publish(Long user, String event, String id, Object value);
 }

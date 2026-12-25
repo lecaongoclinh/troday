@@ -4,7 +4,7 @@ import ChatRoomPicker from '../components/ChatRoomPicker';
 import OccupantJoinRequests from '../components/OccupantJoinRequests';
 import { RoommateCard, RoommateDeck, RoommateSwipeGuide } from '../components/RoommateDeck';
 import { chatHistoryPage, chatMessagesPath, postData, request, roomData, send } from '../data/api';
-import { chatMessageUnread, chatPartner, chatTimeline, chatUnreadCount, groupChatConversations, mergeChatMessages, refreshChatPage } from '../../../shared/api/chat.ts';
+import { chatMessageUnread, chatPartner, chatTimeline, chatUnreadCount, groupChatConversations, mergeChatMessages, readByPartner, refreshChatPage } from '../../../shared/api/chat.ts';
 import { personalGenderChoices } from '../../../shared/api/roommate-profile.ts';
 import { ROLES } from '../data/navigation';
 import { asset, dateLabel, shortMoney } from '../data/selectors';
@@ -29,6 +29,10 @@ export function Chats() {
   const current = conversations.find(c => c.id === route.id) || conversations[0];
   const peer = current?.users.find(id => id !== me);
   const twoParty = Boolean(current && chatPartner(current, me));
+  const [presence, setPresence] = useState({});
+  useEffect(() => {
+    if (twoParty && peer) return chat.socket.watch(current.id, peer, setPresence);
+  }, [chat.socket, current?.id, peer, twoParty]);
   const inquiry = current?.type === 'ROOM_INQUIRY' && twoParty;
   const roomInfo = c => {
     const roomContext = c.roomId ? room(c.roomId) : null;
@@ -187,6 +191,7 @@ export function Chats() {
     const draft = drafts[current?.id];
     const text = draft?.trim();
     if (!text || !current || sending || !twoParty) return;
+    chat.socket.typing(current.id, false);
     let attempt = sendKeys.current.get(current.id);
     if (attempt?.text !== text) {
       attempt = { target: current.id, text, key: crypto.randomUUID() };
@@ -234,7 +239,8 @@ export function Chats() {
         <div className="chat-pane-head">
           <Button className="mobile-back" icon="arrow-left" aria-label="Danh sách tin nhắn" onClick={() => navigate('chats')} />
           <Avatar id={peer} />
-          <div className="chat-person-name"><strong>{person(peer).name}</strong><small>{peerRole(current)}{roomContext?.code ? ` · ${roomContext.code}` : ''}</small></div>
+          <div className="chat-person-name"><strong>{person(peer).name}</strong><small>{peerRole(current)}{roomContext?.code ? ` · ${roomContext.code}` : ''}
+            {presence.typing ? ' · Đang nhập…' : presence.online != null && (presence.online ? ' · Trực tuyến' : ' · Ngoại tuyến')}</small></div>
           {emptyThread && <Button variant="small" aria-label="Tải lại tin nhắn" icon="refresh-cw" onClick={chat.recover} />}
           <Button variant="small" aria-label="Cài đặt thông báo hội thoại" icon="bell" onClick={() => openDialog('chat-settings', { id: current.id })} />
           {canView && <Button variant="small" icon="calendar-plus" onClick={() => openDialog('viewing', { conversationId: current.id })}>{role === 'landlord' ? 'Hẹn xem' : 'Đề nghị lịch xem'}</Button>}
@@ -274,7 +280,8 @@ export function Chats() {
                     <div className="message-bubble">
                       {m.sharedPostId && <SharedPost id={m.sharedPostId} olderPost={savedHistory?.posts[m.sharedPostId]} />}
                       {m.text && <div className="message-text">{m.text}</div>}
-                      <small className="message-meta">{m.time}</small>
+                      <small className="message-meta">{m.time}{m.id === lastMessageId && m.senderId === me &&
+                        (readByPartner(m, conversation, me) ? ' · Đã xem' : ' · Đã gửi')}</small>
                     </div>
                     {chatMessageUnread(m, conversation, me) && <span className="chat-unread-dot" role="img" aria-label="Chưa đọc" />}
                   </div>
@@ -299,7 +306,11 @@ export function Chats() {
             disabled={!!sending} onSelect={id => navigate('chats', id)} />}
           <div className="chat-compose-row">
             <textarea name="message" aria-label="Nhập tin nhắn" placeholder={emptyThread ? 'Viết lời nhắn của bạn…' : 'Nhập tin nhắn...'} rows={1} maxLength={2000}
-              value={drafts[current.id] || ''} onChange={e => setDrafts(prev => ({ ...prev, [current.id]: e.target.value }))}
+              value={drafts[current.id] || ''} onChange={e => {
+                const value = e.target.value;
+                chat.socket.typing(current.id, Boolean(value.trim()));
+                setDrafts(prev => ({ ...prev, [current.id]: value }));
+              }} onBlur={() => chat.socket.typing(current.id, false)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendMessage(e); } }} />
             <Button type="submit" variant="primary" icon="send" aria-label="Gửi tin nhắn" disabled={!!sending || !twoParty || !drafts[current.id]?.trim()}>{emptyThread && 'Gửi tin nhắn'}</Button>
           </div>

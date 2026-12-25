@@ -47,7 +47,7 @@ export function AppProvider({ children }) {
   const toastTimer = useRef(), mainRef = useRef(), abort = useRef(), sessionRef = useRef(session), routeRef = useRef(route), generation = useRef(0);
   sessionRef.current = session; routeRef.current = route;
   const me = id(session?.user?.id), availableRoles = userRoles(session?.user);
-  const chat = useChatSync(data, setData, route, me);
+  const chat = useChatSync(data, setData, route, me, !booting && session?.accessToken);
   const notify = useCallback(message => { clearTimeout(toastTimer.current); setToast(message); toastTimer.current = setTimeout(() => setToast(''), 6000); }, []);
   const navigate = useCallback((view, target = null, requestedRole) => {
     const current = sessionRef.current, roles = userRoles(current?.user);
@@ -129,7 +129,9 @@ export function AppProvider({ children }) {
     const onVisible = () => { if (!document.hidden && chat.current.active) void chat.current.recover(); };
     const timer = setInterval(() => {
       if (document.hidden || mutations.current.size || dialog || abort.current) return;
-      if (chat.current.active) void chat.current.recover();
+      if (chat.current.active) {
+        if (!chat.current.socket.connected || chat.current.needsRecovery.current) void chat.current.recover();
+      }
       else void reload({ background: true });
     }, 30000);
     document.addEventListener('visibilitychange', onVisible);
@@ -142,7 +144,7 @@ export function AppProvider({ children }) {
       try {
         const response = await fetch(`${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/events`, { headers: { Accept: 'text/event-stream', Authorization: `Bearer ${session.accessToken}` }, signal: controller.signal });
         if (!response.ok || !response.body) throw new Error('SSE unavailable');
-        if (retry && chat.current.active) void chat.current.recover();
+        if (retry && chat.current.active && !chat.current.socket.connected) void chat.current.recover();
         const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
         while (!controller.signal.aborted) {
           const chunk = await reader.read(); if (chunk.done) break;
@@ -155,6 +157,8 @@ export function AppProvider({ children }) {
               let payload;
               try { payload = JSON.parse(event.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5)).join('\n')); }
               catch { /* Recover from the API if an event cannot be decoded. */ }
+              // Older API versions may still emit chat messages on SSE.
+              if (type === 'message' && chat.current.socket.connected) continue;
               if (chat.current.event(type, payload)) continue;
               clearTimeout(refresh); refresh = setTimeout(() => { if (!document.hidden) reload({ background: true }); }, 200);
             }
@@ -263,7 +267,7 @@ export function AppProvider({ children }) {
   const toggleFavorite = postId => {
     const saved = data.favorites.includes(postId);
     return run(() => execute(() => request(`/me/favorites/${postId}`, { method: saved ? 'DELETE' : 'PUT' }), {
-      key: 'favorite:' + postId, refresh: false,
+      key: 'favorite:' + postId, refresh: route.view === 'favorites' ? 'screen' : false,
       optimistic: prev => favoriteState(prev, postId, !saved),
       rollback: prev => favoriteState(prev, postId, saved, data.favorites.indexOf(postId)),
     }));

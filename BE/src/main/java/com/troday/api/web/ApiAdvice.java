@@ -75,6 +75,10 @@ public class ApiAdvice implements ResponseBodyAdvice<Object> {
         return out;
     }
 
+    public JsonNode wireValues(Object data) {
+        return wireValues(mapper.valueToTree(data), "");
+    }
+
     private JsonNode wireValues(JsonNode value, String key) {
         if (value.isObject()) {
             var out = mapper.createObjectNode();

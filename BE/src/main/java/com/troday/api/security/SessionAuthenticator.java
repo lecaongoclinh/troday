@@ -44,6 +44,10 @@ public class SessionAuthenticator {
         return new Actor(user.getId(), session.getId(), admins.existsById(user.getId()));
     }
 
+    public boolean active(Actor actor) {
+        return sessions.isActive(actor.sessionId(), actor.userId(), LocalDateTime.now(ZoneOffset.UTC));
+    }
+
     private DomainException unauthenticated(String message) {
         return new DomainException(Failure.UNAUTHENTICATED, message);
     }

@@ -175,7 +175,7 @@ export function FeatureScreen({
         query,
         all: feature === "verifications" || feature === "chats",
     });
-    useForegroundRefresh((read === 71 || read === 77 || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
+    useForegroundRefresh((read === 71 || (read === 77 && !app.chat.connected) || read === 86 || read === 95 || read === 117) && Boolean(app.user), state.refresh);
     // An active stay can outlast the lease. Only invitations require an active contract.
     const showHome = feature === "contracts" && app.role === "tenant" && !!app.user;
     const editingProfile = feature === "roommates" && read === 62;

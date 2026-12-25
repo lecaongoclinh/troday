@@ -10,6 +10,11 @@
 .contract-register .server-list-controls { display: contents; }
 .contract-register form { margin: 0 14px 15px; flex: 1 0 236px; max-width: 310px; flex-wrap: nowrap; }
 .contract-register input { width: 0; min-width: 0; flex: 1; padding: 9px 11px; font-size: 12px; height: 38px; }
+.contract-register > form input { height: 38px; }
+@container (max-width: 620px) {
+  .contract-register > .table-pagination { padding: 12px; gap: 10px; }
+  .contract-register .page-numbers { width: 100%; justify-content: center; }
+}
 .contract-register form .button, .contract-register .list-paging .button { min-height: 36px; padding: 7px 10px; }
 .contract-register .list-paging { order: 1; width: 100%; padding: 12px 15px; border-top: 1px solid var(--line); font-size: 11px; color: var(--subtext); }
 .contract-register .list-paging span { margin-right: auto; }

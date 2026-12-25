@@ -332,12 +332,14 @@ SELECT %s AS last_read_at, rc.last_message_id,
             Long conversationId) {
         return jdbc.query(
                 """
-                SELECT p.user_id, u.full_name, u.role, p.joined_at, p.muted, p.archived, p.deleted
+                SELECT p.user_id, u.full_name, u.role, p.joined_at, p.muted, p.archived, p.deleted,
+                       %s AS last_read_at, rc.last_message_id
                 FROM conversation_participants p JOIN users u ON u.id = p.user_id
+                %s
                 WHERE p.conversation_id = ? ORDER BY p.id
-                """,
-                (rs, index) ->
-                        Map.of(
+                """.formatted(READ_TIME, READ_CURSOR_JOIN),
+                (rs, index) -> {
+                    Map<String, Object> participant = new LinkedHashMap<>(Map.of(
                                 "userId",
                                 rs.getLong("user_id"),
                                 "fullName",
@@ -351,7 +353,11 @@ SELECT %s AS last_read_at, rc.last_message_id,
                                 "archived",
                                 rs.getBoolean("archived"),
                                 "deleted",
-                                rs.getBoolean("deleted")),
+                                rs.getBoolean("deleted")));
+                    participant.put("lastReadAt", rs.getObject("last_read_at", LocalDateTime.class));
+                    participant.put("lastReadMessageId", rs.getObject("last_message_id", Long.class));
+                    return participant;
+                },
                 conversationId);
     }
 

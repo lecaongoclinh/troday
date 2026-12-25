@@ -10,7 +10,7 @@ type History = ChatPage<RecordValue> & { error?: ApiError };
 const emptyHistory: Record<string, History> = {};
 
 export function useChatHistory(conversationIds: string[], refreshConversations: () => void) {
-    const { client, user, role, revision } = useApp();
+    const { client, user, role, revision, chat } = useApp();
     const ids = JSON.stringify([...conversationIds].sort());
     const scope = JSON.stringify([client.baseUrl, user?.id, role, ids]);
     const [state, setState] = useState({ scope: "", history: emptyHistory });
@@ -20,6 +20,17 @@ export function useChatHistory(conversationIds: string[], refreshConversations: 
     const [olderError, setOlderError] = useState("");
     const history = state.scope === scope ? state.history : emptyHistory;
     const hasOlder = Object.values(history).some(page => page.before !== undefined);
+    const append = useCallback((message: RecordValue) => {
+        const id = String(message.conversationId);
+        setState(previous => {
+            if (previous.scope !== scope || !previous.history[id]) return previous;
+            const page = previous.history[id];
+            if (page.messages.some(row => row.id === message.id)) return previous;
+            return { ...previous, history: { ...previous.history, [id]: {
+                ...page, messages: mergeChatMessages(page.messages, [message]),
+            } } };
+        });
+    }, [scope]);
 
     useEffect(() => {
         setLoadingOlder(false);
@@ -35,6 +46,7 @@ export function useChatHistory(conversationIds: string[], refreshConversations: 
         if (!activeIds.length) return;
         const controller = new AbortController();
         const pending = new Set<string>();
+        const arriving = new Map<string, RecordValue[]>();
 
         function updatePage(id: string, update: (saved?: History) => History) {
             if (controller.signal.aborted) return;
@@ -47,6 +59,7 @@ export function useChatHistory(conversationIds: string[], refreshConversations: 
         async function loadConversation(id: string) {
             if (pending.has(id)) return;
             pending.add(id);
+            arriving.set(id, []);
             try {
                 const result = await client.request(endpoint(79), {
                     params: { conversationId: id },
@@ -56,12 +69,17 @@ export function useChatHistory(conversationIds: string[], refreshConversations: 
                 });
                 if (!Array.isArray(result.data)) throw new ApiError("Dữ liệu tin nhắn không đúng định dạng.");
                 const page = chatMessagePage(result.data.filter(isRecord));
-                updatePage(id, saved => refreshChatPage(saved, page));
+                const extra = arriving.get(id) ?? [];
+                updatePage(id, saved => {
+                    const loaded = refreshChatPage(saved, page);
+                    return { ...loaded, messages: mergeChatMessages(loaded.messages, extra) };
+                });
             } catch (caught) {
                 const error = caught instanceof ApiError ? caught : new ApiError("Không tải được tin nhắn.");
                 updatePage(id, saved => ({ ...saved, messages: saved?.messages ?? [], error }));
             } finally {
                 pending.delete(id);
+                arriving.delete(id);
             }
         }
 
@@ -70,17 +88,25 @@ export function useChatHistory(conversationIds: string[], refreshConversations: 
         }
 
         load();
+        const off = chat.listen((type, data) => {
+            if (type === "connected") load();
+            const id = String(data.conversationId);
+            if (type !== "message" || !activeIds.includes(id) || !data.id) return;
+            arriving.get(id)?.push(data);
+            append(data);
+        });
         const timer = setInterval(() => {
-            if (AppState.currentState === "active" || AppState.currentState === null) {
+            if (!chat.connected && (AppState.currentState === "active" || AppState.currentState === null)) {
                 refreshConversations();
                 load();
             }
         }, 15000);
         return () => {
+            off();
             controller.abort();
             clearInterval(timer);
         };
-    }, [client, scope, ids, revision, reload, refreshConversations]);
+    }, [client, scope, ids, revision, reload, refreshConversations, chat, append]);
 
     async function loadOlder(beforePrepend: () => void) {
         if (!hasOlder || olderRequest.current) return;
@@ -123,7 +149,7 @@ export function useChatHistory(conversationIds: string[], refreshConversations: 
     }
 
     return {
-        history, hasOlder, loadingOlder, olderError, loadOlder,
+        history, hasOlder, loadingOlder, olderError, loadOlder, append,
         refresh: useCallback(() => setReload(value => value + 1), []),
     };
 }
