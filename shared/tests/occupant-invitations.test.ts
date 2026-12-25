@@ -30,3 +30,17 @@ test("a late response cannot replace the current recipient", async () => {
     await response;
     assert.deepEqual(results, []);
 });
+
+test("short names search connections, and a missing name never offers registration", async () => {
+    const empty = candidateResult("Minh Hà", { items: [], canInviteByEmail: true });
+    assert.equal(empty.canInviteByEmail, false);
+    assert.match(empty.hint, /Không tìm thấy kết nối/);
+    const result = await new Promise<ReturnType<typeof candidateResult>>((resolve, reject) => {
+        lookupCandidates("ha", async () => ({
+            items: [{ id: 42, fullName: "Đặng Thu Hà" }], canInviteByEmail: false,
+        }), resolve, reject);
+    });
+    assert.equal(result.items[0].id, "42");
+    assert.equal(result.hint, "Bạn đã kết nối");
+    assert.equal(result.canInviteByEmail, false);
+});

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.*;
+import java.text.Normalizer;
 import java.time.*;
 import java.util.*;
 
@@ -55,11 +56,12 @@ public class OccupantInvitationService {
         Contract contract = residents.invitationContract(cid, me);
         limit("search:" + me, 60);
         limit("contract:" + cid, 40);
+        query = Normalizer.normalize(query, Normalizer.Form.NFC).replaceAll("\\s+", " ");
+        if (query.length() == 1)
+            return Map.of("items", List.of(), "canInviteByEmail", false, "pending", false);
         boolean email = email(query);
         boolean phone = query.matches("\\+?[0-9]{9,15}");
         boolean exact = email || phone;
-        if (query.length() < 3 && !query.isEmpty())
-            return Map.of("items", List.of(), "canInviteByEmail", false, "pending", false);
         var items = queries.candidates(cid, me, query, exact, query.matches("\\+?[0-9]+"));
         boolean absent = email && items.isEmpty() && !queries.registered(query);
         boolean pending = absent && queries.pending(cid, contract.getRepresentativeRoomTenantId(), query);

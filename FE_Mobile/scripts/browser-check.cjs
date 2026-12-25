@@ -419,7 +419,7 @@ async function main() {
             if (url.pathname === "/api/v1/invoices/18")
                 return respond(fixtureInvoices[0]);
             if (url.pathname === "/api/v1/contracts/602/join-candidates/search") {
-                const person = !body.query ? { id: 9, fullName: "Trần Thu Hà" }
+                const person = !body.query || body.query === "ha" ? { id: 9, fullName: "Trần Thu Hà" }
                     : body.query === "peer@example.test" ? { id: 24, fullName: "Người thuê qua email" } : null;
                 return respond({ items: person ? [person] : [], canInviteByEmail: !person && body.query.includes("@") });
             }
@@ -2063,6 +2063,11 @@ async function main() {
             await click(inviteAction);
             await waitFor(`document.body.innerText.includes("Phòng A203 · HD-MOI-VAO-O") && Boolean(${byLabel("Chọn Trần Thu Hà")})`);
             assert.ok(!fixtureCalls.slice(beforeInvitation).some(c => c.path === "/api/v1/rooms/201"));
+            const inviteSearchLabel = "Tên, email hoặc số điện thoại";
+            await input(inviteSearchLabel, "Mai");
+            await waitFor(`document.body.innerText.includes("Không tìm thấy kết nối phù hợp")`);
+            await input(inviteSearchLabel, "ha");
+            await waitFor(`Boolean(${byLabel("Chọn Trần Thu Hà")})`);
             await click(byLabel("Chọn Trần Thu Hà"));
             await input("Ngày dự kiến vào ở", "2099-10-28");
             await input("Lời nhắn", "Mời bạn vào ở cùng phòng.");
@@ -2072,7 +2077,7 @@ async function main() {
             await waitFor(`Boolean(${byLabel("Mời người ở ghép vào phòng")})`);
             await click(byLabel("Mời người ở ghép vào phòng"));
             await waitFor(`document.body.innerText.includes("HD-MOI-VAO-O") && Boolean(${byLabel("Đồng ý và gửi lời mời")})`);
-            await input("Email hoặc số điện thoại đăng nhập của người được mời", "peer@example.test");
+            await input(inviteSearchLabel, "peer@example.test");
             await waitFor(`Boolean(${byLabel("Chọn Người thuê qua email")})`);
             await click(byLabel("Chọn Người thuê qua email"));
             await input("Ngày dự kiến vào ở", "2099-10-29");
@@ -2086,7 +2091,7 @@ async function main() {
                 plannedMoveInDate: "2099-10-29", representativeConsent: true });
             await click(byLabel("Mời người ở ghép vào phòng"));
             await waitFor(`Boolean(${byLabel("Đồng ý và gửi lời mời")})`);
-            await input("Email hoặc số điện thoại đăng nhập của người được mời", "new@example.test");
+            await input(inviteSearchLabel, "new@example.test");
             await waitFor(`Boolean(${byLabel("Đồng ý và gửi email mời đăng ký")})`);
             await click(byLabel("Đồng ý và gửi email mời đăng ký"));
             await waitFor(`Boolean(${byLabel("Mời người ở ghép vào phòng")})`);

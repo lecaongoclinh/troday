@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { deliveryLabels, emailInvitationTitle, lookupCandidates } from '../../../shared/api/occupant-invitations.ts';
+import {
+  candidateSearchLabel, candidateSearchPlaceholder, deliveryLabels, emailInvitationTitle, lookupCandidates,
+} from '../../../shared/api/occupant-invitations.ts';
 import { useApp } from '../context/AppContext';
 import { list, request, send } from '../data/api';
 import { dateLabel, day } from '../data/selectors';
@@ -75,8 +77,8 @@ export default function JoinInvitation({ contract, Editor }) {
     onSubmit={submit}
     beforeFields={<div className="join-picker">
       <p>Phòng {contract.roomCode || room(contract.roomId)?.code || `#${contract.roomId}`} · Hợp đồng {contract.number}. Người được mời đồng ý trước khi chủ trọ duyệt.</p>
-      <Field label="Email hoặc số điện thoại" full>
-        <input name="applicantContact" autoComplete="off" maxLength={150} value={query} placeholder="Tìm người thuê hoặc chọn bạn đã kết nối"
+      <Field label={candidateSearchLabel} full>
+        <input name="applicantContact" autoComplete="off" maxLength={150} value={query} placeholder={candidateSearchPlaceholder}
           onChange={e => { setQuery(e.target.value); resetSearch(); }} />
       </Field>
       <div aria-live="polite" className={email ? 'join-email' : 'muted'}>

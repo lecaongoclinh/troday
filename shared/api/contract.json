@@ -1557,7 +1557,7 @@
         "name": "query",
         "type": "string",
         "required": false,
-        "rule": "Tiền tố kết nối hoặc email/SĐT đầy đủ. Chuỗi rỗng để xem bạn đã kết nối."
+        "rule": "Tìm trong danh sách đã kết nối theo một phần tên (từ 2 ký tự, có hoặc không dấu) hoặc tiền tố email/SĐT (từ 3 ký tự). Nhập đầy đủ email/SĐT để tìm cả ngoài danh sách. Để trống để xem gợi ý."
       }
     ],
     "OccupantEmailInvite": [
@@ -9643,7 +9643,7 @@
           "name": "query",
           "type": "string",
           "required": false,
-          "rule": "Tiền tố kết nối hoặc email/SĐT đầy đủ. Chuỗi rỗng để xem bạn đã kết nối."
+          "rule": "Tìm trong danh sách đã kết nối theo một phần tên (từ 2 ký tự, có hoặc không dấu) hoặc tiền tố email/SĐT (từ 3 ký tự). Nhập đầy đủ email/SĐT để tìm cả ngoài danh sách. Để trống để xem gợi ý."
         }
       ],
       "output": "{items,canInviteByEmail,pending}",

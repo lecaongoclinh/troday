@@ -6,7 +6,9 @@ import { isRecord, type RecordValue } from "../../api/types";
 import { useApp } from "../../contexts/AppContext";
 import { Button, ErrorState } from "../../components/common";
 import { useApi } from "../../hooks/useApi";
-import { deliveryLabels, lookupCandidates, type CandidateResult } from "../../../../shared/api/occupant-invitations.ts";
+import {
+    candidateSearchLabel, candidateSearchPlaceholder, deliveryLabels, lookupCandidates, type CandidateResult,
+} from "../../../../shared/api/occupant-invitations.ts";
 import { colors, ui } from "../../theme";
 import { ReferenceInput } from "./ReferenceInput";
 import { ViewingTimeInput } from "./ViewingTimeInput";
@@ -14,7 +16,6 @@ import { label } from "./labels";
 
 const fields = endpoint(118).inputFields;
 const contractField = fields.find(field => field.name === "contractId")!;
-const contactLabel = label("applicantContact");
 const dateLabel = label("plannedMoveInDate");
 
 export function useInviteSearch(contractId: string, query: string) {
@@ -100,8 +101,9 @@ export function RoommateMoveInFields({
         )}
         <Text style={ui.muted}>Người được mời cần đồng ý trước khi chủ trọ duyệt.</Text>
         <View style={{ gap: 5 }}>
-            <Text style={ui.text}>{contactLabel}</Text>
-            <TextInput accessibilityLabel={contactLabel} value={String(values.applicantContact ?? "")}
+            <Text style={ui.text}>{candidateSearchLabel}</Text>
+            <TextInput accessibilityLabel={candidateSearchLabel} value={String(values.applicantContact ?? "")}
+                placeholder={candidateSearchPlaceholder} placeholderTextColor={colors.muted}
                 style={ui.input} autoCapitalize="none" autoCorrect={false} maxLength={150}
                 editable={!disabled} onChangeText={value => onChange("applicantContact", value)} />
             {fieldError("applicantContact")}

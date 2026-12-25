@@ -30,7 +30,7 @@ public class OccupantInvitationQueries {
                 EXISTS (SELECT 1 FROM roommate_requests r
                         WHERE r.status='ACCEPTED' AND r.ended_at IS NULL
                           AND r.pair_low_id=LEAST(?,u.id) AND r.pair_high_id=GREATEST(?,u.id))
-                AND (?='' OR LOCATE(?, %s)=1)
+                AND (?='' OR LOCATE(?, %s)=1 OR u.full_name LIKE ? ESCAPE '!')
                 """.formatted(contact);
         String sql = """
                 SELECT u.id, u.full_name, %s AS contact FROM users u JOIN tenants t ON t.id=u.id
@@ -43,8 +43,11 @@ public class OccupantInvitationQueries {
                           OR (j.status='APPROVED' AND j.hold_expires_at>UTC_TIMESTAMP(6))))
                 ORDER BY u.full_name, u.id LIMIT 5
                 """.formatted(contact, match);
-        Object[] args = exact ? new Object[]{sender,query,cid,cid}
-                : new Object[]{sender,sender,sender,query,query,cid,cid};
+        // Keep contact prefixes at three characters, but allow short names such as An and Hà.
+        String prefix = query.length() >= 3 ? query : null;
+        String namePattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        Object[] args = exact ? new Object[]{sender, query, cid, cid}
+                : new Object[]{sender, sender, sender, query, prefix, namePattern, cid, cid};
         return jdbc.query(sql, (rs, i) -> new Candidate(rs.getLong("id"), rs.getString("full_name"),
                 mask(rs.getString("contact"))), args);
     }

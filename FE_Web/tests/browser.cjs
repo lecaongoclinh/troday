@@ -353,7 +353,7 @@ async function mockBackend() {
     if (/^\/contracts\/\d+\/(?:confirm|move-ins|cancel)$/.test(route)) { const c = contracts.find(c => c.id === suffixId); c.status = route.endsWith('/confirm') ? 'CONFIRMED' : route.endsWith('/cancel') ? 'CANCELLED' : 'ACTIVE'; if (c.status === 'ACTIVE') c.members.forEach(m => m.status = 'ACTIVE'); return reply(c); }
     if (route === '/occupant-email-invitations/claim') return reply({ id: 99, status: 'PENDING_CONSENT' });
     if (route.endsWith('/join-candidates/search')) {
-      const person = users.find(item => item.email === body.query);
+      const person = users.find(item => body.query === 'duoc moi' ? item.id === 5 : item.email === body.query);
       return reply({ items: person ? [{ id: person.id, fullName: person.fullName, maskedContact: 'inv***@test.example' }] : [],
         canInviteByEmail: !person && body.query.includes('@') });
     }
@@ -1881,11 +1881,14 @@ async function exercise({ page, evaluate, waitFor, setInput, clickText, shot, er
   await setInput('dialog input[name=applicantContact]', '0912345678');
   assert.ok(await evaluate('document.querySelector("dialog button[type=submit]").disabled'));
   await waitFor('document.querySelector("dialog").innerText.includes("SĐT này")');
-  await setInput('dialog input[name=applicantContact]', 'invitee@test.example');
-  await waitFor('Boolean(document.querySelector("dialog button.join-recipient"))');
+  await setInput('dialog input[name=applicantContact]', 'duoc moi');
+  await waitFor('document.querySelector("dialog button.join-recipient")?.innerText.includes("Người được mời")');
   await evaluate('document.querySelector("dialog button.join-recipient").click()');
   await submit(); await waitFor('__troday.getState().joinRequests[0]?.status === "PENDING_CONSENT"');
-  assert.equal(fixture.calls.find(c => c.route === '/occupant-join-requests' && c.method === 'POST').body.representativeConsent, true);
+  const selectedInvite = fixture.calls.find(c => c.route === '/occupant-join-requests' && c.method === 'POST').body;
+  assert.equal(selectedInvite.representativeConsent, true);
+  assert.equal(String(selectedInvite.applicantId), '5');
+  assert.equal(selectedInvite.applicantContact, undefined);
   await login('tenant', 'invitee'); await navigate('contracts'); await click('Đồng ý vào ở');
   await waitFor('__troday.getState().joinRequests[0]?.status === "PENDING_LANDLORD"');
   await login('landlord'); await navigate('residents');
