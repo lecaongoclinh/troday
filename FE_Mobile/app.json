@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "vn.troday.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
