@@ -47,7 +47,9 @@ Với CSDL đã có V012, chọn đúng database và chạy [V013](../database/m
 | `VERIFICATION_DELIVERY_URL`, `VERIFICATION_DELIVERY_TOKEN` | Nếu bỏ trống `SMTP_HOST`, BE có thể dùng dịch vụ HTTP đang gửi OTP. Dịch vụ cần hỗ trợ POST JSON gồm `target`, `purpose=OCCUPANT_REGISTRATION_INVITE`, `inviteUrl`, `expiresAt`, chấp nhận header `Idempotency-Key` và trả 2xx khi tiếp nhận. |
 | `VERIFICATION_LOCAL_INBOX` | Chỉ dành cho thử nghiệm khi không cấu hình SMTP và HTTP. Trỏ tới thư mục riêng, ngoài thư mục công khai, ví dụ `../.cache/invite-inbox` nếu chạy từ BE. Mỗi tệp chứa một liên kết dùng một lần. Compose production luôn tắt hộp thư này. |
 
-Đại diện mở **Hợp đồng → Mời người ở ghép vào phòng**. Có thể chọn kết nối được gợi ý hoặc nhập đầy đủ email/SĐT tài khoản khác. Hệ thống chỉ đề nghị gửi thư khi email chưa có tài khoản. Mở lại form để kiểm tra trạng thái, rút thư hoặc gửi lại sau 60 giây. Trạng thái chờ đăng ký nghĩa là dịch vụ gửi thư đã tiếp nhận. Thao tác gửi lại vô hiệu hóa liên kết cũ và tạo hạn dùng 48 giờ mới.
+Đại diện mở **Hợp đồng → Mời người ở ghép vào phòng**. Nhập từ 2 ký tự trong tên của người đã kết nối, có dấu hoặc không dấu. Ví dụ, gõ `thu ha` để tìm `Trần Thu Hà`. Biểu mẫu hiển thị tối đa 5 người phù hợp. Nhập đầy đủ email hoặc số điện thoại để tìm người chưa kết nối.
+
+Hệ thống chỉ đề nghị gửi thư khi email chưa có tài khoản. Mở lại form để kiểm tra trạng thái, rút thư hoặc gửi lại sau 60 giây. Trạng thái chờ đăng ký nghĩa là dịch vụ gửi thư đã tiếp nhận. Thao tác gửi lại vô hiệu hóa liên kết cũ và tạo hạn dùng 48 giờ mới.
 
 Người nhận mở liên kết trên Web và đăng ký hoặc đăng nhập bằng chính email nhận thư. Nếu tải lại trang trong lúc đăng ký, mở lại liên kết từ email. Sau khi nhận lời mời, người thuê có thể phản hồi từ Web hoặc Mobile trong mục Hợp đồng. Không có bước tự động đồng ý hay tự động thêm thành viên. Việc tìm tài khoản và gửi lời mời trong ứng dụng vẫn hoạt động khi chưa cấu hình dịch vụ mail.
 

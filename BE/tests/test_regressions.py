@@ -587,18 +587,49 @@ class Regressions(unittest.TestCase):
         self.assertEqual(applicant['user']['id'], row['id'])
         self.assertNotIn(email, str(row))
         phone = '09' + str(uuid.uuid4().int)[:8]
-        sql(f"UPDATE users SET phone_number='{phone}' WHERE id={row['id']}")
+        sql(f"UPDATE users SET phone_number='{phone}', full_name='Đặng Thu Hà' WHERE id={row['id']}")
         self.assertEqual(row['id'], lookup(phone)['items'][0]['id'])
+        self.assertFalse(lookup('Đặng Thu Hà')['items'])
         self.assertFalse(lookup('099999999999999')['canInviteByEmail'])
         self.assertTrue(lookup('absent@example.test')['canInviteByEmail'])
         self.assertFalse(lookup(sender['user']['email'])['canInviteByEmail'])
         sql(f"INSERT INTO roommate_requests(sender_id,receiver_id,scenario,status) "
             f"VALUES({row['id']},{sender['user']['id']},'FIND_TOGETHER','ACCEPTED')")
+        for query in ('Hà', 'ha', 'thu ha', 'THU   HÀ', 'dang', 'Đặng Thu Hà'):
+            with self.subTest(query=query):
+                result = lookup(query)
+                self.assertEqual([row['id']], [item['id'] for item in result['items']])
+                self.assertFalse(result['canInviteByEmail'])
+                self.assertNotIn(email, str(result))
+        for query in ('h', '%%', '__', 're', '09'):
+            self.assertFalse(lookup(query)['items'])
         self.assertEqual(row['id'], lookup('regression-')['items'][0]['id'])
+        self.assertEqual(row['id'], lookup(phone[:4])['items'][0]['id'])
+        self.assertEqual(row['id'], lookup('')['items'][0]['id'])
         data('/occupant-join-requests', token, {'applicantId': row['id'], 'contractId': cid,
              'plannedMoveInDate': str(TODAY)}, 'POST')
         self.assertFalse(lookup(email)['items'])
         self.assertFalse(lookup(email)['canInviteByEmail'])
+        self.assertFalse(lookup('thu ha')['items'])
+
+    def test_occupant_names_only_match_current_connections_before_limit(self):
+        sender = self.new_user()
+        cid = self.paper_contract(sender)['id']
+        path = f'/contracts/{cid}/join-candidates/search'
+        def search(query):
+            return data(path, sender['accessToken'], {'query': query}, 'POST')['items']
+
+        # The last name sorts beyond the first five suggestions.
+        for i in range(6):
+            uid = self.new_user()['user']['id']
+            name = 'Vũ Minh An' if i == 5 else f'Bảo {i}'
+            sql(f"UPDATE users SET full_name='{name}' WHERE id={uid};"
+                f"INSERT INTO roommate_requests(sender_id,receiver_id,scenario,status) "
+                f"VALUES({sender['user']['id']},{uid},'FIND_TOGETHER','ACCEPTED')")
+        self.assertEqual(5, len(search('')))
+        self.assertEqual([uid], [item['id'] for item in search('minh an')])
+        sql(f"UPDATE roommate_requests SET ended_at=UTC_TIMESTAMP() WHERE sender_id={sender['user']['id']} AND receiver_id={uid}")
+        self.assertFalse(search('Vũ Minh An'))
 
     @unittest.skipUnless(os.getenv('TRODAY_TEST_INBOX'), 'Requires local invitation inbox')
     def test_occupant_email_invitation(self):
